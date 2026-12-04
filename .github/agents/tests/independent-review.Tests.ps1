@@ -14,6 +14,33 @@ BeforeAll {
     $script:DevLoop    = Join-Path $script:RepoRoot '.github/agents/dev-loop.agent.md'
     $script:CopilotIns = Join-Path $script:RepoRoot '.github/copilot-instructions.md'
 
+    # A section is its heading line plus every line up to the next heading of
+    # the same or a higher level.
+    function Get-Section {
+        param([string]$Path, [string]$HeadingPattern)
+        $lines = Get-Content -LiteralPath $Path
+        $start = -1; $level = 0
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match "^(#{1,6})\s+$HeadingPattern") {
+                $start = $i; $level = $Matches[1].Length; break
+            }
+        }
+        if ($start -lt 0) { return $null }
+        $end = $lines.Count
+        for ($j = $start + 1; $j -lt $lines.Count; $j++) {
+            if ($lines[$j] -match '^(#{1,6})\s' -and $Matches[1].Length -le $level) { $end = $j; break }
+        }
+        return ($lines[$start..($end - 1)]) -join "`n"
+    }
+
+    # Issue #615: which model reviews. The reviewer is the latest model of the
+    # other flagship family. Each pattern reads "<author> ... -> the latest
+    # <reviewer>" without crossing into the next clause, and tolerates a line
+    # break or bold markers anywhere a wrapped instruction file puts them.
+    $script:OpusToFable  = '(?i)\bOpus\s+(?:authored|wrote)\b[^;.]{0,40}?->\s*(?:the\s+)?\**latest\s+Fable\b'
+    $script:FableToOpus  = '(?i)\bFable\s+(?:authored|wrote)\b[^;.]{0,40}?->\s*(?:the\s+)?\**latest\s+Opus\b'
+    $script:OtherToFable = '(?i)\bany\s+other\s+(?:author|authoring\s+model)\b[^;.]{0,40}?->\s*(?:the\s+)?\**latest\s+Fable\b'
+
     # Extract a '### Phase <n>' section body: the header line plus every line
     # up to (but not including) the next '### ' header.
     function Get-PhaseSection {
@@ -226,5 +253,57 @@ Describe 'the phase label reads as Independent Review across all three files' {
         $text = Get-Content -LiteralPath $script:CopilotIns -Raw
         $text | Should -Not -Match 'PR\+Copilot Review\+Dry Run'
         $text | Should -Match 'PR\+Independent Review\+Dry Run'
+    }
+}
+
+# Issue #615: the rule was illustrated as "Opus authored -> Sonnet reviews", and
+# agents copied the example literally, so a change Opus wrote went to a weaker
+# reviewer. The reviewer is the latest model of the other flagship family:
+# Opus -> the latest Fable, Fable -> the latest Opus, anything else -> the
+# latest Fable. Every place that names the reviewer model states that pairing,
+# scoped to the section that states it, so a revert of any one file fails here.
+Describe 'the reviewer model is the latest of the other flagship family' -ForEach @(
+    @{ Name = 'CLAUDE.md Independent Code Review section';         File = 'CLAUDE.md';                       Heading = 'Independent\s+Code\s+Review' }
+    @{ Name = 'dev-loop.agent.md Phase 6';                         File = '.github/agents/dev-loop.agent.md'; Heading = 'Phase\s+6\b' }
+    @{ Name = 'dev-loop.agent.md Phase 7 Step 5';                  File = '.github/agents/dev-loop.agent.md'; Heading = 'Step\s+5:\s+Obtain\s+an\s+independent\s+review' }
+    @{ Name = 'GLOBAL-INSTRUCTIONS.md Independent Review section'; File = 'GLOBAL-INSTRUCTIONS.md';           Heading = 'Independent\s+Review' }
+    @{ Name = 'copilot-instructions.md Merge Step';                File = '.github/copilot-instructions.md';  Heading = 'Merge\s+Step' }
+) {
+    BeforeAll {
+        $script:Text = Get-Section -Path (Join-Path $script:RepoRoot $File) -HeadingPattern $Heading
+    }
+
+    It '<Name> exists' {
+        $script:Text | Should -Not -BeNullOrEmpty
+    }
+
+    It '<Name> no longer names Sonnet as the reviewer' {
+        $script:Text | Should -Not -Match '(?i)Sonnet\s+reviews'
+    }
+
+    It '<Name> has the latest Fable review a change Opus wrote' {
+        $script:Text | Should -Match $script:OpusToFable
+    }
+
+    It '<Name> has the latest Opus review a change Fable wrote' {
+        $script:Text | Should -Match $script:FableToOpus
+    }
+
+    It '<Name> has the latest Fable review a change any other model wrote' {
+        $script:Text | Should -Match $script:OtherToFable
+    }
+}
+
+Describe 'no instruction file still names Sonnet as the reviewer' {
+    It 'no tracked markdown outside docs/designs says "Sonnet reviews"' {
+        # docs/designs is the historical record of past dev loops; what a
+        # finished loop recorded stays as it happened.
+        $files = @(git -C $script:RepoRoot ls-files) |
+            Where-Object { $_ -match '\.md(\.template)?$' -and $_ -notmatch '^docs/designs/' }
+        $files | Should -Not -BeNullOrEmpty -Because 'a sweep over zero files proves nothing'
+        $hits = @($files | Where-Object {
+            (Get-Content -LiteralPath (Join-Path $script:RepoRoot $_) -Raw) -match '(?i)Sonnet\s+reviews'
+        })
+        $hits | Should -BeNullOrEmpty -Because 'agents copy the example literally, so it must name the reviewer the rule picks'
     }
 }

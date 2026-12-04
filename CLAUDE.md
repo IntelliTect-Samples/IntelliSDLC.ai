@@ -98,12 +98,18 @@ that did not write it.** That is the requirement. GitHub Copilot review is *one
 way of satisfying* it -- not the requirement itself, and not the only transport.
 
 **Substitution rule.** Run the review with a **different model than the authoring
-model** (e.g. Opus authored -> Sonnet reviews) whenever either is true:
+model** whenever either is true:
 
 1. **Copilot review is not available** for the repository or organization, or
 2. **The dev loop is running inside Claude Code** -- always, because an
    independent reviewer is available immediately by spawning a review subagent
    on a different model, with no dependency on a GitHub-side feature.
+
+**Which model reviews.** It follows from the authoring model:
+
+- Opus authored -> the **latest Fable** reviews.
+- Fable authored -> the **latest Opus** reviews.
+- Any other author -> the **latest Fable** reviews.
 
 **Enforce the difference mechanically -- do not assume it.** A subagent spawned
 without an explicit model override **inherits the authoring model**, which would

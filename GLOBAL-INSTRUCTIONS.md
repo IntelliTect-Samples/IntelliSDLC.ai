@@ -58,11 +58,12 @@ Commit messages follow Conventional Commits: `type(scope): description`
 Before a PR merges, its diff must be reviewed by a **model that did not write it**.
 In Claude Code, spawn a review subagent with an **explicit model override**
 different from the authoring model -- a subagent without one inherits the author's
-model, which is self-review. Record which model ran the review. Triage every
-finding against the code (a review is advisory, never auto-applied), fix accepted
-Critical / Important findings test-first, and have the reviewer re-read the
-updated diff. If no other model is available, stop and say so rather than
-self-reviewing.
+model, which is self-review. Opus authored -> the latest Fable reviews; Fable
+authored -> the latest Opus reviews; any other author -> the latest Fable reviews.
+Record which model ran the review. Triage every finding against the code (a
+review is advisory, never auto-applied), fix accepted Critical / Important
+findings test-first, and have the reviewer re-read the updated diff. If no other
+model is available, stop and say so rather than self-reviewing.
 
 ## Merging a Finished PR Is Pre-Authorized
 
