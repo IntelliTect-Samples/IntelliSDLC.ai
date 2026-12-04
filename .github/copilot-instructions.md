@@ -641,7 +641,8 @@ Important findings -- dry run passes if applicable), merge the PR before running
 Cleanup. Copilot review is one way to satisfy that invariant; a review by a
 different model than the authoring one satisfies it equally (Opus authored -> the
 latest Fable reviews; Fable authored -> the latest Opus reviews; any other author ->
-the latest Fable reviews). See the
+the latest Fable reviews). If that model is not offered, the strongest available
+model other than the author reviews; record which one did. See the
 **Independent Code Review -- Reviewer != Author Model** section in `CLAUDE.md`
 for the canonical rule, the substitution trigger, and the detection call.
 

@@ -345,8 +345,9 @@ structural fix is required that affects other tests, return to Phase 3.**
    ensure the code is reviewed by something other than what wrote it, so a **different
    Anthropic model than the authoring model** satisfies it: Opus authored -> the latest
    Fable reviews; Fable authored -> the latest Opus reviews; any other author -> the
-   latest Fable reviews. Spawn the review subagent on that model and record the panel as
-   single-vendor / different-model. **Stop and request a re-run with an eligible model
+   latest Fable reviews. If that model is not offered, the strongest available model
+   other than the author reviews; record which one did. Spawn the review subagent on
+   that model and record the panel as single-vendor / different-model. **Stop and request a re-run with an eligible model
    only when there is no model at all other than the authoring one.** See the
    **Independent Code Review -- Reviewer != Author Model** section in `CLAUDE.md`.
 2. The panelists run static analysis read-only and report findings; the authoring model
@@ -436,7 +437,8 @@ different-model path immediately. Otherwise wait up to 5 minutes for the review.
 **Different-model path.** Spawn a review subagent on a **different model than the
 authoring model** (Opus authored -> the latest Fable reviews; Fable authored -> the latest
 Opus reviews; any other author -> the latest Fable reviews) and have it review the full diff.
-**Pass an explicit model override when launching it** -- a subagent spawned without one
+If that model is not offered, the strongest available model other than the author reviews;
+record which one did. **Pass an explicit model override when launching it** -- a subagent spawned without one
 inherits the authoring model, which is self-review, not independent review -- and
 **record the reviewing model's name** in the loop summary as the evidence. If the runtime
 offers no model other than the authoring one, **stop and request a re-run with an eligible

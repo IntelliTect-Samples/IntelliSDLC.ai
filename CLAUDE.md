@@ -111,6 +111,9 @@ model** whenever either is true:
 - Fable authored -> the **latest Opus** reviews.
 - Any other author -> the **latest Fable** reviews.
 
+If that model is not offered, the strongest available model other than the
+author reviews; record which one did.
+
 **Enforce the difference mechanically -- do not assume it.** A subagent spawned
 without an explicit model override **inherits the authoring model**, which would
 be self-review dressed up as independent review. Always pass an explicit model
