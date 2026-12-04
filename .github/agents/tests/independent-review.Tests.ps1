@@ -34,12 +34,36 @@ BeforeAll {
     }
 
     # Issue #615: which model reviews. The reviewer is the latest model of the
-    # other flagship family. Each pattern reads "<author> ... -> the latest
-    # <reviewer>" without crossing into the next clause, and tolerates a line
-    # break or bold markers anywhere a wrapped instruction file puts them.
-    $script:OpusToFable  = '(?i)\bOpus\s+(?:authored|wrote)\b[^;.]{0,40}?->\s*(?:the\s+)?\**latest\s+Fable\b'
-    $script:FableToOpus  = '(?i)\bFable\s+(?:authored|wrote)\b[^;.]{0,40}?->\s*(?:the\s+)?\**latest\s+Opus\b'
-    $script:OtherToFable = '(?i)\bany\s+other\s+(?:author|authoring\s+model)\b[^;.]{0,40}?->\s*(?:the\s+)?\**latest\s+Fable\b'
+    # other flagship family, and a pairing reads "<author> -> the latest
+    # <reviewer>". Whitespace may hold one soft line wrap, but never a blank
+    # line or the start of a new list item, and bold may sit on any word: a
+    # wrapped or emphasised rule still matches, but two bullets never pair up.
+    $ws = '(?:[ \t]|\r?\n(?![ \t]*(?:\r?\n|[-*+][ \t]|\d+[.)][ \t])))'
+    function New-PairingPattern {
+        param([string]$Subject, [string]$Reviewer)
+        # Between the author and the arrow: no clause end, no second arrow,
+        # and no line break other than a soft wrap.
+        $gap = "(?:(?!->)[^;.\r\n]|$ws){0,40}?"
+        "(?i)\b$Subject\b$gap->$ws*\**(?:the$ws+)?\**latest$ws+\**$Reviewer\b"
+    }
+    # Sonnet named as the reviewer, however the rule might phrase it.
+    $sonnet = "\**(?:the$ws+)?\**(?:latest$ws+)?\**Sonnet\b"
+    $s = '[\s*]+'
+    $script:Patterns = @{
+        OpusToFable      = New-PairingPattern -Subject "Opus\**$ws+\**(?:authored|wrote)" -Reviewer 'Fable'
+        FableToOpus      = New-PairingPattern -Subject "Fable\**$ws+\**(?:authored|wrote)" -Reviewer 'Opus'
+        OtherToFable     = New-PairingPattern -Subject "any$ws+other$ws+(?:author|authoring$ws+model)" -Reviewer 'Fable'
+        SonnetAsReviewer = '(?i)' + (@(
+            "\bSonnet\b\**$ws+\**review(?:s|er)?\b"
+            "\breview(?:s|ed|ing)?$ws+(?:it$ws+)?(?:by|with|on|using)$ws+$sonnet"
+            "\bSonnet\b\**$ws+as$ws+(?:the$ws+|a$ws+)?\**reviewer"
+            "->$ws*$sonnet"
+            "\breviewer\**(?:$ws+is|$ws*[=:])$ws+$sonnet"
+        ) -join '|')
+        # When the paired model is not offered, the strongest other model
+        # reviews and the one used is recorded -- it is not a reason to stop.
+        Fallback         = "(?i)\bif${s}that${s}model${s}is${s}not${s}offered,${s}the${s}strongest${s}available${s}model${s}other${s}than${s}the${s}author${s}reviews[;.]${s}record${s}which\b"
+    }
 
     # Extract a '### Phase <n>' section body: the header line plus every line
     # up to (but not including) the next '### ' header.
@@ -278,32 +302,72 @@ Describe 'the reviewer model is the latest of the other flagship family' -ForEac
     }
 
     It '<Name> no longer names Sonnet as the reviewer' {
-        $script:Text | Should -Not -Match '(?i)Sonnet\s+reviews'
+        $script:Text | Should -Not -Match $script:Patterns.SonnetAsReviewer
     }
 
     It '<Name> has the latest Fable review a change Opus wrote' {
-        $script:Text | Should -Match $script:OpusToFable
+        $script:Text | Should -Match $script:Patterns.OpusToFable
     }
 
     It '<Name> has the latest Opus review a change Fable wrote' {
-        $script:Text | Should -Match $script:FableToOpus
+        $script:Text | Should -Match $script:Patterns.FableToOpus
     }
 
     It '<Name> has the latest Fable review a change any other model wrote' {
-        $script:Text | Should -Match $script:OtherToFable
+        $script:Text | Should -Match $script:Patterns.OtherToFable
+    }
+
+    It '<Name> falls back to the strongest other model, recorded, when the paired one is not offered' {
+        # The stop rule covers only a runtime with no model but the author's.
+        # Without this clause a missing paired model reads as a dead end.
+        $script:Text | Should -Match $script:Patterns.Fallback
     }
 }
 
 Describe 'no instruction file still names Sonnet as the reviewer' {
-    It 'no tracked markdown outside docs/designs says "Sonnet reviews"' {
+    It 'no tracked markdown outside docs/designs names Sonnet as the reviewer' {
         # docs/designs is the historical record of past dev loops; what a
         # finished loop recorded stays as it happened.
         $files = @(git -C $script:RepoRoot ls-files) |
             Where-Object { $_ -match '\.md(\.template)?$' -and $_ -notmatch '^docs/designs/' }
         $files | Should -Not -BeNullOrEmpty -Because 'a sweep over zero files proves nothing'
         $hits = @($files | Where-Object {
-            (Get-Content -LiteralPath (Join-Path $script:RepoRoot $_) -Raw) -match '(?i)Sonnet\s+reviews'
+            (Get-Content -LiteralPath (Join-Path $script:RepoRoot $_) -Raw) -match $script:Patterns.SonnetAsReviewer
         })
         $hits | Should -BeNullOrEmpty -Because 'agents copy the example literally, so it must name the reviewer the rule picks'
+    }
+}
+
+# The patterns above are what the tests trust, so pin what they accept: a
+# harmless wrap or bold still matches, while a pairing that crosses into the
+# next bullet, an inverted pairing, or Sonnet in the reviewer's place does not.
+Describe 'the reviewer-rule patterns read the rule, not its neighbours' {
+    It '<Pattern> <Verdict>: <Case>' -ForEach @(
+        @{ Pattern = 'OpusToFable';  Verdict = 'matches';        Case = 'inline rule';                    Sample = 'Opus authored -> the latest Fable reviews; Fable authored -> the latest Opus reviews' }
+        @{ Pattern = 'OpusToFable';  Verdict = 'matches';        Case = 'soft wrap after the arrow';      Sample = "Opus authored -> the latest`n   Fable reviews" }
+        @{ Pattern = 'OpusToFable';  Verdict = 'matches';        Case = 'bold on latest';                 Sample = '- Opus authored -> the **latest Fable** reviews.' }
+        @{ Pattern = 'OpusToFable';  Verdict = 'matches';        Case = 'bold on the family name';        Sample = 'Opus authored -> the latest **Fable** reviews' }
+        @{ Pattern = 'FableToOpus';  Verdict = 'matches';        Case = 'soft wrap inside the subject';   Sample = "Fable`nauthored -> the latest Opus reviews" }
+        @{ Pattern = 'OtherToFable'; Verdict = 'matches';        Case = 'soft wrap before latest';        Sample = "any other author -> the`n   latest Fable reviews" }
+        @{ Pattern = 'OpusToFable';  Verdict = 'does not match'; Case = 'pairing across two bullets';     Sample = "- Opus authored -> Sonnet`n- Any other author -> the latest Fable reviews" }
+        @{ Pattern = 'OpusToFable';  Verdict = 'does not match'; Case = 'pairing across numbered items';  Sample = "1. Opus authored -> Sonnet`n2. Any other author -> the latest Fable reviews" }
+        @{ Pattern = 'OpusToFable';  Verdict = 'does not match'; Case = 'pairing across a second arrow';  Sample = 'Opus authored -> Sonnet, any other author -> the latest Fable' }
+        @{ Pattern = 'OpusToFable';  Verdict = 'does not match'; Case = 'pairing across a blank line';    Sample = "Opus authored`n`n-> the latest Fable reviews" }
+        @{ Pattern = 'OpusToFable';  Verdict = 'does not match'; Case = 'inverted pairing';               Sample = 'Opus authored -> the latest Opus reviews' }
+        @{ Pattern = 'FableToOpus';  Verdict = 'does not match'; Case = 'inverted pairing';               Sample = 'Fable authored -> the latest Fable reviews' }
+        @{ Pattern = 'OtherToFable'; Verdict = 'does not match'; Case = 'any other author sent to Opus';  Sample = 'any other author -> the latest Opus reviews' }
+        @{ Pattern = 'OpusToFable';  Verdict = 'does not match'; Case = 'Sonnet in the reviewer place';   Sample = 'Opus authored -> the latest **Sonnet** reviews' }
+        @{ Pattern = 'SonnetAsReviewer'; Verdict = 'matches';        Case = 'Sonnet reviews';             Sample = 'Opus authored -> Sonnet reviews' }
+        @{ Pattern = 'SonnetAsReviewer'; Verdict = 'matches';        Case = 'bold latest Sonnet reviews'; Sample = 'Opus authored -> the **latest Sonnet** reviews' }
+        @{ Pattern = 'SonnetAsReviewer'; Verdict = 'matches';        Case = 'arrow to bold Sonnet';       Sample = 'Opus authored -> the latest **Sonnet**' }
+        @{ Pattern = 'SonnetAsReviewer'; Verdict = 'matches';        Case = 'reviewed by Sonnet';         Sample = 'the change is reviewed by Sonnet' }
+        @{ Pattern = 'SonnetAsReviewer'; Verdict = 'matches';        Case = 'Sonnet as the reviewer';     Sample = 'use Sonnet as the reviewer' }
+        @{ Pattern = 'SonnetAsReviewer'; Verdict = 'matches';        Case = 'the reviewer is Sonnet';     Sample = 'the reviewer is the latest Sonnet' }
+        @{ Pattern = 'SonnetAsReviewer'; Verdict = 'does not match'; Case = 'the Opus <-> Fable rule';    Sample = 'Opus authored -> the latest Fable reviews; Fable authored -> the latest Opus reviews; any other author -> the latest Fable reviews.' }
+        @{ Pattern = 'Fallback';     Verdict = 'matches';        Case = 'one sentence';                   Sample = 'If that model is not offered, the strongest available model other than the author reviews; record which one did.' }
+        @{ Pattern = 'Fallback';     Verdict = 'matches';        Case = 'wrapped, record as a sentence';  Sample = "If that model is not offered, the strongest available model`nother than the author reviews. Record which model ran the review." }
+        @{ Pattern = 'Fallback';     Verdict = 'does not match'; Case = 'a stop instead of a fallback';   Sample = 'If that model is not offered, stop and request a re-run.' }
+    ) {
+        ($Sample -match $script:Patterns[$Pattern]) | Should -Be ($Verdict -eq 'matches')
     }
 }
