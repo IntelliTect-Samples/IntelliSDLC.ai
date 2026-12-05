@@ -8,13 +8,20 @@
 # question with its options as clickable buttons. The owner wants every such
 # choice offered that way, and also wants to type a question of their own
 # instead of clicking, without using the "Other" row the tool always adds.
+# The owner also asked that the questions not hold up other work.
 #
 # A first test in the owner's app returned "[No preference]" for every
-# question, with no typed text. So the rule also says that a skipped question,
-# or one returned with no preference, is not a decision.
+# question, with no typed text: the owner had skipped them, and on a phone the
+# dialog hid the chat box. So the rule says that a skipped question is not a
+# decision, and what to do next.
 #
-# Every assertion is scoped to the one bullet, with its line wraps collapsed,
-# so a revert of the bullet fails here and a match elsewhere cannot satisfy it.
+# The rule is two bullets in the global floor's Reporting section: when and
+# how to ask, and how to keep the text list and handle a typed or skipped
+# answer. The independent review (Fable 5.2) found that substring matches let
+# a negated clause pass ("Do not keep the numbered ..."), so each clause is
+# matched case-sensitively from the start of its sentence. The per-repo rule
+# says how to answer is "reply N3: 2"; it now points at the buttons too, and a
+# parity test pins that.
 
 BeforeAll {
     $script:RepoRoot  = Resolve-Path (Join-Path $PSScriptRoot '../../..') | Select-Object -ExpandProperty Path
@@ -47,66 +54,110 @@ BeforeAll {
         if ($m.Success) { return $m.Value } else { return $null }
     }
 
+    function script:Get-Flat([string]$Text) { ([string]$Text) -replace '\s+', ' ' }
+    function script:Get-WordCount([string]$Text) { @((Get-Flat $Text).Trim() -split ' ').Count }
+
     $script:Reporting = Get-Section -Path $script:GlobalIns -HeadingPattern 'Reporting'
-    $script:Bullet    = Get-Bullet -Text $script:Reporting -LeadIn 'Offer each Needs-you decision as buttons'
-    # The bullet with its line wraps collapsed to single spaces.
-    $script:Flat      = ([string]$script:Bullet) -replace '\s+', ' '
+    $script:Ask       = Get-Bullet -Text $script:Reporting -LeadIn 'Offer each Needs-you decision as buttons'
+    $script:Keep      = Get-Bullet -Text $script:Reporting -LeadIn 'Keep the text list, and respect a typed or skipped answer'
+    $script:AskFlat   = Get-Flat $script:Ask
+    $script:KeepFlat  = Get-Flat $script:Keep
 }
 
-Describe 'the global floor offers each Needs-you decision as buttons (issue #622)' {
+Describe 'the global floor: offer each Needs-you decision as buttons (issue #622)' {
 
     It 'has the bullet in the Reporting section' {
-        $script:Bullet | Should -Not -BeNullOrEmpty
+        $script:Ask | Should -Not -BeNullOrEmpty
     }
 
-    # A word cap, not a line cap: re-wrapping the bullet changes its line
-    # count without making it any longer.
     It 'stays short, because the global floor is loaded in every repository' {
-        @($script:Flat.Trim() -split ' ').Count | Should -BeLessOrEqual 200
+        Get-WordCount $script:Ask | Should -BeLessOrEqual 200
     }
 
-    It 'applies when the harness has a tool that shows clickable choices, naming the Claude Code tool' {
-        $script:Flat | Should -Match '(?i)when the harness has a tool that shows the user clickable choices'
-        $script:Flat | Should -Match '`AskUserQuestion`'
+    It 'applies when a user is present and the harness has a clickable-choice tool, naming the Claude Code tool' {
+        $script:AskFlat | Should -MatchExactly 'when a user is present and the harness has a tool that shows clickable choices'
+        $script:AskFlat | Should -MatchExactly '`AskUserQuestion`'
     }
 
-    It 'asks one question per decision, with each option a button' {
-        $script:Flat | Should -Match '(?i)one question per decision, each option a button'
+    It 'opens no dialog in an unattended run or a subagent' {
+        $script:AskFlat | Should -MatchExactly '\. Not in an unattended run or a subagent: there, the text list is the whole answer\.'
+    }
+
+    It 'writes the report first, and asks only once independent work is done or running in the background' {
+        $script:AskFlat | Should -MatchExactly '\. Write the report first\. Then ask through the tool, once any work that does not depend on the answers is done or running in the background\.'
+    }
+
+    It 'asks one question per decision, each option a button, with the item number in the question' {
+        $script:AskFlat | Should -MatchExactly '\. Ask one question per decision, each option a button, with the item number \(`N3`\) in the question\.'
     }
 
     It 'puts the recommended option first, marked (Recommended)' {
-        $script:Flat | Should -Match '(?i)the recommended option first with "\(Recommended\)" in its label'
+        $script:AskFlat | Should -MatchExactly '\. Put the recommended option first, with "\(Recommended\)" in its label\.'
     }
 
-    It 'asks up to four questions in one dialog' {
-        $script:Flat | Should -Match '(?i)up to four questions in one dialog'
+    It 'asks up to four questions in one dialog, and the rest in a second dialog' {
+        $script:AskFlat | Should -MatchExactly '\. Ask up to four questions in one dialog, and the rest in a second dialog after the first is answered\.'
+    }
+
+    It 'uses buttons only for a choice between two and four options' {
+        $script:AskFlat | Should -MatchExactly '\. Use buttons only for a choice between two and four options; an item that is a command to run, a typed value, or more than four options stays text only\.'
     }
 
     It 'makes each question stand on its own, because the dialog can hide the report' {
-        $script:Flat | Should -Match '(?i)each question stands on its own, because the dialog can hide the report'
-    }
-
-    It 'keeps the numbered Needs-you list in the report text too' {
-        $script:Flat | Should -Match '(?i)keep the numbered Needs-you list in the report text too'
-        $script:Flat | Should -Match '(?i)agents that have no such tool'
-    }
-
-    It 'never asks the user to type an option number when buttons are available' {
-        $script:Flat | Should -Match '(?i)never ask the user to type an option number when buttons are available'
-        $script:Flat | Should -Match '(?i)the text item says its buttons follow, in place of "reply N3: 2"'
-    }
-
-    It 'takes a typed chat message as the answer, or as a question to answer first' {
-        $script:Flat | Should -Match '(?i)a message the user types in the chat instead is their answer, or a question to answer first'
-    }
-
-    It 'does not act on a skipped question or one returned with no preference' {
-        $script:Flat | Should -Match '(?i)a skipped question, or one returned with no preference, is not a decision'
-        $script:Flat | Should -Match '(?i)do not act on it, and keep the item open'
+        $script:AskFlat | Should -MatchExactly '\. Each question stands on its own, because the dialog can hide the report\.'
     }
 }
 
-Describe 'the Reporting section keeps its other rules beside the new bullet (issue #622)' {
+Describe 'the global floor: keep the text list, and respect a typed or skipped answer (issue #622)' {
+
+    It 'has the bullet in the Reporting section' {
+        $script:Keep | Should -Not -BeNullOrEmpty
+    }
+
+    It 'stays short, because the global floor is loaded in every repository' {
+        Get-WordCount $script:Keep | Should -BeLessOrEqual 200
+    }
+
+    It 'keeps the numbered Needs-you list in the report text, as the record' {
+        $script:KeepFlat | Should -MatchExactly '\.\*\* Keep the numbered Needs-you list in the report text too, as the record, and so the user can still reply by item number in chat\.'
+    }
+
+    It 'never asks for a typed option number when buttons are available, and says the buttons follow' {
+        $script:KeepFlat | Should -MatchExactly '\. Never ask the user to type an option number when buttons are available: the text item says its buttons follow, in place of "reply N3: 2"\.'
+    }
+
+    It 'does not point the user at the "Other" row' {
+        $script:KeepFlat | Should -MatchExactly '\. Do not tell the user to use the "Other" row\.'
+    }
+
+    It 'takes a typed chat message as the answer, or as a question to answer first' {
+        $script:KeepFlat | Should -MatchExactly '\. A message the user types in the chat instead is their answer, or a question to answer first\.'
+    }
+
+    It 'treats a skip as no decision: keep the item open, end the turn, answer the user, then ask again once' {
+        $script:KeepFlat | Should -MatchExactly '\. A skipped question, or one returned with no preference, is not a decision\. Do not act on it\. Keep the item open, end the turn, and wait for the user''s message\. Answer that message first\. Then offer the buttons again once; after a second skip, only when the user asks\.'
+    }
+}
+
+Describe 'every rule that says how to answer points at the buttons (issue #622)' {
+
+    It 'the global Needs-you bullet' {
+        $needs = Get-Flat (Get-Bullet -Text $script:Reporting -LeadIn 'Every Needs-you item stands on its own')
+        $needs | Should -MatchExactly '\("reply N3: 2", or its buttons -- next bullet\)'
+    }
+
+    It 'the canonical Self-Contained Needs-You Items section' {
+        $section = Get-Flat (Get-Section -Path (Join-Path $script:RepoRoot '.github/copilot-instructions.md') -HeadingPattern 'Self-Contained\s+Needs-You\s+Items')
+        $section | Should -MatchExactly 'when the harness shows clickable choices, a note that its buttons follow \(see \*\*Offer each Needs-you decision as buttons\*\* in `GLOBAL-INSTRUCTIONS\.md`\)'
+    }
+
+    It 'the CLAUDE.md summary' {
+        $section = Get-Flat (Get-Section -Path (Join-Path $script:RepoRoot 'CLAUDE.md') -HeadingPattern 'Task\s+Complete\s+Summaries')
+        $section | Should -MatchExactly 'how to answer \(`N3: 2`, or a note that its buttons follow where the harness shows clickable choices\)'
+    }
+}
+
+Describe 'the Reporting section keeps its other rules beside the new bullets (issue #622)' {
 
     It 'still numbers report items' {
         Get-Bullet -Text $script:Reporting -LeadIn 'Number report items' | Should -Not -BeNullOrEmpty
@@ -115,6 +166,6 @@ Describe 'the Reporting section keeps its other rules beside the new bullet (iss
     It 'still requires every Needs-you item to stand on its own, with a recommendation' {
         $needs = Get-Bullet -Text $script:Reporting -LeadIn 'Every Needs-you item stands on its own'
         $needs | Should -Not -BeNullOrEmpty
-        (([string]$needs) -replace '\s+', ' ') | Should -Match '(?i)your recommendation and why'
+        (Get-Flat $needs) | Should -Match '(?i)your recommendation and why'
     }
 }
