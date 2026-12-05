@@ -9,8 +9,8 @@ instructions relax them. Everything else yields to a repository's own instructio
 (its `CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md`, contributing
 guide) wherever they are more specific -- build and test commands, branch naming,
 where worktrees live, the allowed merge method, the tech stack. A repository that
-has pulled IntelliSDLC.ai carries a longer, stricter version of the same rules;
-follow that one.
+has pulled IntelliSDLC.ai carries a longer, stricter version of most of these
+rules. Follow that version, and follow any rule here that it does not cover.
 
 **Repositories you do not own.** Filing issues, opening PRs and merging are
 outward-facing. Do them without asking only in repositories the user owns or
@@ -49,19 +49,25 @@ Commit messages follow Conventional Commits: `type(scope): description`
 
 - **Behavior-first testing.** Every behavior change ships with a test that fails
   for a behavioral reason when the change is reverted. Default to test-first.
-- **Evidence over claims -- check every change, then have another agent verify
-  the work.** Have a way to check the work -- a test, a build, a run, a
-  screenshot -- and use it after every change. Read the real output. If no
-  check exists, build one, or say in the report that the work is unverified.
-  When a task that changed or produced something is done, and before you report
-  it, start a verifier agent in the background (in Claude Code, a subagent run
-  in the background; in another engine, its own subagent or a new session).
-  Give it the request and the result, not your reasoning, so your conclusions
-  do not steer it. It runs the checks itself and compares the result with the
-  request. Where you can choose its model, choose as **Independent Review**
-  does. On a PR, one agent can review the diff and run the checks. Triage its
-  findings, fix the accepted ones, then report what it checked and what it
-  found.
+- **Evidence over claims -- check every change.** Have a way to check the work
+  -- a test, a build, a run, a screenshot -- and use it after every change. Read
+  the real output. If no check exists, build one, or say in the report that the
+  work is unverified.
+- **Have another agent verify the finished work.** When a task that changed
+  files or produced a deliverable (code, configuration, a document, an
+  analysis) is done, however small, start a verifier agent in the background:
+  in Claude Code, a subagent run in the background; in another engine, its own
+  subagent or a new session. Give it the request and the result, not your
+  reasoning, so your conclusions do not steer it. It runs the checks itself and
+  compares the result with the request. Choose its model as **Independent
+  Review** does where you can; a same-model verifier still counts when no other
+  is offered. On a PR, the independent reviewer can be the verifier if it also
+  runs the checks. Finish other work while it runs, but wait for its findings
+  before the final report. Triage them, fix the accepted ones and re-run your
+  own checks -- no second verifier -- then report what it checked and what it
+  found. A verifier, a reviewer or a delegated subagent does not start its own;
+  the agent that owns the task does. If you cannot start one, say in the report
+  that the work was not independently verified.
 - **Simplicity.** YAGNI. Refactor duplication away after every green step.
 - **Systematic debugging.** Find the root cause before proposing a fix.
 
