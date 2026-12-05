@@ -49,7 +49,19 @@ Commit messages follow Conventional Commits: `type(scope): description`
 
 - **Behavior-first testing.** Every behavior change ships with a test that fails
   for a behavioral reason when the change is reverted. Default to test-first.
-- **Evidence over claims.** Verify before declaring success; show the real output.
+- **Evidence over claims -- check every change, then have another agent verify
+  the work.** Have a way to check the work -- a test, a build, a run, a
+  screenshot -- and use it after every change. Read the real output. If no
+  check exists, build one, or say in the report that the work is unverified.
+  When a task that changed or produced something is done, and before you report
+  it, start a verifier agent in the background (in Claude Code, a subagent run
+  in the background; in another engine, its own subagent or a new session).
+  Give it the request and the result, not your reasoning, so your conclusions
+  do not steer it. It runs the checks itself and compares the result with the
+  request. Where you can choose its model, choose as **Independent Review**
+  does. On a PR, one agent can review the diff and run the checks. Triage its
+  findings, fix the accepted ones, then report what it checked and what it
+  found.
 - **Simplicity.** YAGNI. Refactor duplication away after every green step.
 - **Systematic debugging.** Find the root cause before proposing a fix.
 
