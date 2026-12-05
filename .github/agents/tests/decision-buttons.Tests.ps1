@@ -96,7 +96,7 @@ Describe 'the global floor: offer each Needs-you decision as buttons (issue #622
     }
 
     It 'asks up to four questions in one dialog, and the next four in a new dialog after each is answered' {
-        $script:AskFlat | Should -MatchExactly '\. Ask up to four questions in one dialog, and the next four in a new dialog after each one is answered\.'
+        $script:AskFlat | Should -MatchExactly '\. Ask up to four questions in one dialog, and the next four in a new dialog after each dialog is answered\.'
     }
 
     It 'uses buttons only for a choice between two and four options' {
@@ -138,7 +138,7 @@ Describe 'the global floor: keep the text list, and respect a typed or skipped a
     # question yet. ask me again later". On a phone the dialog hides the chat
     # box, so skipping is the only way to defer.
     It 'treats a skip as "not ready yet": no decision, keep the item open, ask again in the next report' {
-        $script:KeepFlat | Should -MatchExactly '\. A skipped question, or one returned with no preference, means the user is not ready yet\. It is not a decision: do not act on it\. Keep the item open, and ask it again with buttons in the next report, until it is answered\.'
+        $script:KeepFlat | Should -MatchExactly '\. A skipped question, or one returned with no preference, means the user is not ready yet\. It is not a decision: do not act on it\. Keep the item open\. Do not ask it again in the same turn; ask it again with buttons in the next report, until it is answered\.'
     }
 }
 
