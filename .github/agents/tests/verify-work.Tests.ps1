@@ -2,7 +2,7 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
 
 # Structural tests for "check every change, then have another agent verify the
-# work" (issue #618).
+# finished work" (issue #618).
 #
 # The global floor said "Evidence over claims. Verify before declaring
 # success" and nothing about how. Two gaps followed. An agent with no test,
@@ -13,9 +13,20 @@
 # running the result.
 #
 # The owner's direction: give the agent a feedback loop, use it on every
-# change, and have a background agent verify the work when it is done. These
-# tests pin each clause of that rule in the global floor, scoped to its one
-# bullet with line wraps collapsed, so a revert of any clause fails here.
+# change, and have a background agent verify the work when it is done. The
+# rule is two bullets in How Work Gets Done: one for the per-change check, one
+# for the verifier.
+#
+# The independent review of the first draft (Fable 5.2) found four gaps, now
+# pinned here: the report waits for the verifier's findings; an agent that
+# cannot start one says so; a verifier, reviewer or delegated subagent does not
+# start its own, so the rule cannot recurse; and the scope names deliverables,
+# however small. It also found that the Precedence paragraph could be read as
+# switching a floor-only rule off in a repository that pulled IntelliSDLC.ai;
+# that paragraph now keeps any floor rule the repository does not cover.
+#
+# Every assertion is scoped to its bullet, with line wraps collapsed, so a
+# revert of a clause fails here and a match elsewhere cannot satisfy it.
 
 BeforeAll {
     $script:RepoRoot  = Resolve-Path (Join-Path $PSScriptRoot '../../..') | Select-Object -ExpandProperty Path
@@ -48,74 +59,112 @@ BeforeAll {
         if ($m.Success) { return $m.Value } else { return $null }
     }
 
-    $script:HowWork = Get-Section -Path $script:GlobalIns -HeadingPattern 'How\s+Work\s+Gets\s+Done'
-    $script:Bullet  = Get-Bullet -Text $script:HowWork -LeadIn 'Evidence over claims'
-    # The bullet with its line wraps collapsed to single spaces.
-    $script:Flat    = ([string]$script:Bullet) -replace '\s+', ' '
+    function script:Get-Flat([string]$Text) { ([string]$Text) -replace '\s+', ' ' }
+    function script:Get-WordCount([string]$Text) { @((Get-Flat $Text).Trim() -split ' ').Count }
+
+    $script:HowWork   = Get-Section -Path $script:GlobalIns -HeadingPattern 'How\s+Work\s+Gets\s+Done'
+    $script:Check     = Get-Bullet -Text $script:HowWork -LeadIn 'Evidence over claims -- check every change'
+    $script:Verify    = Get-Bullet -Text $script:HowWork -LeadIn 'Have another agent verify the finished work'
+    $script:CheckFlat = Get-Flat $script:Check
+    $script:VerFlat   = Get-Flat $script:Verify
+
+    # The Precedence paragraph: from its bold label to the next blank line.
+    $script:Precedence = Get-Flat ([regex]::Match((Get-Content -Raw -LiteralPath $script:GlobalIns), '(?ms)^\*\*Precedence\.\*\*.*?(?=^\s*$)').Value)
 }
 
-Describe 'the global floor: check every change, then have another agent verify the work (issue #618)' {
+Describe 'the global floor: check every change (issue #618)' {
 
-    It 'keeps the Evidence over claims bullet in How Work Gets Done' {
-        $script:Bullet | Should -Not -BeNullOrEmpty
+    It 'has the Evidence over claims bullet, now named for the per-change check' {
+        $script:Check | Should -Not -BeNullOrEmpty
     }
 
     It 'stays short, because the global floor is loaded in every repository' {
-        @($script:Bullet.TrimEnd() -split "`n").Count | Should -BeLessOrEqual 14
-    }
-
-    It 'says what the rule is in its lead-in' {
-        $script:Flat | Should -Match '(?i)check every change, then have another agent verify the work'
+        Get-WordCount $script:Check | Should -BeLessOrEqual 60
     }
 
     It 'requires a way to check the work, and names concrete checks' {
-        $script:Flat | Should -Match '(?i)have a way to check the work'
-        $script:Flat | Should -Match '(?i)a test, a build, a run, a screenshot'
+        $script:CheckFlat | Should -Match '(?i)have a way to check the work'
+        $script:CheckFlat | Should -Match '(?i)a test, a build, a run, a screenshot'
     }
 
     It 'checks after every change and reads the real output' {
-        $script:Flat | Should -Match '(?i)use it after every change'
-        $script:Flat | Should -Match '(?i)read the real output'
+        $script:CheckFlat | Should -Match '(?i)use it after every change'
+        $script:CheckFlat | Should -Match '(?i)read the real output'
     }
 
     It 'builds a check when none exists, or says the work is unverified' {
-        $script:Flat | Should -Match '(?i)if no check exists, build one'
-        $script:Flat | Should -Match '(?i)say in the report that the work is unverified'
+        $script:CheckFlat | Should -Match '(?i)if no check exists, build one'
+        $script:CheckFlat | Should -Match '(?i)say in the report that the work is unverified'
+    }
+}
+
+Describe 'the global floor: have another agent verify the finished work (issue #618)' {
+
+    It 'has the verifier bullet in How Work Gets Done' {
+        $script:Verify | Should -Not -BeNullOrEmpty
     }
 
-    It 'starts a verifier agent in the background when the work is done, before the report' {
-        $script:Flat | Should -Match '(?i)when a task that changed or produced something is done'
-        $script:Flat | Should -Match '(?i)before you report it'
-        $script:Flat | Should -Match '(?i)start a verifier agent in the background'
+    It 'stays short, because the global floor is loaded in every repository' {
+        Get-WordCount $script:Verify | Should -BeLessOrEqual 200
+    }
+
+    It 'covers a task that changed files or produced a deliverable, however small' {
+        $script:VerFlat | Should -Match '(?i)when a task that changed files or produced a deliverable'
+        $script:VerFlat | Should -Match '(?i)code, configuration, a document, an analysis'
+        $script:VerFlat | Should -Match '(?i)is done, however small'
+    }
+
+    It 'starts a verifier agent in the background' {
+        $script:VerFlat | Should -Match '(?i)start a verifier agent in the background'
     }
 
     It 'says what a background verifier is in Claude Code and in another engine' {
-        $script:Flat | Should -Match '(?i)in Claude Code, a subagent run in the background'
-        $script:Flat | Should -Match '(?i)in another engine, its own subagent or a new session'
+        $script:VerFlat | Should -Match '(?i)in Claude Code, a subagent run in the background'
+        $script:VerFlat | Should -Match '(?i)in another engine, its own subagent or a new session'
     }
 
     It 'gives the verifier the request and the result, not the reasoning' {
-        $script:Flat | Should -Match '(?i)give it the request and the result, not your reasoning'
+        $script:VerFlat | Should -Match '(?i)give it the request and the result, not your reasoning'
     }
 
     It 'has the verifier run the checks itself and compare the result with the request' {
-        $script:Flat | Should -Match '(?i)runs the checks itself'
-        $script:Flat | Should -Match '(?i)compares the result with the request'
+        $script:VerFlat | Should -Match '(?i)runs the checks itself'
+        $script:VerFlat | Should -Match '(?i)compares the result with the request'
     }
 
     It 'picks the verifier model as Independent Review does, and that section exists' {
-        $script:Flat | Should -Match '(?i)choose as \*\*Independent Review\*\* does'
+        $script:VerFlat | Should -Match '(?i)choose its model as \*\*Independent Review\*\* does'
         Get-Section -Path $script:GlobalIns -HeadingPattern 'Independent\s+Review' | Should -Not -BeNullOrEmpty
     }
 
-    It 'lets one agent review a PR diff and run the checks' {
-        $script:Flat | Should -Match '(?i)on a PR, one agent can review the diff and run the checks'
+    It 'accepts a same-model verifier when no other model is offered' {
+        $script:VerFlat | Should -Match '(?i)a same-model verifier still counts when no other is offered'
     }
 
-    It 'triages the findings, fixes the accepted ones, then reports what it checked and found' {
-        $script:Flat | Should -Match '(?i)triage its findings'
-        $script:Flat | Should -Match '(?i)fix the accepted ones'
-        $script:Flat | Should -Match '(?i)report what it checked and what it found'
+    It 'lets the independent reviewer of a PR be the verifier when it also runs the checks' {
+        $script:VerFlat | Should -Match '(?i)on a PR, the independent reviewer can be the verifier if it also runs the checks'
+    }
+
+    It 'waits for the verifier''s findings before the final report' {
+        $script:VerFlat | Should -Match '(?i)finish other work while it runs, but wait for its findings before the final report'
+    }
+
+    It 'triages the findings, fixes the accepted ones, and re-runs its own checks with no second verifier' {
+        $script:VerFlat | Should -Match '(?i)triage them, fix the accepted ones and re-run your own checks'
+        $script:VerFlat | Should -Match '(?i)no second verifier'
+    }
+
+    It 'reports what the verifier checked and what it found' {
+        $script:VerFlat | Should -Match '(?i)report what it checked and what it found'
+    }
+
+    It 'stops recursion: a verifier, a reviewer or a delegated subagent does not start its own' {
+        $script:VerFlat | Should -Match '(?i)a verifier, a reviewer or a delegated subagent does not start its own'
+        $script:VerFlat | Should -Match '(?i)the agent that owns the task does'
+    }
+
+    It 'says so in the report when no verifier can be started' {
+        $script:VerFlat | Should -Match '(?i)if you cannot start one, say in the report that the work was not independently verified'
     }
 }
 
@@ -128,5 +177,16 @@ Describe 'How Work Gets Done keeps its other rules beside the change (issue #618
     It 'still requires simplicity and systematic debugging' {
         Get-Bullet -Text $script:HowWork -LeadIn 'Simplicity' | Should -Not -BeNullOrEmpty
         Get-Bullet -Text $script:HowWork -LeadIn 'Systematic debugging' | Should -Not -BeNullOrEmpty
+    }
+}
+
+Describe 'Precedence keeps a floor rule the repository does not cover (issue #618)' {
+
+    It 'still yields to a pulled repository''s stricter version' {
+        $script:Precedence | Should -Match '(?i)carries a longer, stricter version of most of these rules'
+    }
+
+    It 'follows any rule here that the repository does not cover' {
+        $script:Precedence | Should -Match '(?i)follow any rule here that it does not cover'
     }
 }
