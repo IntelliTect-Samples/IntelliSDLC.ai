@@ -109,6 +109,19 @@ block handed to the user to paste is interactive by definition.
   ("reply N3: 2"). A re-listed item repeats its full explanation every time --
   never "unchanged" or "see above". Short, but complete. This too applies to
   every end-of-turn report.
+- **Write prose about 80% of the way to ASD-STE100** (Simplified Technical
+  English) when a person reads it: reports, explanations, Needs-you items, PR
+  and issue bodies, hand-off comments, review findings. Write one instruction
+  per sentence, verb first. Keep a step to 20 words or fewer and a description
+  to 25. Use the active voice. Use one term for one thing -- never rotate
+  synonyms. Use a verb, not a noun made from one. Use a list for three or more
+  items. Keep every hedge that carries meaning: "may have failed" stays "may
+  have failed". The other 20% is for meaning: use a longer sentence when a
+  trade-off, risk or cause needs it, and never drop a fact to shorten one. The
+  rule shapes sentences, not structure: the `R`/`A`/`N` numbers, and the
+  options and the recommendation in every Needs-you item, stay. Not for code,
+  commands, quoted output, or text drafted for a person to publish or send as
+  their own -- that follows their own style guide.
 - **Commands to run go in one block.** When the user has to run more than one
   command, give all of them in a single code block they copy once and paste once
   -- never one block per command, even where the harness defaults to that. Make
