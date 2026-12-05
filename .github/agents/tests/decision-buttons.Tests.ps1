@@ -95,8 +95,8 @@ Describe 'the global floor: offer each Needs-you decision as buttons (issue #622
         $script:AskFlat | Should -MatchExactly '\. Put the recommended option first, with "\(Recommended\)" in its label\.'
     }
 
-    It 'asks up to four questions in one dialog, and the rest in a second dialog' {
-        $script:AskFlat | Should -MatchExactly '\. Ask up to four questions in one dialog, and the rest in a second dialog after the first is answered\.'
+    It 'asks up to four questions in one dialog, and the next four in a new dialog after each is answered' {
+        $script:AskFlat | Should -MatchExactly '\. Ask up to four questions in one dialog, and the next four in a new dialog after each one is answered\.'
     }
 
     It 'uses buttons only for a choice between two and four options' {
@@ -134,8 +134,11 @@ Describe 'the global floor: keep the text list, and respect a typed or skipped a
         $script:KeepFlat | Should -MatchExactly '\. A message the user types in the chat instead is their answer, or a question to answer first\.'
     }
 
-    It 'treats a skip as no decision: keep the item open, end the turn, answer the user, then ask again once' {
-        $script:KeepFlat | Should -MatchExactly '\. A skipped question, or one returned with no preference, is not a decision\. Do not act on it\. Keep the item open, end the turn, and wait for the user''s message\. Answer that message first\. Then offer the buttons again once; after a second skip, only when the user asks\.'
+    # Owner, 2026-12-05: "if I skip, that means I'm not ready to answer that
+    # question yet. ask me again later". On a phone the dialog hides the chat
+    # box, so skipping is the only way to defer.
+    It 'treats a skip as "not ready yet": no decision, keep the item open, ask again in the next report' {
+        $script:KeepFlat | Should -MatchExactly '\. A skipped question, or one returned with no preference, means the user is not ready yet\. It is not a decision: do not act on it\. Keep the item open, and ask it again with buttons in the next report, until it is answered\.'
     }
 }
 
