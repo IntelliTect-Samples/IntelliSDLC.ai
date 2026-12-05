@@ -135,7 +135,7 @@ block handed to the user to paste is interactive by definition.
   background. Ask one question per decision, each option a button, with the
   item number (`N3`) in the question. Put the recommended option first, with
   "(Recommended)" in its label. Ask up to four questions in one dialog, and the
-  rest in a second dialog after the first is answered. Use buttons only for a
+  next four in a new dialog after each one is answered. Use buttons only for a
   choice between two and four options; an item that is a command to run, a
   typed value, or more than four options stays text only. Each question stands
   on its own, because the dialog can hide the report.
@@ -145,10 +145,9 @@ block handed to the user to paste is interactive by definition.
   number when buttons are available: the text item says its buttons follow, in
   place of "reply N3: 2". Do not tell the user to use the "Other" row. A message
   the user types in the chat instead is their answer, or a question to answer
-  first. A skipped question, or one returned with no preference, is not a
-  decision. Do not act on it. Keep the item open, end the turn, and wait for the
-  user's message. Answer that message first. Then offer the buttons again once;
-  after a second skip, only when the user asks.
+  first. A skipped question, or one returned with no preference, means the user
+  is not ready yet. It is not a decision: do not act on it. Keep the item open,
+  and ask it again with buttons in the next report, until it is answered.
 - **Write prose about 80% of the way to ASD-STE100** (Simplified Technical
   English) when a person reads it, such as reports, explanations, Needs-you
   items, PR and issue bodies, hand-off comments and review findings. Write one
