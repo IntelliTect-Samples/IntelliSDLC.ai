@@ -357,7 +357,8 @@ autonomous assumptions.
   user, in plain words (a number, issue/PR reference or label is not context,
   and a link never replaces the explanation); the options and what each does,
   with the exact command for anything the user must run; the recommendation
-  and why; what the answer unblocks and how to answer (`N3: 2`). Omit when
+  and why; what the answer unblocks and how to answer (`N3: 2`, or a note that
+  its buttons follow where the harness shows clickable choices). Omit when
   nothing needs the user.
 - **Evidence (local)** -- clickable `file:///` URL to
   `.evidence/<phase-id>/evidence.md` (the entry-point file). Required when

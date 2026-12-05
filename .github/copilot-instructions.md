@@ -840,7 +840,9 @@ Each item carries:
 2. **The options**, each with what it does or what it changes. For an action
    the user must take themselves, the exact command or steps.
 3. **The recommendation and why**, when there is one.
-4. **What the answer unblocks, and how to answer** -- e.g. "reply `N3: 2`".
+4. **What the answer unblocks, and how to answer** -- e.g. "reply `N3: 2`"; or,
+   when the harness shows clickable choices, a note that its buttons follow (see
+   **Offer each Needs-you decision as buttons** in `GLOBAL-INSTRUCTIONS.md`).
 
 **A re-listed item repeats its full explanation, every time.** An open item
 carried forward under its stable number (see **Numbering Report Items**) is
