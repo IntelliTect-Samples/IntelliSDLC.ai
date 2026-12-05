@@ -137,8 +137,10 @@ Describe 'the global floor: have another agent verify the finished work (issue #
         Get-Section -Path $script:GlobalIns -HeadingPattern 'Independent\s+Review' | Should -Not -BeNullOrEmpty
     }
 
-    It 'accepts a same-model verifier when no other model is offered' {
-        $script:VerFlat | Should -Match '(?i)a same-model verifier still counts when no other is offered'
+    It 'accepts a same-model verifier off a PR when no other model is offered' {
+        # Scoped to off-PR work: on a PR, Independent Review still requires a
+        # different model, and this clause must not be read as relaxing it.
+        $script:VerFlat | Should -Match '(?i)off a PR, a same-model verifier still counts when no other is offered'
     }
 
     It 'lets the independent reviewer of a PR be the verifier when it also runs the checks' {

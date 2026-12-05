@@ -60,14 +60,14 @@ Commit messages follow Conventional Commits: `type(scope): description`
   subagent or a new session. Give it the request and the result, not your
   reasoning, so your conclusions do not steer it. It runs the checks itself and
   compares the result with the request. Choose its model as **Independent
-  Review** does where you can; a same-model verifier still counts when no other
-  is offered. On a PR, the independent reviewer can be the verifier if it also
-  runs the checks. Finish other work while it runs, but wait for its findings
-  before the final report. Triage them, fix the accepted ones and re-run your
-  own checks -- no second verifier -- then report what it checked and what it
-  found. A verifier, a reviewer or a delegated subagent does not start its own;
-  the agent that owns the task does. If you cannot start one, say in the report
-  that the work was not independently verified.
+  Review** does where you can. On a PR, the independent reviewer can be the
+  verifier if it also runs the checks. Off a PR, a same-model verifier still
+  counts when no other is offered. Finish other work while it runs, but wait
+  for its findings before the final report. Triage them, fix the accepted ones
+  and re-run your own checks -- no second verifier -- then report what it
+  checked and what it found. A verifier, a reviewer or a delegated subagent does
+  not start its own; the agent that owns the task does. If you cannot start one,
+  say in the report that the work was not independently verified.
 - **Simplicity.** YAGNI. Refactor duplication away after every green step.
 - **Systematic debugging.** Find the root cause before proposing a fix.
 
