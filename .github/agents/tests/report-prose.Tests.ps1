@@ -63,25 +63,28 @@ Describe 'the global floor asks for report prose about 80% of the way to ASD-STE
         $script:Bullet | Should -Not -BeNullOrEmpty
     }
 
+    # A word cap, not a line cap: re-wrapping the bullet changes its line
+    # count without making it any longer.
     It 'stays short, because the global floor is loaded in every repository' {
-        @($script:Bullet.TrimEnd() -split "`n").Count | Should -BeLessOrEqual 14
+        @($script:Flat.Trim() -split ' ').Count | Should -BeLessOrEqual 200
     }
 
     It 'names the prose it covers: reports, Needs-you items, PR and issue bodies, hand-off comments' {
-        $script:Flat | Should -Match '(?i)when a person reads it'
-        $script:Flat | Should -Match '(?i)reports'
+        $script:Flat | Should -Match '(?i)when a person reads it, such as reports'
+        $script:Flat | Should -Match '(?i)explanations'
         $script:Flat | Should -Match '(?i)Needs-you items'
         $script:Flat | Should -Match '(?i)PR and issue bodies'
         $script:Flat | Should -Match '(?i)hand-off comments'
+        $script:Flat | Should -Match '(?i)review findings'
     }
 
-    It 'asks for one instruction per sentence' {
-        $script:Flat | Should -Match '(?i)one instruction per sentence'
+    It 'asks for one instruction per sentence, verb first' {
+        $script:Flat | Should -Match '(?i)one instruction per sentence, verb first'
     }
 
-    It 'caps a step at 20 words and a description at 25' {
-        $script:Flat | Should -Match '(?i)step to 20 words or fewer'
-        $script:Flat | Should -Match '(?i)description to 25'
+    It 'caps a sentence that instructs at 20 words and one that describes at 25' {
+        $script:Flat | Should -Match '(?i)a sentence that instructs to 20 words or fewer'
+        $script:Flat | Should -Match '(?i)a sentence that describes to 25'
     }
 
     It 'asks for the active voice' {
@@ -91,6 +94,14 @@ Describe 'the global floor asks for report prose about 80% of the way to ASD-STE
     It 'asks for one term for one thing, with no rotated synonyms' {
         $script:Flat | Should -Match '(?i)one term for one thing'
         $script:Flat | Should -Match '(?i)never rotate synonyms'
+    }
+
+    It 'asks for a verb, not a noun made from one' {
+        $script:Flat | Should -Match '(?i)use a verb, not a noun made from one'
+    }
+
+    It 'puts three or more parallel points in a list' {
+        $script:Flat | Should -Match '(?i)put three or more parallel points in a list'
     }
 
     It 'keeps every hedge that carries meaning' {
@@ -106,13 +117,13 @@ Describe 'the global floor asks for report prose about 80% of the way to ASD-STE
     It 'keeps the report structure: the R/A/N numbers, and the options and recommendation in every Needs-you item' {
         $script:Flat | Should -Match '(?i)shapes sentences, not structure'
         $script:Flat | Should -Match '`R`/`A`/`N` numbers'
-        $script:Flat | Should -Match '(?i)options and the recommendation in every Needs-you item'
-        $script:Flat | Should -Match '(?i)\bstay\b'
+        # The whole clause, through "stay.", so "need not stay" fails here.
+        $script:Flat | Should -Match '(?i)the options and the recommendation in every Needs-you item, stay\.'
     }
 
     It 'excludes code, commands, quoted output, and text a person publishes or sends as their own' {
-        $script:Flat | Should -Match '(?i)not for code, commands, quoted output'
-        $script:Flat | Should -Match '(?i)publish or send as their own'
+        $script:Flat | Should -Match '(?i)do not apply it to code, commands or quoted output'
+        $script:Flat | Should -Match '(?i)do not apply it to text a person publishes or sends as their own'
     }
 }
 
