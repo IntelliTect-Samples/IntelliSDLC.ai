@@ -127,6 +127,18 @@ block handed to the user to paste is interactive by definition.
   ("reply N3: 2"). A re-listed item repeats its full explanation every time --
   never "unchanged" or "see above". Short, but complete. This too applies to
   every end-of-turn report.
+- **Offer each Needs-you decision as buttons** when the harness has a tool that
+  shows the user clickable choices (in Claude Code, `AskUserQuestion`). Ask
+  through it at the end of the report: one question per decision, each option a
+  button, the recommended option first with "(Recommended)" in its label, up to
+  four questions in one dialog. Each question stands on its own, because the
+  dialog can hide the report. Keep the numbered Needs-you list in the report
+  text too, as the record and for agents that have no such tool. Never ask the
+  user to type an option number when buttons are available: the text item says
+  its buttons follow, in place of "reply N3: 2". A message the user types in the
+  chat instead is their answer, or a question to answer first. A skipped
+  question, or one returned with no preference, is not a decision: do not act on
+  it, and keep the item open.
 - **Write prose about 80% of the way to ASD-STE100** (Simplified Technical
   English) when a person reads it, such as reports, explanations, Needs-you
   items, PR and issue bodies, hand-off comments and review findings. Write one
