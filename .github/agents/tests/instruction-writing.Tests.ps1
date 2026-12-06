@@ -38,6 +38,9 @@ Describe 'docs/instruction-writing.md lists the practices (issue #631)' {
     It 'describes how to rewrite an owner''s request and keeps the owner''s decisions' {
         $script:Doc | Should -Match '(?m)^## Rewriting an owner''s request'
         $script:Doc | Should -Match '(?is)Keep\s+every\s+decision\s+the\s+owner\s+made'
+        $script:Doc | Should -Match '(?is)Search\s+the\s+instruction\s+files\s+for\s+every\s+rule\s+on\s+the\s+same\s+subject'
+        $script:Doc | Should -Match '(?is)request\s+leaves\s+one\s+open,\s+ask\s+the\s+owner'
+        $script:Doc | Should -Match '(?is)Quote\s+the\s+owner''s\s+request\s+in\s+the\s+issue'
     }
 
     It 'has a review checklist with one item per practice' {
@@ -58,10 +61,14 @@ Describe '.claude/CLAUDE.md requires the rewrite and the review check (issue #63
         $script:RepoOnly | Should -Match '(?m)^## Instruction Updates From the Owner'
         $script:RepoOnly | Should -Match '(?is)rewrite\s+every\s+instruction\s+update\s+before\s+you\s+commit\s+it'
         $script:RepoOnly | Should -Match '(?is)Keep\s+every\s+decision\s+the\s+owner\s+made'
+        $script:RepoOnly | Should -Match '(?is)Fit\s+the\s+rule\s+into\s+the\s+existing\s+rules'
+        $script:RepoOnly | Should -Match '(?is)Ask\s+the\s+owner\s+when\s+the\s+rewrite\s+would\s+change\s+a\s+decision'
+        $script:RepoOnly | Should -Match '(?is)Quote\s+the\s+owner''s\s+request\s+in\s+the\s+issue.*rewritten\s+rule\s+in\s+the\s+PR\s+body'
     }
 
     It 'reviews every added or edited instruction against the checklist' {
         $script:RepoOnly | Should -Match '(?is)Review\s+every\s+instruction\s+a\s+change\s+adds\s+or\s+edits'
         $script:RepoOnly | Should -Match '(?is)Give\s+the\s+checklist\s+to\s+the\s+independent\s+reviewer'
+        $script:RepoOnly | Should -Match '(?is)failed\s+item\s+as\s+an\s+Important\s+finding'
     }
 }

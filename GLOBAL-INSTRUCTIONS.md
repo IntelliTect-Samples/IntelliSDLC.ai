@@ -131,7 +131,8 @@ block handed to the user to paste is interactive by definition.
   session -- never reused, re-listed until answered. In the next report, an
   answered item moves, under its same number, to a **Resolved** section just
   above **Needs you**, with the answer and what you did with it. It appears
-  there once. Keep **Needs you** for open items only. `R` and `A` restart in
+  there once; omit the section when nothing was answered. Keep **Needs you**
+  for open items only. `R` and `A` restart in
   each report. This applies to every end-of-turn report, whatever its layout.
 - **Every Needs-you item stands on its own.** The user must decide from the item
   alone, without scrolling back, opening an issue, or searching. Give what is
