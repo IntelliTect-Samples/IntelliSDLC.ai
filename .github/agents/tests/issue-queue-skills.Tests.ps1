@@ -376,10 +376,6 @@ Describe '/next-issue lets the owner pick, and shows who holds what' {
 
     It 'asks through a multi-select choice prompt' {
         $script:step3 | Should -Match 'multiSelect'
-        # #632: the phone may show no free-text row, so the picker offers one.
-        $script:step3 | Should -Match '(?is)top\s+three\s+candidates'
-        $script:step3 | Should -Match 'Answer in my\s+own words'
-        $script:step3 | Should -Not -Match 'under "Other"'
     }
 
     It 'claims only the issues the owner picked' {

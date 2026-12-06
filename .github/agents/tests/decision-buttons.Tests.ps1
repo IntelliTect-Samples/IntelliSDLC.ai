@@ -7,7 +7,7 @@
 # which is slow, above all on a phone. Claude Code has a tool that shows a
 # question with its options as clickable buttons. The owner wants every such
 # choice offered that way, and also wants to type a question of their own
-# instead of clicking (see #632 below for how).
+# instead of clicking, without using the "Other" row the tool always adds.
 # The owner also asked that the questions not hold up other work.
 #
 # A first test in the owner's app returned "[No preference]" for every
@@ -22,10 +22,6 @@
 # matched case-sensitively from the start of its sentence. The per-repo rule
 # says how to answer is "reply N3: 2"; it now points at the buttons too, and a
 # parity test pins that.
-#
-# #632: on the phone the owner could not always type an answer at the prompt,
-# and none of the offered options fit. Every question now ends with an
-# "Answer in my own words" option, so buttons hold two to three real choices.
 
 BeforeAll {
     $script:RepoRoot  = Resolve-Path (Join-Path $PSScriptRoot '../../..') | Select-Object -ExpandProperty Path
@@ -103,12 +99,8 @@ Describe 'the global floor: offer each Needs-you decision as buttons (issue #622
         $script:AskFlat | Should -MatchExactly '\. Ask up to four questions in one dialog, and the next four in a new dialog after each dialog is answered\.'
     }
 
-    It 'ends every question with an own-words option, because some surfaces show no free-text row (issue #632)' {
-        $script:AskFlat | Should -MatchExactly '\. Make the last option of every question "Answer in my own words", because some surfaces, such as the phone app, show no free-text row\.'
-    }
-
-    It 'uses buttons only for a choice of two or three real options, so the own-words option fits' {
-        $script:AskFlat | Should -MatchExactly '\. Use buttons only for a choice of two or three real options, so that option fits in the tool''s four; an item that is a command to run, a typed value, or more than three options stays text only\.'
+    It 'uses buttons only for a choice between two and four options' {
+        $script:AskFlat | Should -MatchExactly '\. Use buttons only for a choice between two and four options; an item that is a command to run, a typed value, or more than four options stays text only\.'
     }
 
     It 'makes each question stand on its own, because the dialog can hide the report' {
@@ -134,9 +126,8 @@ Describe 'the global floor: keep the text list, and respect a typed or skipped a
         $script:KeepFlat | Should -MatchExactly '\. Never ask the user to type an option number when buttons are available: the text item says its buttons follow, in place of "reply N3: 2"\.'
     }
 
-    It 'asks for the answer in chat when the user picks the own-words option (issue #632)' {
-        $script:KeepFlat | Should -MatchExactly '\. When the user picks "Answer in my own words", ask for the answer in chat and wait for it\.'
-        $script:KeepFlat | Should -Not -Match '"Other" row'
+    It 'does not point the user at the "Other" row' {
+        $script:KeepFlat | Should -MatchExactly '\. Do not tell the user to use the "Other" row\.'
     }
 
     It 'takes a typed chat message as the answer, or as a question to answer first' {

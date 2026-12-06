@@ -613,11 +613,4 @@ Describe 'The global floor elevates only the admin steps, through sudo inline (i
         $script:GlobalElevate | Should -Match ([regex]::Escape('C:\ProgramData'))
         $script:GlobalElevate | Should -Match '(?is)which\s+steps\s+run\s+as\s+admin'
     }
-
-    It 'keeps the user''s account in Administrators and never proposes removing it (issue #632)' {
-        $script:GlobalElevate | Should -Match '(?is)If\s+the\s+user''s\s+account\s+is\s+an\s+administrator,\s+keep\s+it\s+there\s+and\s+elevate\s+per\s+step'
-        $script:GlobalElevate | Should -Match '(?is)Do\s+not\s+propose\s+taking\s+it\s+out\s+of\s+Administrators,\s+even\s+to\s+get\s+an\s+unelevated\s+SSH\s+session'
-        $script:GlobalElevate | Should -Match '(?is)because\s+the\s+user\s+chose\s+an\s+admin\s+account\s+that\s+elevates\s+when\s+needed'
-        $script:GlobalElevate | Should -Match '(?is)Leave\s+a\s+standard\s+account\s+standard'
-    }
 }
