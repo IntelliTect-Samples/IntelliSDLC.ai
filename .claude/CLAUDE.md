@@ -31,3 +31,23 @@ workflow got there first, and the workflow cannot run without its
 
 **Rollback:** revert the change on `main` through a PR, then deploy the revert
 the same way. Never move `deployed` backwards.
+
+## Instruction Updates From the Owner
+
+The owner's words state what to change and why. They are not finished
+instruction text, so rewrite every instruction update before you commit it:
+
+1. Follow **Rewriting an owner's request** in
+   [`docs/instruction-writing.md`](../docs/instruction-writing.md). Fit the
+   rule into the existing rules on its subject, rather than adding the owner's
+   text beside them.
+2. Keep every decision the owner made. Ask the owner when the rewrite would
+   change a decision, or when the request leaves one open.
+3. Quote the owner's request in the issue, and put the rewritten rule in the
+   PR body, so the owner can compare the two.
+
+**Review every instruction a change adds or edits** against the **Review
+checklist** in `docs/instruction-writing.md`, in addition to the usual code
+review. Give the checklist to the independent reviewer, and treat a failed
+item as an Important finding: an instruction that breaks these practices is
+misapplied in every session that loads it.

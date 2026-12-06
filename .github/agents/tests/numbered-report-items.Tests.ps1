@@ -93,8 +93,9 @@ BeforeAll {
         if ($m.Success) { return $m.Value } else { return $null }
     }
 
-    # The worked example's N1 item: from its marker up to the next field bullet.
-    $script:ExampleN1 = ([regex]::Match([string]$script:Format, '(?s)-\s*\*\*N1\.\*\*.*?(?=\n\s*-\s*\*\*Evidence)')).Value
+    # The worked example's open Needs-you item (N2; N1 is shown under
+    # Resolved): from its marker up to the next field bullet.
+    $script:ExampleN1 = ([regex]::Match([string]$script:Format, '(?s)-\s*\*\*N2\.\*\*.*?(?=\n\s*-\s*\*\*Evidence)')).Value
 }
 
 Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
@@ -144,8 +145,18 @@ Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
         $script:Numbering | Should -Match '(?i)left unanswered'
     }
 
-    It 'marks an answered item resolved rather than renumbering' {
-        $script:Numbering | Should -Match '(?i)marked \*\*resolved\*\*[^.]*never renumbered'
+    It 'moves an answered item to Resolved under its same number, never renumbering it' {
+        $script:Numbering | Should -Match '(?is)answered\s+item\s+moves\s+to\s+the\s+\*\*Resolved\*\*\s+section,\s+just\s+above\s+\*\*Needs\s+you\*\*'
+        $script:Numbering | Should -Match '(?is)keeps\s+its\s+number\s+and\s+is\s+never\s+renumbered'
+        $script:Numbering | Should -Match '(?is)mark\s+nothing\s+as\s+resolved\s+inside\s+\*\*Needs\s+you\*\*'
+    }
+
+    It 'has a Resolved field just above Needs you, listed once per item (issue #630)' {
+        $row = Get-FieldRow -Section $script:Format -Field 'Resolved'
+        $row | Should -Not -BeNullOrEmpty
+        $row | Should -Match '(?is)just\s+above\s+\*\*Needs\s+you\*\*'
+        $row | Should -Match '(?is)once'
+        $script:Format | Should -Match '(?s)\|\s*\*\*Resolved\*\*\s*\|[^\n]*\n\|\s*\*\*Needs you\*\*\s*\|'
     }
 
     It 'restarts Results and Assumptions numbers in each end-of-turn report' {
@@ -167,7 +178,8 @@ Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
     It 'shows R-, A- and N-numbered items in the worked example' {
         $script:Format | Should -Match '\*\*Results\*\*:\s*\r?\n\s*-\s*\*\*R1\.\*\*[^\r\n]*\r?\n\s*-\s*\*\*R2\.\*\*'
         $script:Format | Should -Match '\*\*Assumptions\*\*:\s*\r?\n\s*-\s*\*\*A1\.\*\*'
-        $script:Format | Should -Match '\*\*Needs you\*\*:\s*\r?\n\s*-\s*\*\*N1\.\*\*'
+        $script:Format | Should -Match '\*\*Resolved\*\*:\s*\r?\n\s*-\s*\*\*N1\.\*\*'
+        $script:Format | Should -Match '\*\*Needs you\*\*:\s*\r?\n\s*-\s*\*\*N2\.\*\*'
     }
 }
 
@@ -228,6 +240,19 @@ Describe 'The containing section does not re-narrow the scope (issue #523)' {
 
     It 'CLAUDE.md bounds the escape hatch too' {
         $script:ClaudeSec | Should -Match '(?is)near-never'
+    }
+}
+
+Describe 'CLAUDE.md and the global floor carry the Resolved section (issue #630)' {
+
+    It 'CLAUDE.md lists Resolved just above Needs you and drops "marked resolved"' {
+        $script:ClaudeSec | Should -Match '(?s)-\s+\*\*Resolved\*\*\s+--.*?-\s+\*\*Needs you\*\*\s+--'
+        $script:ClaudeSec | Should -Match '(?is)never\s+marked\s+resolved\s+inside\s+\*\*Needs\s+you\*\*'
+    }
+
+    It 'the global floor moves an answered item to a Resolved section above Needs you' {
+        $num = Get-Bullet -Text $script:GlobalRep -LeadIn 'Number report items'
+        $num | Should -Match '(?is)\*\*Resolved\*\*\s+section\s+just\s+above\s+\*\*Needs\s+you\*\*'
     }
 }
 
@@ -369,11 +394,11 @@ Describe 'The summary format points at the self-contained rule (issue #604)' {
         $script:Numbering | Should -Match '(?s)\*\*Self-Contained\s+Needs-You\s+Items\*\*'
     }
 
-    It 'the worked example''s N1 stands on its own' {
+    It 'the worked example''s open Needs-you item stands on its own' {
         $script:ExampleN1 | Should -Not -BeNullOrEmpty
         $script:ExampleN1 | Should -Match 'Options:'
         $script:ExampleN1 | Should -Match 'Recommend'
-        $script:ExampleN1 | Should -Match 'Reply\s+`N1:'
+        $script:ExampleN1 | Should -Match 'Reply\s+`N2:'
     }
 }
 
