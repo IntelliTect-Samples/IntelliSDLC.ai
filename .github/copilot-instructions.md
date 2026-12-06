@@ -789,9 +789,9 @@ without the user, or state "None".
 | **Evidence (PR)** | Link to the PR comment containing the captured runtime artifact, or to the CI-artifact URL for files larger than 25 MB. Required when Phase 5b ran and the PR exists. |
 | **Questions** | The answer to every question the user asked since the last end-of-turn report, numbered `Q1`, `Q2`, ... Each item opens with a short quote of the question, then gives the answer. Answer each question once, so the bottom of each report holds only new answers; do not repeat it in later reports. When an answer leads to work, that work also gets an `N` item if it needs the user, or an `A` item if you go ahead without them. This is the **last section of the report**, because the user reads a report from the bottom up. Omit when the user asked nothing. |
 
-Place the **Issue**, **PR**, **Branch**, **Test** and **Result display** fields
+Place the **PR**, **Issue**, **Branch**, **Command to test** and **Result display** fields
 near the top of the summary, so they are immediately scannable. End the report
-with the list sections in this order: **Results**, **Assumptions**, **Closed**,
+with these sections in this order: **Results**, **Assumptions**, **Closed**,
 **Needs you**, the Evidence fields, and **Questions** last, with nothing after
 **Questions**. The user reads from the bottom up and often skips Results,
 Assumptions and Closed, so the sections the user must read come last.
@@ -888,7 +888,8 @@ a persona, a custom agent prompt, or any other harness-level instruction
 supplies its own report layout -- its own section names, its own ordering, its
 own bullet formatting -- carry the letters into that layout's equivalent
 sections: what was done is `R`-numbered, assumptions `A`-numbered, whatever the
-user must act on `N`-numbered, under whatever headings the layout uses. A
+user must act on `N`-numbered, answers to the user's questions `Q`-numbered,
+under whatever headings the layout uses. A
 layout that asks for a bullet list is not an exemption; a numbered item is
 still a bullet, with `**R1.**` at its front. Such a layout typically lives in
 personal machine configuration outside any repository, so it cannot be fixed
