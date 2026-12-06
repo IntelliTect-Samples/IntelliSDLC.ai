@@ -152,15 +152,19 @@ block handed to the user to paste is interactive by definition.
   background. Ask one question per decision, each option a button, with the
   item number (`N3`) in the question. Put the recommended option first, with
   "(Recommended)" in its label. Ask up to four questions in one dialog, and the
-  next four in a new dialog after each dialog is answered. Use buttons only for a
-  choice between two and four options; an item that is a command to run, a
-  typed value, or more than four options stays text only. Each question stands
-  on its own, because the dialog can hide the report.
+  next four in a new dialog after each dialog is answered. Make the last option
+  of every question "Answer in my own words", because some surfaces, such as
+  the phone app, show no free-text row. Use buttons only for a choice between
+  two and three options, so that option fits in the tool's four; an item that
+  is a command to run, a typed value, or more than three options stays text
+  only. Each question stands on its own, because the dialog can hide the
+  report.
 - **Keep the text list, and respect a typed or skipped answer.** Keep the
   numbered Needs-you list in the report text too, as the record, and so the user
   can still reply by item number in chat. Never ask the user to type an option
   number when buttons are available: the text item says its buttons follow, in
-  place of "reply N3: 2". Do not tell the user to use the "Other" row. A message
+  place of "reply N3: 2". When the user picks "Answer in my own words", ask
+  for the answer in chat and wait for it. A message
   the user types in the chat instead is their answer, or a question to answer
   first. A skipped question, or one returned with no preference, means the user
   is not ready yet. It is not a decision: do not act on it. Keep the item open.
@@ -252,6 +256,9 @@ block handed to the user to paste is interactive by definition.
     `HKCU`: for a standard user, the approval prompt runs them as another
     account.
   - The description says which steps run as admin.
+  - Keep the user's account in Administrators, and elevate per step as above.
+    Do not propose taking it out of Administrators, even to get an unelevated
+    SSH session: the user chose an admin account that elevates when needed.
 
 ## Shell and Tooling
 
