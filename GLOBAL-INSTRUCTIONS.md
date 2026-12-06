@@ -195,8 +195,9 @@ block handed to the user to paste is interactive by definition.
   to run something, or ask whether to run it, describe it in words. The user
   does not read the code by default. A permission prompt for your own command
   shows the description you write for that command (in Claude Code, the Bash
-  tool's `description`), so write that description this way too. Put the code
-  in a collapsed block (`<details><summary>Show the code</summary>` ...
+  tool's `description`), so write that description this way too, as far as
+  that field allows. Put the code in a collapsed block
+  (`<details><summary>Show the code</summary>`, a blank line, the code fence,
   `</details>`) where the surface renders one, and after the description where
   it does not. When the user must paste a block, put the description first and
   give the code only as the thing to copy. The description:
@@ -213,22 +214,30 @@ block handed to the user to paste is interactive by definition.
 - **A block elevates only its admin steps.** The user runs every block in a
   normal (non-elevated) PowerShell window. A block with admin steps handles
   elevation itself:
-  - If the window is already elevated (for example, an SSH session as an admin
-    account, which is always elevated): it runs in place.
-  - Otherwise: it runs each admin step through Windows sudo in inline mode, in
-    the same window (`sudo pwsh -NoProfile -EncodedCommand <base64>`), and
-    throws when `$LASTEXITCODE` is not 0. The user's only action is to approve
-    the Windows prompt.
-  - If sudo is missing, off, or not in inline mode (registry
-    `HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Sudo`, `Enabled` is not
-    `3`): it asks with `Read-Host` to turn sudo on in inline mode. On yes, it
-    runs `sudo config --enable normal` elevated, with one approval prompt, and
-    continues.
-  - If the user declines, or sudo cannot be turned on: it runs the admin steps
-    in a separate admin window (`Start-Process pwsh -Verb RunAs -Wait -PassThru`,
-    commands passed with `-EncodedCommand`). That process pauses on a
-    `Read-Host` (not `-NoExit`) so the user can read it, then exits with its
-    status. The block throws if that `ExitCode` is not 0.
+  - If the window is already elevated (`IsInRole` of
+    `[Security.Principal.WindowsBuiltInRole]::Administrator` is true, as in an
+    SSH session as an admin account, which is always elevated): it runs in
+    place.
+  - Otherwise, when Windows sudo is on in inline mode (registry
+    `HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Sudo`, `Enabled` is
+    `3`): it runs each admin step through it, in the same window
+    (`& "$env:SystemRoot\System32\sudo.exe" pwsh -NoProfile -EncodedCommand
+    <base64>`), and throws when `$LASTEXITCODE` is not 0. The full path skips
+    any other `sudo` on the path. The encoded payload sets
+    `$ErrorActionPreference = 'Stop'` and checks its own native exit codes, so
+    a failure reaches that exit code. The user's only action is to approve the
+    Windows prompt.
+  - If sudo is off or not in inline mode: it asks with `Read-Host` to turn
+    sudo on in inline mode. On yes, it runs
+    `Start-Process sudo.exe -Verb RunAs -Wait -PassThru -ArgumentList 'config --enable normal'`
+    elevated, with one approval prompt, re-reads `Enabled`, and continues.
+  - If sudo is missing (no `sudo.exe`, as before Windows 11 24H2), it goes
+    straight to the separate admin window. So does a declined offer, or a
+    sudo that did not turn on: it runs the admin steps in a separate admin
+    window (`Start-Process pwsh -Verb RunAs -Wait -PassThru`, commands passed
+    with `-EncodedCommand`). That process pauses on a `Read-Host` (not
+    `-NoExit`) so the user can read it, then exits with its status. The block
+    throws if that `ExitCode` is not 0.
   - Only the admin steps run elevated, never the whole block, so files the
     user normally owns stay theirs. A file created elevated under
     `C:\ProgramData` becomes read-only to the user. This can mean more than one

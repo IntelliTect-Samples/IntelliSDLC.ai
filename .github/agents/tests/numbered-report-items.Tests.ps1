@@ -473,7 +473,7 @@ Describe 'The global floor gives commands to run in one block (issue #606)' {
         $script:GlobalBlock | Should -Match '(?is)pasted\s+into\s+a\s+normal\s+\(non-elevated\)\s+window'
         $script:GlobalBlock | Should -Match '(?is)A\s+block\s+elevates\s+only\s+its\s+admin\s+steps'
     }
-}}
+}
 
 Describe 'The global floor describes a command instead of showing it (issue #628)' {
 
@@ -532,23 +532,34 @@ Describe 'The global floor elevates only the admin steps, through sudo inline (i
 
     It 'runs in place when the window is already elevated' {
         $script:GlobalElevate | Should -Match '(?is)already\s+elevated.*runs\s+in\s+place'
+        $script:GlobalElevate | Should -Match 'IsInRole'
         $script:GlobalElevate | Should -Match '(?is)SSH'
     }
 
     It 'otherwise runs the admin steps through sudo inline, in the same window, and checks the exit code' {
-        $script:GlobalElevate | Should -Match '(?is)Windows\s+sudo\s+in\s+inline\s+mode,\s+in\s+the\s+same\s+window'
-        $script:GlobalElevate | Should -Match ([regex]::Escape('sudo pwsh -NoProfile -EncodedCommand'))
+        $script:GlobalElevate | Should -Match '(?is)Windows\s+sudo\s+is\s+on\s+in\s+inline\s+mode'
+        $script:GlobalElevate | Should -Match '(?is)in\s+the\s+same\s+window'
+        $script:GlobalElevate | Should -Match ([regex]::Escape('pwsh -NoProfile -EncodedCommand'))
         $script:GlobalElevate | Should -Match '\$LASTEXITCODE'
     }
 
     It 'offers to turn sudo on in inline mode with one approval prompt' {
-        $script:GlobalElevate | Should -Match '(?is)missing,\s+off,\s+or\s+not\s+in\s+inline\s+mode'
-        $script:GlobalElevate | Should -Match ([regex]::Escape('sudo config --enable normal'))
-        $script:GlobalElevate | Should -Match '(?is)one\s+approval\s+prompt'
+        $script:GlobalElevate | Should -Match '(?is)off\s+or\s+not\s+in\s+inline\s+mode'
+        $script:GlobalElevate | Should -Match ([regex]::Escape("Start-Process sudo.exe -Verb RunAs -Wait -PassThru -ArgumentList 'config --enable normal'"))
+        $script:GlobalElevate | Should -Match '(?is)elevated,\s+with\s+one\s+approval\s+prompt'
+    }
+
+    It 'goes straight to the separate admin window when sudo is missing' {
+        $script:GlobalElevate | Should -Match '(?is)sudo\s+is\s+missing.*straight\s+to\s+the\s+separate\s+admin\s+window'
+    }
+
+    It 'makes the elevated payload fail loudly, and calls Windows sudo by its full path' {
+        $script:GlobalElevate | Should -Match ([regex]::Escape("`$ErrorActionPreference = 'Stop'"))
+        $script:GlobalElevate | Should -Match ([regex]::Escape('$env:SystemRoot\System32\sudo.exe'))
     }
 
     It 'falls back to a separate admin window that reports its status, when sudo is declined' {
-        $script:GlobalElevate | Should -Match '(?is)declines'
+        $script:GlobalElevate | Should -Match '(?is)declined\s+offer'
         $script:GlobalElevate | Should -Match '-Verb RunAs -Wait -PassThru'
         $script:GlobalElevate | Should -Match 'ExitCode'
         # -NoExit keeps the window open but makes ExitCode 0 whatever failed.
