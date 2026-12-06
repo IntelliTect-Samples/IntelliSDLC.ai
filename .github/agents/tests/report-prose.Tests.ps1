@@ -114,9 +114,9 @@ Describe 'the global floor asks for report prose about 80% of the way to ASD-STE
         $script:Flat | Should -Match '(?i)never drop a fact'
     }
 
-    It 'keeps the report structure: the R/A/N numbers, and the options and recommendation in every Needs-you item' {
+    It 'keeps the report structure: the R/A/N/Q numbers, and the options and recommendation in every Needs-you item' {
         $script:Flat | Should -Match '(?i)shapes sentences, not structure'
-        $script:Flat | Should -Match '`R`/`A`/`N` numbers'
+        $script:Flat | Should -Match '`R`/`A`/`N`/`Q` numbers'
         # The whole clause, through "stay.", so "need not stay" fails here.
         $script:Flat | Should -Match '(?i)the options and the recommendation in every Needs-you item, stay\.'
     }

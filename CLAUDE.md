@@ -399,7 +399,8 @@ autonomous assumptions.
   Required when Phase 5b ran and the PR exists.
 - **Questions** -- the answer to every question the user asked since the last
   report, numbered `Q1`, `Q2`: a short quote of the question, then the answer.
-  Answer each once. Work that an answer starts also gets an `N` or `A` item.
+  Answer each once, so the bottom of each report holds only new answers. Work
+  that an answer starts also gets an `N` or `A` item.
   This is the last section, because the user reads from the bottom up. Omit
   when the user asked nothing.
 

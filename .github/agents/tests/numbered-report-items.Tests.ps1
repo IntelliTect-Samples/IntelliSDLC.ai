@@ -148,7 +148,7 @@ Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
     It 'moves an answered item to Closed under its same number, never renumbering it' {
         $script:Numbering | Should -Match '(?is)answered\s+item\s+moves\s+to\s+the\s+\*\*Closed\*\*\s+section,\s+just\s+above\s+\*\*Needs\s+you\*\*'
         $script:Numbering | Should -Match '(?is)keeps\s+its\s+number\s+and\s+is\s+never\s+renumbered'
-        $script:Numbering | Should -Match '(?is)mark\s+nothing\s+as\s+resolved\s+inside\s+\*\*Needs\s+you\*\*'
+        $script:Numbering | Should -Match '(?is)mark\s+nothing\s+as\s+closed\s+inside\s+\*\*Needs\s+you\*\*'
     }
 
     It 'has a Closed field just above Needs you, listed once per item (issue #630)' {
@@ -622,14 +622,17 @@ Describe 'Reports end with a Questions section, and Needs you stands alone (issu
         $row | Should -Not -BeNullOrEmpty
         $row | Should -Match '`Q1`'
         $row | Should -Match '(?is)short\s+quote\s+of\s+the\s+question'
-        $row | Should -Match '(?is)Answer\s+each\s+question\s+once'
+        $row | Should -Match '(?is)Answer\s+each\s+question\s+once,\s+so\s+the\s+bottom\s+of\s+each\s+report\s+holds\s+only\s+new\s+answers;\s+do\s+not\s+repeat\s+it\s+in\s+later\s+reports'
         $row | Should -Match '(?is)also\s+gets\s+an\s+`N`\s+item.*an\s+`A`\s+item'
         $row | Should -Match '(?is)last\s+section\s+of\s+the\s+report'
         $row | Should -Match '(?is)Omit\s+when\s+the\s+user\s+asked\s+nothing'
     }
 
     It 'orders the list sections Results, Assumptions, Closed, Needs you, Questions' {
-        $script:Format | Should -Match '(?is)order:\s+\*\*Results\*\*,\s+\*\*Assumptions\*\*,\s+\*\*Closed\*\*,\s+\*\*Needs\s+you\*\*,\s+and\s+\*\*Questions\*\*\s+last'
+        $script:Format | Should -Match '(?is)order:\s+\*\*Results\*\*,\s+\*\*Assumptions\*\*,\s+\*\*Closed\*\*,\s+\*\*Needs\s+you\*\*,\s+the\s+Evidence\s+fields,\s+and\s+\*\*Questions\*\*\s+last,\s+with\s+nothing\s+after'
+        # The order and the Questions field bind every report, not only task_complete.
+        $script:Format | Should -Match '(?is)So\s+do\s+\*\*Self-Contained\s+Needs-You\s+Items\*\*,\s+the\s+\*\*Questions\*\*\s+field,\s+and\s+the\s+order\s+of\s+the\s+list\s+sections'
+        $script:Numbering | Should -Match '(?is)answers\s+to\s+the\s+user''s\s+questions\s+are\s+`Q`-numbered'
         $script:Format | Should -Match '(?s)-\s+\*\*Closed\*\*:.*-\s+\*\*Needs you\*\*:.*-\s+\*\*Questions\*\*:\s*\r?\n\s*-\s*\*\*Q1\.\*\*\s+"'
         $script:Numbering | Should -Match '`Q`\s*--\s*\*\*Questions'
     }
@@ -645,6 +648,8 @@ Describe 'Reports end with a Questions section, and Needs you stands alone (issu
         $script:ClaudeSec | Should -Match '(?is)Results,\s+Assumptions,\s+Closed,\s+Needs\s+you,\s+and\s+Questions\s+last'
         $script:ClaudeSec | Should -Match '(?is)as\s+if\s+the\s+user\s+has\s+not\s+read\s+Results,\s+Assumptions\s+or\s+Closed'
         $script:ClaudeSec | Should -Match '`Q1`'
+        $script:ClaudeSec | Should -Match '(?is)never\s+point\s+to\s+them'
+        $script:ClaudeSec | Should -Match '(?is)Answer\s+each\s+once'
     }
 
     It 'the global floor carries the Questions section and the standalone rule' {
@@ -655,5 +660,6 @@ Describe 'Reports end with a Questions section, and Needs you stands alone (issu
         $q | Should -Match '(?is)Answer\s+each\s+question\s+once'
         $needs = Get-Bullet -Text $script:GlobalRep -LeadIn 'Every Needs-you item stands on its own'
         $needs | Should -Match '(?is)as\s+if\s+the\s+user\s+has\s+not\s+read\s+Results,\s+Assumptions\s+or\s+Closed'
+        $needs | Should -Match '(?is)never\s+point\s+to\s+them'
     }
 }
