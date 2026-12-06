@@ -159,6 +159,20 @@ Describe 'copilot-instructions.md: the canonical rebase rule (issue #626)' {
         $script:CFlat | Should -Match '(?i)`git rebase origin/<default-branch>`'
     }
 
+    It 'resets to the remote tip only when no local commit would be lost, and otherwise rebases onto it' {
+        # The guard can fail when nothing moved: a branch rebased locally but
+        # not pushed, with the tip re-recorded later. An unconditional "reset"
+        # there drops commits the remote lacks (re-review of #626).
+        $script:CFlat | Should -Match '(?i)reset only when you have no commits the remote lacks \(`git cherry <that-sha> HEAD` shows no `\+` line\); otherwise rebase them onto the remote tip'
+        $script:CFlat | Should -Not -Match '(?i)and reset to or rebase onto the remote tip first'
+    }
+
+    It 'starts again at step 1 when the push is refused, never just updating the SHA' {
+        # Re-recording the SHA alone would make the next push discard the
+        # sibling's commits that caused the refusal.
+        $script:CFlat | Should -Match '(?i)if the push is refused, start again at step 1; never just update the SHA and push again'
+    }
+
     It 'resolves the conflicts as its own step' {
         $script:CFlat | Should -Match '(?i)2\. Resolve the conflicts'
     }
@@ -248,8 +262,8 @@ Describe 'CLAUDE.md: the rebase rule beside the merge rule (issue #626)' {
         $script:LFlat | Should -Match '(?i)a PR by another author is not covered: do not rebase or push to it without asking'
     }
 
-    It 'records the remote tip and pushes with an explicit lease, never a bare --force or bare lease' {
-        $script:LFlat | Should -Match '(?i)record the remote tip before the rebase \(`git rev-parse origin/<branch>`\)'
+    It 'fetches first, requires the branch to contain the recorded tip, and pushes with an explicit lease, never a bare --force or bare lease' {
+        $script:LFlat | Should -Match '(?i)fetch first and record the remote tip \(`git rev-parse origin/<branch>`\); the branch must contain that tip before you rebase \(`git merge-base --is-ancestor <that-sha> HEAD`\)'
         $script:LFlat | Should -Match ('(?i)push with an explicit lease: `git push ' + [regex]::Escape($script:ExplicitLease) + '`')
         $script:LFlat | Should -Match '(?i)never use a bare `--force`, and do not rely on a bare `--force-with-lease`'
         $script:LFlat | Should -Match '(?i)only the explicit SHA makes the lease hold'
@@ -295,8 +309,23 @@ Describe 'dev-loop.agent.md: rebase without asking in Phase 7 and Phase 8 (issue
         $script:Step1 | Should -Match '(?i)this covers your own PR and another session''s PR, not another author''s: ask before you rebase or push to that'
     }
 
-    It 'Phase 7 Step 1 records the remote tip and pushes with an explicit lease' {
+    It 'Phase 7 Step 1 code block fetches the PR branch, records its tip and checks containment before the rebase' {
+        $raw   = Get-Section -Relative '.github/agents/dev-loop.agent.md' -HeadingPattern 'Step\s+1:\s+Rebase'
+        $block = [regex]::Match([string]$raw, '(?s)```bash\n(.*?)\n```').Groups[1].Value
+        $block | Should -Not -BeNullOrEmpty
+        $fetch = $block.IndexOf('git fetch origin main <branch>')
+        $tip   = $block.IndexOf('git rev-parse origin/<branch>')
+        $check = $block.IndexOf('git merge-base --is-ancestor <that-sha> HEAD')
+        $base  = $block.IndexOf('git rebase origin/main')
+        $fetch | Should -BeGreaterOrEqual 0 -Because 'the block fetches the PR branch, not only main'
+        $tip   | Should -BeGreaterThan $fetch -Because 'the tip is recorded after the fetch'
+        $check | Should -BeGreaterThan $tip -Because 'containment is checked against the recorded tip'
+        $base  | Should -BeGreaterThan $check -Because 'the check runs before the rebase'
+    }
+
+    It 'Phase 7 Step 1 records the remote tip, requires the branch to contain it, and pushes with an explicit lease' {
         $script:Step1 | Should -Match '(?i)before rebasing a pushed branch, fetch it and record its remote tip \(`git rev-parse origin/<branch>`\)'
+        $script:Step1 | Should -Match '(?i)the branch must contain that tip before you rebase'
         $script:Step1 | Should -Match ('(?i)push the rebased branch with an explicit lease, `git push ' + [regex]::Escape($script:ExplicitLease) + '`')
         $script:Step1 | Should -Match '(?i)never a bare `--force` or a bare `--force-with-lease`'
         $script:Step1 | Should -Match '(?i)only the explicit SHA makes the lease hold'
