@@ -7,7 +7,7 @@
 # which is slow, above all on a phone. Claude Code has a tool that shows a
 # question with its options as clickable buttons. The owner wants every such
 # choice offered that way, and also wants to type a question of their own
-# instead of clicking, without using the "Other" row the tool always adds.
+# instead of clicking (see #632 below for how).
 # The owner also asked that the questions not hold up other work.
 #
 # A first test in the owner's app returned "[No preference]" for every
@@ -107,8 +107,8 @@ Describe 'the global floor: offer each Needs-you decision as buttons (issue #622
         $script:AskFlat | Should -MatchExactly '\. Make the last option of every question "Answer in my own words", because some surfaces, such as the phone app, show no free-text row\.'
     }
 
-    It 'uses buttons only for a choice between two and three options, so the own-words option fits' {
-        $script:AskFlat | Should -MatchExactly '\. Use buttons only for a choice between two and three options, so that option fits in the tool''s four; an item that is a command to run, a typed value, or more than three options stays text only\.'
+    It 'uses buttons only for a choice of two or three real options, so the own-words option fits' {
+        $script:AskFlat | Should -MatchExactly '\. Use buttons only for a choice of two or three real options, so that option fits in the tool''s four; an item that is a command to run, a typed value, or more than three options stays text only\.'
     }
 
     It 'makes each question stand on its own, because the dialog can hide the report' {

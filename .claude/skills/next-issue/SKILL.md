@@ -315,9 +315,11 @@ comments are the only record.
 
 **Ask the owner to pick** one or more, through the harness's multi-select choice
 prompt (in Claude Code: `AskUserQuestion` with `multiSelect: true`). It takes at
-most four options, so offer the top four candidates -- label `#<n> <short
-title>`, description priority plus why -- and say that any other listed issue,
-or several, can be typed under "Other". With `here`, ask for exactly one.
+most four options, so offer the top three candidates -- label `#<n> <short
+title>`, description priority plus why -- and a fourth option, "Answer in my
+own words", because some surfaces, such as the phone app, show no free-text
+row. When the owner picks it, ask in chat which issues they want, and wait.
+With `here`, ask for exactly one.
 
 If the owner picks nothing, stop: claim nothing, dispatch nothing.
 
@@ -325,8 +327,8 @@ If the owner picks nothing, stop: claim nothing, dispatch nothing.
 
 Claim only the picked issues -- never the rest of the list -- and claim
 **before** dispatching, so no other dispatcher picks up work being done out of
-sight. The list may be minutes old, and a pick typed under "Other" was never
-filtered at all: re-check each pick is still open, carries a priority label,
+sight. The list may be minutes old, and a pick given in the owner's own words was
+never filtered at all: re-check each pick is still open, carries a priority label,
 is not `hold`, is not claimed by someone else, and is not blocked. A pick with
 no priority label is not claimed -- put it through Step 2's decision first, and
 claim it only once it carries a priority.
@@ -459,7 +461,8 @@ a new component, and not a controller. A loop runs unattended, so it follows
 ## Never
 
 - Dispatch an issue labelled `hold`, or one with an open blocker.
-- Claim or dispatch an unprioritized issue -- not even one typed under "Other".
+- Claim or dispatch an unprioritized issue -- not even one the owner named in their
+  own words.
   It goes through triage first.
 - Claim an issue the owner did not pick, when the owner is present to pick.
 - Set, change or confirm a priority label, or migrate a label, without the
