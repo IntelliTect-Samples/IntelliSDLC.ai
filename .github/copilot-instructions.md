@@ -761,9 +761,10 @@ and branch names -- never plain-text references like `#131`.
 
 **Numbering Report Items** below is deliberately scoped wider than this
 section: it binds every end-of-turn report, whatever the harness calls it and
-whatever layout the harness imposes. So does
-**Self-Contained Needs-You Items**. Everything else here describes the
-`task_complete` summary specifically.
+whatever layout the harness imposes. So do
+**Self-Contained Needs-You Items**, the **Questions** field, and the order of
+the list sections. Everything else here describes the `task_complete` summary
+specifically.
 
 Every `task_complete` summary must include the following fields whenever the
 underlying data exists. Omit a field only when it does not apply to the work
@@ -786,12 +787,14 @@ without the user, or state "None".
 | **Needs you** | Every decision, question, approval, or command the user must act on, each one written to stand on its own per **Self-Contained Needs-You Items** below: what is being decided and why, the options, the recommendation, and how to answer. Numbered per **Numbering Report Items** below. Omit when nothing needs the user. |
 | **Evidence (local)** | Clickable `file:///` URL to the entry-point file at `.evidence/<phase-id>/evidence.md` (printed by `Publish-Evidence.ps1`). Required when Phase 5b ran. |
 | **Evidence (PR)** | Link to the PR comment containing the captured runtime artifact, or to the CI-artifact URL for files larger than 25 MB. Required when Phase 5b ran and the PR exists. |
-| **Questions** | The answer to every question the user asked since the last end-of-turn report, numbered `Q1`, `Q2`, ... Each item opens with a short quote of the question, then gives the answer. Answer each question once; do not repeat it in later reports. When an answer leads to work, that work also gets an `N` item if it needs the user, or an `A` item if you go ahead without them. This is the **last section of the report**, because the user reads a report from the bottom up. Omit when the user asked nothing. |
+| **Questions** | The answer to every question the user asked since the last end-of-turn report, numbered `Q1`, `Q2`, ... Each item opens with a short quote of the question, then gives the answer. Answer each question once, so the bottom of each report holds only new answers; do not repeat it in later reports. When an answer leads to work, that work also gets an `N` item if it needs the user, or an `A` item if you go ahead without them. This is the **last section of the report**, because the user reads a report from the bottom up. Omit when the user asked nothing. |
 
-Place these near the top of the summary so they are immediately scannable.
-Keep the list sections in this order: **Results**, **Assumptions**, **Closed**,
-**Needs you**, and **Questions** last. The user reads from the bottom up and
-often skips the first three, so the sections that need them come last.
+Place the **Issue**, **PR**, **Branch**, **Test** and **Result display** fields
+near the top of the summary, so they are immediately scannable. End the report
+with the list sections in this order: **Results**, **Assumptions**, **Closed**,
+**Needs you**, the Evidence fields, and **Questions** last, with nothing after
+**Questions**. The user reads from the bottom up and often skips Results,
+Assumptions and Closed, so the sections the user must read come last.
 The command-to-test field is the project's actual verification command (e.g.,
 `dotnet test`, `npm test`, `Invoke-Pester -Path .\...`). When multiple commands
 are needed, list them in the order they should be run.
@@ -842,7 +845,8 @@ Example:
 **The numbering binds every end-of-turn report, not only a `task_complete`
 summary.** Whatever the report is called, and whatever layout it uses, if it
 lists what was done those items are `R`-numbered, assumptions are
-`A`-numbered, and anything the user must act on is `N`-numbered. The rule is
+`A`-numbered, anything the user must act on is `N`-numbered, and answers to
+the user's questions are `Q`-numbered. The rule is
 attached to the report, not to one format that happens to describe it.
 
 Number every item in a report's list sections, so the user can answer one
@@ -866,7 +870,7 @@ A re-listed item is written out in full each time, never abbreviated (see
 An answered item moves to the **Closed** section, just above **Needs
 you**, in the following end-of-turn report. It keeps its number and is never
 renumbered, so an earlier "re N3" still points at the right item. It appears
-there once and leaves **Needs you**: mark nothing as resolved inside **Needs
+there once and leaves **Needs you**: mark nothing as closed inside **Needs
 you**, because that list is for items the user still has to act on.
 
 **`R`, `A` and `Q` numbers restart at 1 in each end-of-turn report.** They describe

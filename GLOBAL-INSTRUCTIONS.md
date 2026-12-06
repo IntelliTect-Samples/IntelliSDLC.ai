@@ -139,7 +139,8 @@ block handed to the user to paste is interactive by definition.
 - **Answer the user's questions in a Questions section, last.** Order the list
   sections Results, Assumptions, Closed, Needs you, Questions: the user reads
   from the bottom up and often skips the first three. Open each `Q` item with
-  a short quote of the question, then answer it. Answer each question once.
+  a short quote of the question, then answer it. Answer each question once, so
+  the bottom of each report holds only new answers.
   Work that an answer starts also gets an `N` or `A` item.
 - **Every Needs-you item stands on its own.** The user must decide from the item
   alone, without scrolling back, opening an issue, or searching. Write it, and
@@ -184,7 +185,7 @@ block handed to the user to paste is interactive by definition.
   that carries meaning: "may have failed" stays "may have failed". The other
   20% is for meaning: use a longer sentence when a trade-off, risk or cause
   needs it, and never drop a fact to shorten one. The rule shapes sentences,
-  not structure: the `R`/`A`/`N` numbers, and the options and the
+  not structure: the `R`/`A`/`N`/`Q` numbers, and the options and the
   recommendation in every Needs-you item, stay. Do not apply it to code,
   commands or quoted output. Do not apply it to text a person publishes or
   sends as their own: that text keeps the person's own style.
