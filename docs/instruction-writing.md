@@ -78,8 +78,8 @@ For each instruction a change adds or edits, check:
 - [ ] A reviewer can tell whether it was followed. (3)
 - [ ] Each condition comes first, and every branch, including the fallback,
       has an action. (4)
-- [ ] It uses no capital-letter or "MUST" emphasis that the risk does not
-      justify. (5)
+- [ ] It uses no capital letters, "MUST", bold or "never" that the risk does
+      not justify. (5)
 - [ ] It states a general rule, with no project, machine or personal names in a
       shared file. (6)
 - [ ] No other rule covers the same subject or contradicts it. (7)
@@ -91,10 +91,10 @@ For each instruction a change adds or edits, check:
 
 ## Sources
 
-- Anthropic, [Prompting best practices](https://platform.claude.com/en/docs/build-with-claude/prompt-engineering/claude-prompting-best-practices):
+- Anthropic, [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices):
   be explicit, add context and motivation, say what to do instead of what not
   to do, use examples, soften aggressive emphasis.
-- Anthropic, [Using CLAUDE.md files](https://claude.com/blog/using-claude-md-files):
+- Anthropic, [Using CLAUDE.md files](https://claude.com/resources/articles/using-claude-md-files):
   keep the file concise, add only what solves a real problem, iterate on it.
 - ASD-STE100 Simplified Technical English, as applied in
   `GLOBAL-INSTRUCTIONS.md`.

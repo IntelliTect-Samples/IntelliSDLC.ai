@@ -8,7 +8,7 @@
 # questions were lost across a multi-turn iteration because they were
 # unnumbered bullets. The owner-approved scheme: a section letter plus a number
 # (R Results, A Assumptions, N Needs you); N numbers are stable for the whole
-# session -- never reused, re-listed while open, marked resolved when answered;
+# session -- never reused, re-listed while open, moved to Resolved when answered;
 # R and A restart in each end-of-turn report; no report.item numbering; other
 # lists get plain numbers. The Results list is distinct from the single-item
 # Result display, which is not R-numbered. These tests pin each clause, scoped
@@ -95,7 +95,7 @@ BeforeAll {
 
     # The worked example's open Needs-you item (N2; N1 is shown under
     # Resolved): from its marker up to the next field bullet.
-    $script:ExampleN1 = ([regex]::Match([string]$script:Format, '(?s)-\s*\*\*N2\.\*\*.*?(?=\n\s*-\s*\*\*Evidence)')).Value
+    $script:ExampleOpenN = ([regex]::Match([string]$script:Format, '(?s)-\s*\*\*N2\.\*\*.*?(?=\n\s*-\s*\*\*Evidence)')).Value
 }
 
 Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
@@ -155,7 +155,13 @@ Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
         $row = Get-FieldRow -Section $script:Format -Field 'Resolved'
         $row | Should -Not -BeNullOrEmpty
         $row | Should -Match '(?is)just\s+above\s+\*\*Needs\s+you\*\*'
-        $row | Should -Match '(?is)once'
+        $row | Should -Match '(?is)what\s+was\s+decided,\s+the\s+answer,\s+and\s+what\s+you\s+did\s+with\s+it'
+        $row | Should -Match '(?is)List\s+each\s+item\s+here\s+once.*?then\s+drop\s+it'
+        $row | Should -Match '(?is)withdrawn\s+or\s+overtaken'
+        $row | Should -Match '(?is)Omit\s+when\s+nothing\s+was\s+answered'
+        $script:Numbering | Should -Match '(?is)A\s+\*\*Resolved\*\*\s+item\s+keeps\s+its\s+`N`\s+number'
+        $script:Standalone | Should -Match '(?is)Every\s+open\s+`N`\s+item\s+stands\s+on\s+its\s+own'
+        $script:Standalone | Should -Match '(?is)\*\*Resolved\*\*\s+item\s+needs\s+only\s+its\s+one\s+sentence'
         $script:Format | Should -Match '(?s)\|\s*\*\*Resolved\*\*\s*\|[^\n]*\n\|\s*\*\*Needs you\*\*\s*\|'
     }
 
@@ -248,11 +254,18 @@ Describe 'CLAUDE.md and the global floor carry the Resolved section (issue #630)
     It 'CLAUDE.md lists Resolved just above Needs you and drops "marked resolved"' {
         $script:ClaudeSec | Should -Match '(?s)-\s+\*\*Resolved\*\*\s+--.*?-\s+\*\*Needs you\*\*\s+--'
         $script:ClaudeSec | Should -Match '(?is)never\s+marked\s+resolved\s+inside\s+\*\*Needs\s+you\*\*'
+        $script:ClaudeSec | Should -Match '(?is)appears\s+here\s+once,\s+then\s+drops'
+        $script:ClaudeSec | Should -Match '(?is)withdrawn\s+without\s+an\s+answer'
+        $script:ClaudeSec | Should -Match '(?is)Omit\s+when\s+nothing\s+was\s+answered'
     }
 
     It 'the global floor moves an answered item to a Resolved section above Needs you' {
         $num = Get-Bullet -Text $script:GlobalRep -LeadIn 'Number report items'
         $num | Should -Match '(?is)\*\*Resolved\*\*\s+section\s+just\s+above\s+\*\*Needs\s+you\*\*'
+        $num | Should -Match '(?is)with\s+the\s+answer\s+and\s+what\s+you\s+did\s+with\s+it'
+        $num | Should -Match '(?is)appears\s+there\s+once'
+        $num | Should -Match '(?is)omit\s+the\s+section\s+when\s+nothing\s+was\s+answered'
+        $num | Should -Match '(?is)Keep\s+\*\*Needs\s+you\*\*\s+for\s+open\s+items\s+only'
     }
 }
 
@@ -395,10 +408,10 @@ Describe 'The summary format points at the self-contained rule (issue #604)' {
     }
 
     It 'the worked example''s open Needs-you item stands on its own' {
-        $script:ExampleN1 | Should -Not -BeNullOrEmpty
-        $script:ExampleN1 | Should -Match 'Options:'
-        $script:ExampleN1 | Should -Match 'Recommend'
-        $script:ExampleN1 | Should -Match 'Reply\s+`N2:'
+        $script:ExampleOpenN | Should -Not -BeNullOrEmpty
+        $script:ExampleOpenN | Should -Match 'Options:'
+        $script:ExampleOpenN | Should -Match 'Recommend'
+        $script:ExampleOpenN | Should -Match 'Reply\s+`N2:'
     }
 }
 
