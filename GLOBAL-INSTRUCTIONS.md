@@ -90,7 +90,17 @@ When the gates hold -- independent review done and recorded, tests green, CI gre
 -- in a repository the user owns or maintains, **merge the PR with the
 repository's allowed merge method, close its issue, and clean up the worktree and
 branch without asking**, then report. Stop and ask only when the PR or issue is labelled `hold`, the review evidence is missing, the
-PR belongs to someone else, or the change is outside the agreed design.
+PR belongs to someone else, or the change is outside the agreed design. That list
+governs merging, not rebasing.
+
+**Rebasing needs no approval either.** When your PR falls behind its default branch
+or conflicts with it, rebase it onto the default branch and resolve the conflicts,
+without asking. Re-run the tests and gates, then push with `--force-with-lease`.
+When another session's PR blocks your work and needs a rebase, hand the rebase to
+that session, which has the context; if it cannot be resumed, rebase it yourself.
+Never ask the user about a rebase. Conflicts resolved by hand are new authorship:
+they need a fresh independent review before the PR merges. A rebase that applies
+cleanly does not.
 
 ## Adding Command-Line Options -- Prompt First
 
