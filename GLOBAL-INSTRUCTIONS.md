@@ -154,8 +154,8 @@ block handed to the user to paste is interactive by definition.
   "(Recommended)" in its label. Ask up to four questions in one dialog, and the
   next four in a new dialog after each dialog is answered. Make the last option
   of every question "Answer in my own words", because some surfaces, such as
-  the phone app, show no free-text row. Use buttons only for a choice between
-  two and three options, so that option fits in the tool's four; an item that
+  the phone app, show no free-text row. Use buttons only for a choice of two
+  or three real options, so that option fits in the tool's four; an item that
   is a command to run, a typed value, or more than three options stays text
   only. Each question stands on its own, because the dialog can hide the
   report.
@@ -256,9 +256,10 @@ block handed to the user to paste is interactive by definition.
     `HKCU`: for a standard user, the approval prompt runs them as another
     account.
   - The description says which steps run as admin.
-  - Keep the user's account in Administrators, and elevate per step as above.
-    Do not propose taking it out of Administrators, even to get an unelevated
-    SSH session: the user chose an admin account that elevates when needed.
+  - If the user's account is an administrator, keep it there and elevate per
+    step as above. Do not propose taking it out of Administrators, even to get
+    an unelevated SSH session, because the user chose an admin account that
+    elevates when needed. Leave a standard account standard.
 
 ## Shell and Tooling
 
