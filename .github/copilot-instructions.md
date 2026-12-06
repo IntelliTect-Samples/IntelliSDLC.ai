@@ -376,7 +376,8 @@ Two mechanical controls back this up, because instructions alone did not:
   re-applying a change onto a moved base, produces code no reviewer has read.
   It needs a fresh independent review, not the one the pre-rebase diff received.
   A rebase that applies cleanly is not new authorship: it keeps that review.
-  Rebasing itself needs no approval -- see **Rebasing a PR Is Pre-Authorized**.
+  Rebasing your own or another session's PR needs no approval -- see
+  **Rebasing a PR Is Pre-Authorized**.
 
 ## Issue Queue -- Priority Labels and Claims
 
@@ -638,10 +639,12 @@ at all, see the Merge Step below.
 Once the expanding loop exits cleanly (CI green (or the hosted-CI-unavailable
 exception below applies), all review threads resolved,
 **an independent review satisfied the invariant** -- a reviewer that is not the
-authoring model read the latest diff and surfaced no new accepted Critical /
-Important findings -- dry run passes if applicable), merge the PR before running
-Cleanup. Copilot review is one way to satisfy that invariant; a review by a
-different model than the authoring one satisfies it equally (Opus authored -> the
+authoring model read the latest diff (a rebase that applies cleanly does not
+change which diff was reviewed; a hand-resolved one does) and surfaced no new
+accepted Critical / Important findings -- dry run passes if applicable), merge
+the PR before running Cleanup. Copilot review is one way to satisfy that
+invariant; a review by a different model than the authoring one satisfies it
+equally (Opus authored -> the
 latest Fable reviews; Fable authored -> the latest Opus reviews; any other author ->
 the latest Fable reviews). If that model is not offered, the strongest available
 model other than the author reviews; record which one did. See the
@@ -677,7 +680,8 @@ branch.
 **Stop and ask only when** the PR or its issue carries the `hold` label; the
 reviewer's model is not recorded; the PR belongs to another session or another
 author; or the change is outside the approved design. This list governs merging.
-It never stops a rebase: see **Rebasing a PR Is Pre-Authorized** below.
+It does not stop a rebase of your own or another session's PR: see **Rebasing a
+PR Is Pre-Authorized** below.
 
 Use `@plan` when exploring a new idea before committing to implementation.
 Use `@systematic-debugging` (or the `systematic-debugging` skill) for bugs.
@@ -685,23 +689,43 @@ Use `@instructions` for changes to instruction files or platform config.
 
 #### Rebasing a PR Is Pre-Authorized
 
-**Rebase without asking.** A rebase is upkeep, not a decision for the user. When
-your PR falls behind its default branch or conflicts with it:
+**Rebase without asking.** A rebase is upkeep, not a decision for the user. This
+covers your own PR and a PR of another of the user's sessions. A PR by another
+author is not covered: do not rebase or push to it without asking. When a PR in
+scope falls behind its default branch or conflicts with it:
 
-1. Rebase it onto the default branch: `git fetch origin <default-branch>`, then
+1. Fetch and record the remote tip you rebase from:
+   `git fetch origin <default-branch> <branch>`, then `git rev-parse origin/<branch>`.
+   The branch you rebase must contain that tip
+   (`git merge-base --is-ancestor <that-sha> HEAD`, checked before the rebase).
+   If it does not, the branch moved under you: read the PR's comments, and reset
+   to or rebase onto the remote tip first. Then
    `git rebase origin/<default-branch>`.
 2. Resolve the conflicts, if any.
 3. Re-run the tests and every gate the PR already passed -- build, tests, static
    analysis, and the dry run when there is one.
-4. Push with `git push --force-with-lease`. Never use a bare `--force`: the lease
-   refuses the push when the remote branch moved after your last fetch, so work
-   pushed from elsewhere is not lost.
+4. Push with an explicit lease:
+   `git push --force-with-lease=<branch>:<that-sha> origin HEAD:<branch>`.
+   Never use a bare `--force`, and do not rely on a bare `--force-with-lease`.
+   A bare lease checks `refs/remotes/origin/<branch>`, which every worktree of
+   the clone shares: a sibling session's fetch or push moves that ref, the bare
+   lease then passes, and the sibling's commits are lost. The explicit SHA is
+   what makes the lease hold when worktrees share remote-tracking refs: the push
+   is refused unless the remote is still at the tip you recorded. This applies
+   to every rebase, your own PR included, because any session can share the
+   clone.
 
-**Another session's PR.** When another session's PR blocks your work and needs a
-rebase, hand the rebase to that session without asking: it has the context to
-resolve the conflicts. Find that session from the claim on the PR's issue (its
-session ID and host -- see **Claims**). If that session cannot be resumed, do the
-rebase yourself. Either way, never raise the rebase as a question for the user.
+**Another session's PR.** When a PR of another of the user's sessions blocks your
+work and needs a rebase, hand the rebase to that session without asking: it has
+the context to resolve the conflicts. Find that session from the claim on the
+PR's issue (its session ID and host -- see **Claims**). It cannot be resumed when
+the claim has no session ID, the claim's host is another machine, the claim is
+stale per **Claims**, or the session does not answer. Then do the rebase
+yourself, in your own worktree -- detached at the remote tip, or on a temporary
+local branch -- never inside that session's worktree. Afterwards, comment on the
+PR with your session's name and the new head SHA, so the owning session resets
+to the remote before it pushes again. Either way, never raise the rebase as a
+question for the user.
 
 **Review after a rebase.** A rebase that applies cleanly keeps the independent
 review the PR already has. Conflicts resolved by hand do not: they are new
@@ -711,7 +735,8 @@ the authoring model -- before the PR merges.
 
 **Rebasing is not merging.** The Merge Step's stop list, including "the PR
 belongs to another session or another author", governs merging. It does not stop
-a rebase. It still governs the merge of a PR you rebased for another session.
+a rebase of your own PR or another session's PR. It still governs the merge of a
+PR you rebased for another session.
 
 #### `bg:` Background Task Shorthand
 

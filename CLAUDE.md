@@ -195,17 +195,25 @@ pre-existing on `main`.
 - the independent-review evidence cannot be found -- the reviewer's model is not
   recorded;
 - the PR belongs to another session or another author -- this governs merging
-  that PR, never rebasing it (see **Rebasing a PR Is Pre-Authorized** below);
+  that PR; it does not stop a rebase of your own or another session's PR (see
+  **Rebasing a PR Is Pre-Authorized** below);
 - the change is outside the approved design and needs an owner decision.
 
 ## Rebasing a PR Is Pre-Authorized
 
-**When your PR falls behind its default branch or conflicts with it, rebase it
-onto the default branch and resolve the conflicts without asking.** Re-run the
-tests and gates, then push with `git push --force-with-lease`. When another
-session's PR blocks your work and needs a rebase, hand the rebase to that session
-without asking -- it has the context; if it cannot be resumed, rebase it
-yourself. Never raise a rebase as a question for the user.
+**When your PR, or a PR of another of the user's sessions, falls behind its
+default branch or conflicts with it, rebase it onto the default branch and
+resolve the conflicts without asking.** A PR by another author is not covered:
+do not rebase or push to it without asking. Record the remote tip before the
+rebase (`git rev-parse origin/<branch>`), re-run the tests and gates, then push
+with an explicit lease: `git push --force-with-lease=<branch>:<that-sha>`. Never
+use a bare `--force`, and do not rely on a bare `--force-with-lease`: worktrees
+of one clone share remote-tracking refs, so only the explicit SHA makes the
+lease hold. When another session's PR blocks your work and needs a rebase, hand
+the rebase to that session without asking -- it has the context. If it cannot
+be resumed, rebase it yourself in your own worktree, never in that session's,
+and comment the new head SHA on the PR. Never raise a rebase as a question for
+the user.
 
 Rebasing is not merging: the stop list above governs merging only. **A
 hand-applied rebase is new authorship** -- conflicts resolved by hand need a

@@ -91,16 +91,18 @@ When the gates hold -- independent review done and recorded, tests green, CI gre
 repository's allowed merge method, close its issue, and clean up the worktree and
 branch without asking**, then report. Stop and ask only when the PR or issue is labelled `hold`, the review evidence is missing, the
 PR belongs to someone else, or the change is outside the agreed design. That list
-governs merging, not rebasing.
+governs merging; it does not stop a rebase of your own or another session's PR.
 
-**Rebasing needs no approval either.** When your PR falls behind its default branch
-or conflicts with it, rebase it onto the default branch and resolve the conflicts,
-without asking. Re-run the tests and gates, then push with `--force-with-lease`.
-When another session's PR blocks your work and needs a rebase, hand the rebase to
-that session, which has the context; if it cannot be resumed, rebase it yourself.
-Never ask the user about a rebase. Conflicts resolved by hand are new authorship:
-they need a fresh independent review before the PR merges. A rebase that applies
-cleanly does not.
+**Rebasing needs no approval either** for your own PR or another of the user's
+sessions' PRs; never rebase or push to another author's PR without asking. When
+such a PR falls behind or conflicts with its default branch, record the fetched
+remote tip (`git rev-parse origin/<branch>`), rebase onto the default branch
+and resolve conflicts. Re-run the tests and gates; push with
+`--force-with-lease=<branch>:<that-sha>`, never a bare `--force` or bare lease:
+worktrees share remote-tracking refs. Hand another session's rebase to that
+session; if it cannot be resumed, do it in your own worktree. Never ask the user
+about a rebase. Hand-resolved conflicts need a fresh independent review; a clean
+rebase does not.
 
 ## Adding Command-Line Options -- Prompt First
 
