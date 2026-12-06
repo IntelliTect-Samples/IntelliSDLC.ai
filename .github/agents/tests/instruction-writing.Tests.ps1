@@ -41,6 +41,9 @@ Describe 'docs/instruction-writing.md lists the practices (issue #631)' {
         $script:Doc | Should -Match '(?is)Search\s+the\s+instruction\s+files\s+for\s+every\s+rule\s+on\s+the\s+same\s+subject'
         $script:Doc | Should -Match '(?is)request\s+leaves\s+one\s+open,\s+ask\s+the\s+owner'
         $script:Doc | Should -Match '(?is)Quote\s+the\s+owner''s\s+request\s+in\s+the\s+issue'
+        $script:Doc | Should -Match '(?is)Find\s+what\s+the\s+owner\s+wants\s+to\s+change,\s+and\s+why'
+        $script:Doc | Should -Match '(?is)Fit\s+it\s+into\s+the\s+existing\s+rule,\s+or\s+replace\s+that\s+rule'
+        $script:Doc | Should -Match '(?is)Do\s+not\s+decide\s+it\s+silently'
     }
 
     It 'has a review checklist with one item per practice' {
