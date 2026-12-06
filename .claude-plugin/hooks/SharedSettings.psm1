@@ -113,6 +113,11 @@ function Write-Utf8NoBom {
     # Write a temp file and move it into place, so an interrupted write cannot truncate the settings.
     $temp = "$Path.tmp-$PID"
     [System.IO.File]::WriteAllText($temp, $Text, $encoding)
+    if (-not $IsWindows) {
+        # Keep the file's permissions (settings can hold tokens); a new file is private to the user.
+        $mode = if ($item) { [System.IO.File]::GetUnixFileMode($Path) } else { [System.IO.UnixFileMode]'UserRead, UserWrite' }
+        [System.IO.File]::SetUnixFileMode($temp, $mode)
+    }
     [System.IO.File]::Move($temp, $Path, $true)
 }
 
@@ -543,7 +548,7 @@ function Get-SettingsGuardDecision {
         }
         if ((Test-NamesUserSettings -Command $command -Cwd $cwd -HomeDir $HomeDir -ConfigDir $configDir -GuardedPath @($settingsPath, $manifestPath)) -and
             -not (Test-ReadOnlyCommand -Command $command)) {
-            return New-AskDecision @($header, "This command may write $settingsPath (or the sync's record of managed rules). Read the command before you approve it: the changes cannot be computed for a shell command.")
+            return New-AskDecision @('IntelliSDLC.ai: this command may change your user settings.', "It names $settingsPath (or the sync's record of managed rules), and it is not a read-only command. Read the command before you approve it: the changes cannot be computed for a shell command.")
         }
     }
     return $null

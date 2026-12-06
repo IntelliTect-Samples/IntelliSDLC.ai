@@ -54,6 +54,7 @@ jobs:
           if ($env:EVENT_NAME -eq 'push') {
               $deployed = git rev-parse --verify -q origin/deployed
               if ($LASTEXITCODE -eq 0 -and $deployed) { $base = $deployed }
+              $global:LASTEXITCODE = 0
           }
           $changed = Get-ChangedPath -Base $base -Head $env:HEAD_SHA
           Write-Output "Base: $base"
