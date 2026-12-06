@@ -271,7 +271,9 @@ or `settings.json` in `CLAUDE_CONFIG_DIR`):
 
 It backs up the settings first, writes UTF-8 without a BOM, prints what it
 changed, and changes nothing when the settings are already in sync. It needs
-`pwsh`.
+PowerShell 7.5 or later, which keeps date-like values in your settings
+unchanged. If the marketplace cannot be registered again, it says so, exits
+non-zero, and tries again on its next run.
 
 **The plugin's two guards.** A `PreToolUse` hook asks you to approve **every**
 call that writes the user settings -- the sync, a direct edit, a `jq` or shell
@@ -283,7 +285,10 @@ offer the sync. It also reports plugin auto-update turned off by
 `DISABLE_AUTOUPDATER`, `DISABLE_UPDATES` or
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, and copies of the global rules from
 `Install-GlobalSkills.ps1` that differ from the deployed rules. Both hooks run
-`pwsh`; on a machine without it they report an error and do nothing.
+`pwsh` (7.3 or later); on a machine without it they report an error and do
+nothing, so the guard does not protect that machine. The guard starts `pwsh`
+for every Bash, PowerShell, Edit and Write call, which adds well under a second
+to each.
 
 ## Template Scaffolding
 

@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+#Requires -Version 7.3
 
 <#
     Keep the shared rules in sync on every machine (issue #621).
@@ -72,13 +72,28 @@ function Get-ClaudeConfigDir {
     return [System.IO.Path]::GetFullPath((Join-Path $HomeDir '.claude'))
 }
 
+function ConvertFrom-JsonText {
+    <#
+        JSON text as an ordered hashtable, with date-like strings kept as
+        strings (-DateKind String, PowerShell 7.5+), so a round trip leaves
+        values it does not own exactly as they were. -ForWrite refuses an
+        older PowerShell, which would rewrite such strings.
+    #>
+    param([Parameter(Mandatory)][string]$Text, [switch]$ForWrite)
+    if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) {
+        return ($Text | ConvertFrom-Json -AsHashtable -DateKind String -ErrorAction Stop)
+    }
+    if ($ForWrite) { throw 'The shared-settings sync needs PowerShell 7.5 or later, so it can keep date-like values in your settings unchanged.' }
+    return ($Text | ConvertFrom-Json -AsHashtable -ErrorAction Stop)
+}
+
 function Read-JsonFile {
     <# A JSON file as an ordered hashtable; an empty one when the file is missing or blank. Invalid JSON throws. #>
-    param([Parameter(Mandatory)][string]$Path)
+    param([Parameter(Mandatory)][string]$Path, [switch]$ForWrite)
     if (-not (Test-Path -LiteralPath $Path)) { return [ordered]@{} }
     $text = Get-Content -LiteralPath $Path -Raw
     if ([string]::IsNullOrWhiteSpace($text)) { return [ordered]@{} }
-    $value = $text | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    $value = ConvertFrom-JsonText -Text $text -ForWrite:$ForWrite
     if ($value -isnot [System.Collections.IDictionary]) { throw "'$Path' does not hold a JSON object." }
     return $value
 }
@@ -92,7 +107,13 @@ function Write-Utf8NoBom {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyString()][string]$Text)
     $dir = Split-Path -Parent $Path
     if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    [System.IO.File]::WriteAllText($Path, $Text, [System.Text.UTF8Encoding]::new($false))
+    $encoding = [System.Text.UTF8Encoding]::new($false)
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($item -and $item.LinkType) { [System.IO.File]::WriteAllText($Path, $Text, $encoding); return }
+    # Write a temp file and move it into place, so an interrupted write cannot truncate the settings.
+    $temp = "$Path.tmp-$PID"
+    [System.IO.File]::WriteAllText($temp, $Text, $encoding)
+    [System.IO.File]::Move($temp, $Path, $true)
 }
 
 function Get-SharedSource {
@@ -161,9 +182,11 @@ function Get-SharedSettingsPlan {
 
     $manifestExists = Test-Path -LiteralPath $manifestPath
     $previous = @()
+    $registrationPending = $false
     if ($manifestExists) {
         $manifest = Read-JsonFile $manifestPath
         if ($manifest['managedAllow']) { $previous = @($manifest['managedAllow']) }
+        $registrationPending = $manifest['marketplaceRegistered'] -eq $false
     }
 
     $add = @($shared | Where-Object { $_ -cnotin $current })
@@ -179,6 +202,11 @@ function Get-SharedSettingsPlan {
     }
     $manifestChanged = -not $manifestExists -or (($previous -join "`n") -cne ($managed -join "`n"))
     $marketplace = Get-MarketplaceState -Settings $settings -Name $source.MarketplaceName -Repo $source.Repo
+    if ($registrationPending) {
+        # An earlier sync wrote the entry but could not register the marketplace again with the CLI: try again.
+        $marketplace.SourceChanged = $true
+        $marketplace.Changed = $true
+    }
 
     [pscustomobject]@{
         SettingsPath    = $settingsPath
@@ -245,9 +273,10 @@ function Invoke-SharedSettingsSync {
     $plan = Get-SharedSettingsPlan -PluginRoot $PluginRoot -HomeDir $HomeDir -Environment $Environment
     Format-SharedSettingsPlan -Plan $plan | Write-Output
     if (-not $plan.HasChanges) { return }
+    $failure = $null
 
     if ($plan.SettingsChanged) {
-        $settings = Read-JsonFile $plan.SettingsPath
+        $settings = Read-JsonFile $plan.SettingsPath -ForWrite
         if (Test-Path -LiteralPath $plan.SettingsPath) {
             $backup = "$($plan.SettingsPath).bak-$((Get-Date).ToString('yyyyMMdd-HHmmss'))"
             Copy-Item -LiteralPath $plan.SettingsPath -Destination $backup
@@ -262,21 +291,22 @@ function Invoke-SharedSettingsSync {
         if ($plan.Marketplace.SourceChanged) {
             $target = "$($plan.Marketplace.Repo)#$script:DeployBranch"
             $claude = Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($claude) {
+            if (-not $claude) {
+                $failure = "The claude CLI is not on PATH, so the marketplace was not registered again (claude plugin marketplace add $target)."
+            }
+            else {
                 $output = & $claude.Source plugin marketplace add $target 2>&1
                 if ($LASTEXITCODE -ne 0) {
-                    Write-Warning "claude plugin marketplace add $target exited $LASTEXITCODE`: $($output -join ' ')"
+                    $failure = "claude plugin marketplace add $target exited $LASTEXITCODE`: $($output -join ' ')"
                 }
-                $after = Read-JsonFile $plan.SettingsPath
+                # The CLI rewrites the entry without autoUpdate, whether or not it succeeded: set it again.
+                $after = Read-JsonFile $plan.SettingsPath -ForWrite
                 $state = Get-MarketplaceState -Settings $after -Name $plan.Marketplace.Name -Repo $plan.Marketplace.Repo
                 if ($state.Changed) {
                     Set-MarketplaceEntry -Settings $after -Marketplace $plan.Marketplace
                     Write-Utf8NoBom -Path $plan.SettingsPath -Text (ConvertTo-JsonText $after)
                 }
-                Write-Output "Registered the marketplace again: claude plugin marketplace add $target"
-            }
-            else {
-                Write-Warning "The claude CLI is not on PATH, so the marketplace was not registered again. Run: claude plugin marketplace add $target -- then run this sync again to turn autoUpdate back on."
+                if (-not $failure) { Write-Output "Registered the marketplace again: claude plugin marketplace add $target" }
             }
         }
     }
@@ -286,7 +316,9 @@ function Invoke-SharedSettingsSync {
         source       = "$($plan.Marketplace.Repo)#$script:DeployBranch"
         updated      = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     }
+    if ($failure) { $manifest['marketplaceRegistered'] = $false }
     Write-Utf8NoBom -Path $plan.ManifestPath -Text (ConvertTo-JsonText $manifest)
+    if ($failure) { throw "$failure The allow rules were synced. Run the sync again to retry the marketplace." }
     Write-Output 'Done. New permission rules apply to new sessions; the marketplace change applies at the next launch or /reload-plugins.'
 }
 
@@ -294,11 +326,23 @@ function Invoke-SharedSettingsSync {
 # The PreToolUse guard
 # ---------------------------------------------------------------------------
 
+function Resolve-FinalPath {
+    <# The full path, through any symbolic link. #>
+    param([string]$Path)
+    $full = [System.IO.Path]::GetFullPath($Path)
+    try {
+        $target = [System.IO.File]::ResolveLinkTarget($full, $true)
+        if ($target) { return $target.FullName }
+    }
+    catch { }
+    return $full
+}
+
 function Test-SamePath {
     param([string]$A, [string]$B)
     if (-not $A -or -not $B) { return $false }
-    $na = ([System.IO.Path]::GetFullPath($A) -replace '\\', '/').TrimEnd('/')
-    $nb = ([System.IO.Path]::GetFullPath($B) -replace '\\', '/').TrimEnd('/')
+    $na = ((Resolve-FinalPath $A) -replace '\\', '/').TrimEnd('/')
+    $nb = ((Resolve-FinalPath $B) -replace '\\', '/').TrimEnd('/')
     return [string]::Equals($na, $nb, [System.StringComparison]::OrdinalIgnoreCase)
 }
 
@@ -311,6 +355,8 @@ function Resolve-CommandPath {
     if ($t -match "^(?i:$configVars)") { $t = $ConfigDir + $t.Substring($Matches[0].Length) }
     elseif ($t -match "^(?i:$homeVars)(?=$|[\\/])") { $t = $HomeDir + $t.Substring($Matches[0].Length) }
     $t = $t -replace '\\', '/'
+    # Git Bash spells C:\Users as /c/Users.
+    if ($IsWindows -and $t -match '^/([a-zA-Z])(/|$)') { $t = "$($Matches[1]):/" + $t.Substring(3) }
     if (-not [System.IO.Path]::IsPathRooted($t)) {
         if (-not $Cwd) { return $null }
         $t = Join-Path $Cwd $t
@@ -327,7 +373,11 @@ function Get-PathTokens {
 function Test-ReadOnlyCommand {
     <# True when every command in $Command only reads and nothing is redirected into a file. #>
     param([string]$Command)
-    $c = $Command -replace '\d?>\s*/dev/null', '' -replace '\d?>\s*\$null', '' -replace '\*>\s*\$null', '' -replace '\d?>&\d', ''
+    # A command substitution can run anything, even inside echo.
+    if ($Command -match '\$\(|`') { return $false }
+    # Quoted text is data (a jq filter, a pattern), not pipes or redirects.
+    $c = $Command -replace "'[^']*'", "''" -replace '"[^"]*"', '""'
+    $c = $c -replace '\d?>\s*/dev/null', '' -replace '\d?>\s*\$null', '' -replace '\*>\s*\$null', '' -replace '\d?>&\d', ''
     if ($c -match '>') { return $false }
     foreach ($segment in ($c -split '\|\||&&|[|;\n]')) {
         $words = @($segment.Trim() -split '\s+' | Where-Object { $_ })
@@ -342,7 +392,7 @@ function Test-ReadOnlyCommand {
 function Test-RunsSyncScript {
     <# The command names the sync script, or runs a script file that carries its marker (a renamed copy). #>
     param([string]$Command, [string]$Cwd, [string]$HomeDir, [string]$ConfigDir)
-    if ($Command -match 'Sync-SharedSettings') { return $true }
+    if ($Command -match '(?i)Sync-SharedSettings|SharedSettingsSync|SharedSettings\.psm1|' + [regex]::Escape($script:SyncMarker)) { return $true }
     foreach ($token in (Get-PathTokens -Command $Command -SuffixPattern '\.ps1')) {
         $path = Resolve-CommandPath -Token $token -HomeDir $HomeDir -ConfigDir $ConfigDir -Cwd $Cwd
         if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) {
@@ -355,16 +405,23 @@ function Test-RunsSyncScript {
 
 function Test-NamesUserSettings {
     <# The command names the user settings file: by any path to it, or as settings.json beside a path to the config folder. #>
-    param([string]$Command, [string]$Cwd, [string]$HomeDir, [string]$ConfigDir, [string]$SettingsPath)
-    foreach ($token in (Get-PathTokens -Command $Command -SuffixPattern 'settings\.json')) {
-        if (Test-SamePath (Resolve-CommandPath -Token $token -HomeDir $HomeDir -ConfigDir $ConfigDir -Cwd $Cwd) $SettingsPath) { return $true }
+    param([string]$Command, [string]$Cwd, [string]$HomeDir, [string]$ConfigDir, [string[]]$GuardedPath)
+    $names = 'settings\.json|' + [regex]::Escape($script:ManifestName)
+    foreach ($token in (Get-PathTokens -Command $Command -SuffixPattern "($names)")) {
+        $resolved = Resolve-CommandPath -Token $token -HomeDir $HomeDir -ConfigDir $ConfigDir -Cwd $Cwd
+        foreach ($path in $GuardedPath) { if (Test-SamePath $resolved $path) { return $true } }
     }
-    if ($Command -match '(?i)(^|[\s''"/\\])settings\.json') {
-        $dirs = @(Get-PathTokens -Command $Command -SuffixPattern '\.claude[\\/]?') + @(Get-PathTokens -Command $Command -SuffixPattern 'CLAUDE_CONFIG_DIR\}?%?')
-        foreach ($token in $dirs) {
-            if (Test-SamePath (Resolve-CommandPath -Token $token -HomeDir $HomeDir -ConfigDir $ConfigDir -Cwd $Cwd) $ConfigDir) { return $true }
-        }
+    if ($Command -notmatch "(?i)$names") { return $false }
+    # The file name appears, but not as a path that resolves here -- built from
+    # parts, quoted in pieces, or relative to a folder the command moves to.
+    # When the command also reaches for the home or config folder, treat it as
+    # naming the user settings.
+    $homeHints = '~|\$\{?HOME\b|\$env:(HOME|USERPROFILE)|%USERPROFILE%|\bUSERPROFILE\b|expanduser|Path\.home|homedir\(|GetFolderPath|CLAUDE_CONFIG_DIR'
+    if ($Command -match "(?i)$homeHints") { return $true }
+    foreach ($token in @(Get-PathTokens -Command $Command -SuffixPattern '\.claude[\\/]?')) {
+        if (Test-SamePath (Resolve-CommandPath -Token $token -HomeDir $HomeDir -ConfigDir $ConfigDir -Cwd $Cwd) $ConfigDir) { return $true }
     }
+    if ($HomeDir -and $Command.Replace('\', '/').ToLowerInvariant().Contains(($HomeDir -replace '\\', '/').ToLowerInvariant())) { return $true }
     return $false
 }
 
@@ -456,6 +513,7 @@ function Get-SettingsGuardDecision {
     if (-not $HomeDir) { $HomeDir = Get-UserHome -Environment $Environment }
     $configDir = Get-ClaudeConfigDir -HomeDir $HomeDir -Environment $Environment
     $settingsPath = Join-Path $configDir 'settings.json'
+    $manifestPath = Join-Path $configDir $script:ManifestName
     $tool = [string]$HookInput['tool_name']
     $toolInput = $HookInput['tool_input']
     if ($toolInput -isnot [System.Collections.IDictionary]) { return $null }
@@ -464,6 +522,9 @@ function Get-SettingsGuardDecision {
 
     if ($tool -in 'Edit', 'MultiEdit', 'Write', 'NotebookEdit') {
         $target = Resolve-CommandPath -Token ([string]$toolInput['file_path']) -HomeDir $HomeDir -ConfigDir $configDir -Cwd $cwd
+        if (Test-SamePath $target $manifestPath) {
+            return New-AskDecision @($header, "$tool of $manifestPath, the sync's record of the rules it manages: a later sync removes the rules it lists that the shared list drops.")
+        }
         if (-not (Test-SamePath $target $settingsPath)) { return $null }
         $before = if (Test-Path -LiteralPath $settingsPath) { Get-Content -LiteralPath $settingsPath -Raw } else { '' }
         $after = Get-EditedText -Tool $tool -ToolInput $toolInput -Before $before
@@ -477,9 +538,12 @@ function Get-SettingsGuardDecision {
             $plan = Get-SharedSettingsPlan -PluginRoot $PluginRoot -HomeDir $HomeDir -Environment $Environment
             return New-AskDecision (@($header, 'The shared-settings sync will make these changes:') + (Format-SharedSettingsPlan -Plan $plan))
         }
-        if ((Test-NamesUserSettings -Command $command -Cwd $cwd -HomeDir $HomeDir -ConfigDir $configDir -SettingsPath $settingsPath) -and
+        if ($command -match '(?i)\bclaude(\.exe|\.cmd)?\s+plugins?\s+(marketplace\s+(add|remove|rm)|install|i|uninstall|remove|enable|disable)\b') {
+            return New-AskDecision @($header, "This command changes the plugin or marketplace entries in $settingsPath.")
+        }
+        if ((Test-NamesUserSettings -Command $command -Cwd $cwd -HomeDir $HomeDir -ConfigDir $configDir -GuardedPath @($settingsPath, $manifestPath)) -and
             -not (Test-ReadOnlyCommand -Command $command)) {
-            return New-AskDecision @($header, "This command may write $settingsPath. Read the command before you approve it: the changes cannot be computed for a shell command.")
+            return New-AskDecision @($header, "This command may write $settingsPath (or the sync's record of managed rules). Read the command before you approve it: the changes cannot be computed for a shell command.")
         }
     }
     return $null

@@ -8,7 +8,8 @@ name: "Root Tests"
 # Every push to main and every pull request runs this workflow, and every job
 # reports (issue #621). The `changes` job decides whether the root suites are
 # relevant; when they are not, the test jobs are SKIPPED, and a skipped job
-# counts as passed for a required check. That is what lets the `main` and
+# counts as passed for a required check. If the `changes` job itself fails,
+# the test jobs run anyway rather than skip. That is what lets the `main` and
 # `deployed` rulesets require these jobs: a workflow-level `paths:` filter
 # would leave a commit that touches none of the paths without the check, so it
 # could never merge or deploy. The path list lives in .github/ci/Deploy.psm1
@@ -41,11 +42,21 @@ jobs:
         id: detect
         shell: pwsh
         env:
+          EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
           Import-Module ./.github/ci/Deploy.psm1
-          $changed = Get-ChangedPath -Base $env:BASE_SHA -Head $env:HEAD_SHA
+          # On a push, compare with origin/deployed, not the previous commit: a
+          # skipped job must never let a commit deploy on top of an earlier,
+          # undeployed change the root suites did not pass.
+          $base = $env:BASE_SHA
+          if ($env:EVENT_NAME -eq 'push') {
+              $deployed = git rev-parse --verify -q origin/deployed
+              if ($LASTEXITCODE -eq 0 -and $deployed) { $base = $deployed }
+          }
+          $changed = Get-ChangedPath -Base $base -Head $env:HEAD_SHA
+          Write-Output "Base: $base"
           $needed = Test-RootTestsNeeded -ChangedPath $changed
           Write-Output "Changed: $(if ($null -eq $changed) { 'unknown' } else { $changed -join ', ' })"
           Write-Output "Root suites needed: $needed"
@@ -54,7 +65,7 @@ jobs:
   pester-root:
     name: Pester tests (repo root, Windows)
     needs: changes
-    if: needs.changes.outputs.root == 'true'
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.root == 'true')
     runs-on: windows-latest
     steps:
       - name: Checkout code
@@ -81,7 +92,7 @@ jobs:
   plugin-validate:
     name: Claude plugin validate
     needs: changes
-    if: needs.changes.outputs.root == 'true'
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.root == 'true')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

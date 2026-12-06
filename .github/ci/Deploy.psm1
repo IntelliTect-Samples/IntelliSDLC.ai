@@ -60,7 +60,7 @@ function Get-ChangedPath {
     <# The paths changed between two commits, or $null when the range cannot be read. #>
     param([string]$Base, [Parameter(Mandatory)][string]$Head)
     if (-not $Base -or $Base -match '^0+$') { return $null }
-    $output = & git diff --name-only $Base $Head 2>$null
+    $output = & git diff --name-only --no-renames $Base $Head 2>$null
     if ($LASTEXITCODE -ne 0) { return $null }
     return [string[]]@($output)
 }

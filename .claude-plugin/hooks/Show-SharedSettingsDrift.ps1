@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+#Requires -Version 7.3
 <#
     SessionStart hook (issue #621): when this machine has drifted from the
     IntelliSDLC.ai shared settings, prints context naming the exact changes

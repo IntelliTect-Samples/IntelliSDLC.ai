@@ -28,8 +28,11 @@ permissions:
   contents: read
   checks: read
 
+# One group per commit: a late run for an older commit cannot cancel the
+# pending run for a newer one. The fast-forward-only push keeps runs for
+# different commits safe from each other.
 concurrency:
-  group: deploy
+  group: deploy-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
