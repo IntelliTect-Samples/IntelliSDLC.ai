@@ -31,7 +31,8 @@ Describe 'Test-RootTestsNeeded' {
     It 'runs the root tests for <_>' -ForEach @(
         'Sync-SharedSettings.ps1', 'README.md', '.gitattributes', '.githooks/pre-commit', 'templates/x',
         '.github/ci/Deploy.psm1', '.claude-plugin/hooks/SharedSettings.psm1', '.claude/skills/wrap-up/SKILL.md',
-        '.claude/settings.json', '.github/skills/x/SKILL.md', '.github/workflows/root-tests.yml'
+        '.claude/settings.json', '.github/skills/x/SKILL.md', '.github/workflows/root-tests.yml',
+        '.github/workflows/sync-global-rules.yml', '.claude/CLAUDE.md'
     ) {
         Test-RootTestsNeeded -ChangedPath @($_) | Should -BeTrue
     }

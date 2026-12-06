@@ -54,10 +54,9 @@ misapplied in every session that loads it.
 
 ## The Global Rules Load From This File Too
 
-A cloud thread in a Claude project does not run the `intellisdlc` plugin, so
-this repository loads `GLOBAL-INSTRUCTIONS.md` through the import below
-(issue #638). Other repositories get a generated copy from the Sync Global
-Rules workflow instead; see **Cloud sessions in Claude projects** in the
-README.
+Keep the import line below: a cloud thread in a Claude project does not run
+the `intellisdlc` plugin, so it gets `GLOBAL-INSTRUCTIONS.md` only through
+this file. Other repositories get a generated copy; see **Cloud Sessions in
+Claude Projects** in the README.
 
 @../GLOBAL-INSTRUCTIONS.md
