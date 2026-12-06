@@ -8,7 +8,7 @@
 # questions were lost across a multi-turn iteration because they were
 # unnumbered bullets. The owner-approved scheme: a section letter plus a number
 # (R Results, A Assumptions, N Needs you); N numbers are stable for the whole
-# session -- never reused, re-listed while open, marked resolved when answered;
+# session -- never reused, re-listed while open, moved to Resolved when answered;
 # R and A restart in each end-of-turn report; no report.item numbering; other
 # lists get plain numbers. The Results list is distinct from the single-item
 # Result display, which is not R-numbered. These tests pin each clause, scoped
@@ -36,6 +36,15 @@
 # machines. The global floor now says: all of them in one block, stop at the
 # first failure, ask before each command when not all may be wanted, and launch
 # an elevated part from inside the same block.
+#
+# #628: the owner does not read code by default, so a permission ask or a
+# question about running something must describe it -- admin or not, machine,
+# account, one bullet per action, each condition laid out -- with the code
+# collapsed. A block meant for one computer checks the computer and account in
+# code. Elevation moved from a separate admin window that waits for Enter to
+# Windows sudo in inline mode, in the same window, for the admin steps only
+# (files created elevated under C:\ProgramData became read-only to the owner).
+# The separate admin window stays as the fallback when sudo is declined.
 
 BeforeAll {
     $script:RepoRoot   = Resolve-Path (Join-Path $PSScriptRoot '..\..\..\') | Select-Object -ExpandProperty Path
@@ -67,6 +76,7 @@ BeforeAll {
     $script:ClaudeSec = Get-Section -Path $script:ClaudeMd   -HeadingPattern 'Task\s+Complete\s+Summaries'
     $script:Standalone = Get-Section -Path $script:CopilotIns -HeadingPattern 'Self-Contained\s+Needs-You\s+Items'
     $script:GlobalRep  = Get-Section -Path $script:GlobalIns  -HeadingPattern 'Reporting'
+    $script:GlobalRun  = Get-Section -Path $script:GlobalIns  -HeadingPattern 'Commands\s+the\s+User\s+Runs'
 
     # One field-table row, by field name.
     function Get-FieldRow {
@@ -83,8 +93,9 @@ BeforeAll {
         if ($m.Success) { return $m.Value } else { return $null }
     }
 
-    # The worked example's N1 item: from its marker up to the next field bullet.
-    $script:ExampleN1 = ([regex]::Match([string]$script:Format, '(?s)-\s*\*\*N1\.\*\*.*?(?=\n\s*-\s*\*\*Evidence)')).Value
+    # The worked example's open Needs-you item (N2; N1 is shown under
+    # Resolved): from its marker up to the next field bullet.
+    $script:ExampleOpenN = ([regex]::Match([string]$script:Format, '(?s)-\s*\*\*N2\.\*\*.*?(?=\n\s*-\s*\*\*Evidence)')).Value
 }
 
 Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
@@ -134,8 +145,26 @@ Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
         $script:Numbering | Should -Match '(?i)left unanswered'
     }
 
-    It 'marks an answered item resolved rather than renumbering' {
-        $script:Numbering | Should -Match '(?i)marked \*\*resolved\*\*[^.]*never renumbered'
+    It 'moves an answered item to Resolved under its same number, never renumbering it' {
+        $script:Numbering | Should -Match '(?is)answered\s+item\s+moves\s+to\s+the\s+\*\*Resolved\*\*\s+section,\s+just\s+above\s+\*\*Needs\s+you\*\*'
+        $script:Numbering | Should -Match '(?is)keeps\s+its\s+number\s+and\s+is\s+never\s+renumbered'
+        $script:Numbering | Should -Match '(?is)mark\s+nothing\s+as\s+resolved\s+inside\s+\*\*Needs\s+you\*\*'
+    }
+
+    It 'has a Resolved field just above Needs you, listed once per item (issue #630)' {
+        $row = Get-FieldRow -Section $script:Format -Field 'Resolved'
+        $row | Should -Not -BeNullOrEmpty
+        $row | Should -Match '(?is)just\s+above\s+\*\*Needs\s+you\*\*'
+        $row | Should -Match '(?is)what\s+was\s+decided,\s+the\s+answer,\s+and\s+what\s+you\s+did\s+with\s+it'
+        $row | Should -Match '(?is)List\s+each\s+item\s+here\s+once,\s+in\s+the\s+first\s+report\s+after\s+it\s+closes.*?then\s+drop\s+it'
+        $row | Should -Match '(?is)withdrawn\s+or\s+overtaken'
+        $row | Should -Match '(?is)Omit\s+when\s+no\s+item\s+was\s+answered\s+or\s+withdrawn'
+        $row | Should -Match '(?is)overtaken\)\s+moves\s+here\s+too,\s+with\s+the\s+reason'
+        $row | Should -Match '(?is)in\s+one\s+sentence'
+        $script:Numbering | Should -Match '(?is)A\s+\*\*Resolved\*\*\s+item\s+keeps\s+its\s+`N`\s+number'
+        $script:Standalone | Should -Match '(?is)Every\s+open\s+`N`\s+item\s+stands\s+on\s+its\s+own'
+        $script:Standalone | Should -Match '(?is)\*\*Resolved\*\*\s+item\s+needs\s+only\s+its\s+one\s+sentence'
+        $script:Format | Should -Match '(?s)\|\s*\*\*Resolved\*\*\s*\|[^\n]*\n\|\s*\*\*Needs you\*\*\s*\|'
     }
 
     It 'restarts Results and Assumptions numbers in each end-of-turn report' {
@@ -157,7 +186,8 @@ Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
     It 'shows R-, A- and N-numbered items in the worked example' {
         $script:Format | Should -Match '\*\*Results\*\*:\s*\r?\n\s*-\s*\*\*R1\.\*\*[^\r\n]*\r?\n\s*-\s*\*\*R2\.\*\*'
         $script:Format | Should -Match '\*\*Assumptions\*\*:\s*\r?\n\s*-\s*\*\*A1\.\*\*'
-        $script:Format | Should -Match '\*\*Needs you\*\*:\s*\r?\n\s*-\s*\*\*N1\.\*\*'
+        $script:Format | Should -Match '\*\*Resolved\*\*:\s*\r?\n\s*-\s*\*\*N1\.\*\*'
+        $script:Format | Should -Match '\*\*Needs you\*\*:\s*\r?\n\s*-\s*\*\*N2\.\*\*'
     }
 }
 
@@ -218,6 +248,28 @@ Describe 'The containing section does not re-narrow the scope (issue #523)' {
 
     It 'CLAUDE.md bounds the escape hatch too' {
         $script:ClaudeSec | Should -Match '(?is)near-never'
+    }
+}
+
+Describe 'CLAUDE.md and the global floor carry the Resolved section (issue #630)' {
+
+    It 'CLAUDE.md lists Resolved just above Needs you and marks nothing resolved inside Needs you' {
+        $script:ClaudeSec | Should -Match '(?s)-\s+\*\*Resolved\*\*\s+--.*?-\s+\*\*Needs you\*\*\s+--'
+        $script:ClaudeSec | Should -Match '(?is)Mark\s+nothing\s+as\s+resolved\s+inside\s+\*\*Needs\s+you\*\*'
+        $script:ClaudeSec | Should -Match '(?is)A\s+\*\*Resolved\*\*\s+item\s+keeps\s+its\s+`N`\s+number'
+        $script:ClaudeSec | Should -Match '(?is)appears\s+here\s+once,\s+then\s+drops'
+        $script:ClaudeSec | Should -Match '(?is)withdrawn\s+without\s+an\s+answer\s+moves\s+here\s+too,\s+with\s+the\s+reason'
+        $script:ClaudeSec | Should -Match '(?is)Omit\s+when\s+no\s+item\s+was\s+answered\s+or\s+withdrawn'
+    }
+
+    It 'the global floor moves an answered item to a Resolved section above Needs you' {
+        $num = Get-Bullet -Text $script:GlobalRep -LeadIn 'Number report items'
+        $num | Should -Match '(?is)\*\*Resolved\*\*\s+section\s+just\s+above\s+\*\*Needs\s+you\*\*'
+        $num | Should -Match '(?is)with\s+the\s+answer\s+and\s+what\s+you\s+did\s+with\s+it'
+        $num | Should -Match '(?is)appears\s+there\s+once'
+        $num | Should -Match '(?is)withdrawn\s+without\s+an\s+answer\s+moves\s+there\s+too,\s+with\s+the\s+reason'
+        $num | Should -Match '(?is)Omit\s+the\s+section\s+when\s+no\s+item\s+was\s+answered\s+or\s+withdrawn'
+        $num | Should -Match '(?is)Keep\s+\*\*Needs\s+you\*\*\s+for\s+open\s+items\s+only'
     }
 }
 
@@ -359,11 +411,11 @@ Describe 'The summary format points at the self-contained rule (issue #604)' {
         $script:Numbering | Should -Match '(?s)\*\*Self-Contained\s+Needs-You\s+Items\*\*'
     }
 
-    It 'the worked example''s N1 stands on its own' {
-        $script:ExampleN1 | Should -Not -BeNullOrEmpty
-        $script:ExampleN1 | Should -Match 'Options:'
-        $script:ExampleN1 | Should -Match 'Recommend'
-        $script:ExampleN1 | Should -Match 'Reply\s+`N1:'
+    It 'the worked example''s open Needs-you item stands on its own' {
+        $script:ExampleOpenN | Should -Not -BeNullOrEmpty
+        $script:ExampleOpenN | Should -Match 'Options:'
+        $script:ExampleOpenN | Should -Match 'Recommend'
+        $script:ExampleOpenN | Should -Match 'Reply\s+`N2:'
     }
 }
 
@@ -424,11 +476,11 @@ Describe 'The global floor carries the self-contained rule (issue #604)' {
 Describe 'The global floor gives commands to run in one block (issue #606)' {
 
     BeforeAll {
-        $script:GlobalBlock = Get-Bullet -Text $script:GlobalRep -LeadIn 'Commands to run go in one block'
+        $script:GlobalBlock = Get-Bullet -Text $script:GlobalRun -LeadIn 'Commands to run go in one block'
     }
 
-    It 'has a Reporting bullet saying commands to run go in one block' {
-        $script:GlobalRep   | Should -Not -BeNullOrEmpty
+    It 'has a Commands the User Runs bullet saying commands to run go in one block' {
+        $script:GlobalRun   | Should -Not -BeNullOrEmpty
         $script:GlobalBlock | Should -Not -BeNullOrEmpty
     }
 
@@ -458,12 +510,107 @@ Describe 'The global floor gives commands to run in one block (issue #606)' {
         $script:GlobalBlock | Should -Match '(?is)`Set-PSDebug -Off`\s+in\s+a\s+`finally`'
     }
 
-    It 'launches an elevated part from inside a block pasted into a non-elevated window, and stops if it failed' {
+    It 'keeps an elevated part inside the one block pasted into a non-elevated window' {
         $script:GlobalBlock | Should -Match '(?is)need\s+elevation'
         $script:GlobalBlock | Should -Match '(?is)pasted\s+into\s+a\s+normal\s+\(non-elevated\)\s+window'
-        $script:GlobalBlock | Should -Match '-Verb RunAs -Wait -PassThru'
-        $script:GlobalBlock | Should -Match 'ExitCode'
+        $script:GlobalBlock | Should -Match '(?is)A\s+block\s+elevates\s+only\s+its\s+admin\s+steps'
+    }
+}
+
+Describe 'The global floor describes a command instead of showing it (issue #628)' {
+
+    BeforeAll {
+        $script:GlobalDescribe = Get-Bullet -Text $script:GlobalRun -LeadIn 'Describe a command; do not show it'
+    }
+
+    It 'has the bullet' {
+        $script:GlobalDescribe | Should -Not -BeNullOrEmpty
+    }
+
+    It 'covers permission asks, questions, and the command description a prompt shows' {
+        $script:GlobalDescribe | Should -Match '(?is)permission'
+        $script:GlobalDescribe | Should -Match '(?is)ask\s+whether\s+to\s+run'
+        $script:GlobalDescribe | Should -Match '(?is)Bash\s+tool''s\s+`description`'
+    }
+
+    It 'says admin or not, machine and account, one bullet per action, and each condition' {
+        $script:GlobalDescribe | Should -Match '(?is)admin\s+or\s+not,\s+on\s+which\s+machine,\s+and\s+as\s+which\s+account'
+        $script:GlobalDescribe | Should -Match '(?is)one\s+bullet\s+per\s+action'
+        $script:GlobalDescribe | Should -Match '(?is)If\s+the\s+key\s+is\s+already\s+there:\s+nothing\s+changes\.\s+Otherwise:\s+adds\s+it\.'
+    }
+
+    It 'collapses the code, and puts the description first in a block to paste' {
+        $script:GlobalDescribe | Should -Match '<details>'
+        $script:GlobalDescribe | Should -Match '(?is)description\s+first'
+        $script:GlobalDescribe | Should -Match '(?is)only\s+as\s+the\s+thing\s+to\s+copy'
+    }
+}
+
+Describe 'The global floor checks the machine and account in code (issue #628)' {
+
+    BeforeAll {
+        $script:GlobalWhere = Get-Bullet -Text $script:GlobalRun -LeadIn 'A command names its machine and account, and checks them'
+    }
+
+    It 'names the machine and account, and throws before any change when either is wrong' {
+        $script:GlobalWhere | Should -Not -BeNullOrEmpty
+        $script:GlobalWhere | Should -Match '(?is)before\s+it\s+changes\s+anything'
+        $script:GlobalWhere | Should -Match ([regex]::Escape('$env:COMPUTERNAME'))
+        $script:GlobalWhere | Should -Match ([regex]::Escape('WindowsIdentity]::GetCurrent().Name'))
+        $script:GlobalWhere | Should -Match '(?is)throws'
+    }
+}
+
+Describe 'The global floor elevates only the admin steps, through sudo inline (issue #628)' {
+
+    BeforeAll {
+        $script:GlobalElevate = Get-Bullet -Text $script:GlobalRun -LeadIn 'A block elevates only its admin steps'
+    }
+
+    It 'has the bullet, for a block run in a normal window' {
+        $script:GlobalElevate | Should -Not -BeNullOrEmpty
+        $script:GlobalElevate | Should -Match '(?is)normal\s+\(non-elevated\)\s+PowerShell\s+window'
+    }
+
+    It 'runs in place when the window is already elevated' {
+        $script:GlobalElevate | Should -Match '(?is)already\s+elevated.*runs\s+in\s+place'
+        $script:GlobalElevate | Should -Match 'IsInRole'
+        $script:GlobalElevate | Should -Match '(?is)SSH'
+    }
+
+    It 'otherwise runs the admin steps through sudo inline, in the same window, and checks the exit code' {
+        $script:GlobalElevate | Should -Match '(?is)Windows\s+sudo\s+is\s+on\s+in\s+inline\s+mode'
+        $script:GlobalElevate | Should -Match '(?is)in\s+the\s+same\s+window'
+        $script:GlobalElevate | Should -Match ([regex]::Escape('pwsh -NoProfile -EncodedCommand'))
+        $script:GlobalElevate | Should -Match '\$LASTEXITCODE'
+    }
+
+    It 'offers to turn sudo on in inline mode with one approval prompt' {
+        $script:GlobalElevate | Should -Match '(?is)off\s+or\s+not\s+in\s+inline\s+mode'
+        $script:GlobalElevate | Should -Match ([regex]::Escape("-Verb RunAs -Wait -PassThru -ArgumentList 'config --enable normal'"))
+        $script:GlobalElevate | Should -Match '(?is)elevated,\s+with\s+one\s+approval\s+prompt'
+    }
+
+    It 'goes straight to the separate admin window when sudo is missing' {
+        $script:GlobalElevate | Should -Match '(?is)sudo\s+is\s+missing.*straight\s+to\s+the\s+separate\s+admin\s+window'
+    }
+
+    It 'makes the elevated payload fail loudly, and calls Windows sudo by its full path' {
+        $script:GlobalElevate | Should -Match ([regex]::Escape("`$ErrorActionPreference = 'Stop'"))
+        $script:GlobalElevate | Should -Match ([regex]::Escape('$env:SystemRoot\System32\sudo.exe'))
+    }
+
+    It 'falls back to a separate admin window that reports its status, when sudo is declined' {
+        $script:GlobalElevate | Should -Match '(?is)declined\s+offer'
+        $script:GlobalElevate | Should -Match '-Verb RunAs -Wait -PassThru'
+        $script:GlobalElevate | Should -Match 'ExitCode'
         # -NoExit keeps the window open but makes ExitCode 0 whatever failed.
-        $script:GlobalBlock | Should -Match '(?is)not\s+`-NoExit`'
+        $script:GlobalElevate | Should -Match '(?is)not\s+`-NoExit`'
+    }
+
+    It 'never elevates the whole block, so the user keeps owning their files' {
+        $script:GlobalElevate | Should -Match '(?is)never\s+the\s+whole\s+block'
+        $script:GlobalElevate | Should -Match ([regex]::Escape('C:\ProgramData'))
+        $script:GlobalElevate | Should -Match '(?is)which\s+steps\s+run\s+as\s+admin'
     }
 }
