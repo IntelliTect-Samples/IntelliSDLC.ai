@@ -8,8 +8,8 @@
 # questions were lost across a multi-turn iteration because they were
 # unnumbered bullets. The owner-approved scheme: a section letter plus a number
 # (R Results, A Assumptions, N Needs you); N numbers are stable for the whole
-# session -- never reused, re-listed while open, moved to Resolved when answered;
-# R and A restart in each end-of-turn report; no report.item numbering; other
+# session -- never reused, re-listed while open, moved to Closed when answered;
+# R and A (and, since #636, Q) restart in each end-of-turn report; no report.item numbering; other
 # lists get plain numbers. The Results list is distinct from the single-item
 # Result display, which is not R-numbered. These tests pin each clause, scoped
 # to the section that states it, so a revert of either file fails here.
@@ -94,7 +94,7 @@ BeforeAll {
     }
 
     # The worked example's open Needs-you item (N2; N1 is shown under
-    # Resolved): from its marker up to the next field bullet.
+    # Closed): from its marker up to the next field bullet.
     $script:ExampleOpenN = ([regex]::Match([string]$script:Format, '(?s)-\s*\*\*N2\.\*\*.*?(?=\n\s*-\s*\*\*Evidence)')).Value
 }
 
@@ -145,14 +145,14 @@ Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
         $script:Numbering | Should -Match '(?i)left unanswered'
     }
 
-    It 'moves an answered item to Resolved under its same number, never renumbering it' {
-        $script:Numbering | Should -Match '(?is)answered\s+item\s+moves\s+to\s+the\s+\*\*Resolved\*\*\s+section,\s+just\s+above\s+\*\*Needs\s+you\*\*'
+    It 'moves an answered item to Closed under its same number, never renumbering it' {
+        $script:Numbering | Should -Match '(?is)answered\s+item\s+moves\s+to\s+the\s+\*\*Closed\*\*\s+section,\s+just\s+above\s+\*\*Needs\s+you\*\*'
         $script:Numbering | Should -Match '(?is)keeps\s+its\s+number\s+and\s+is\s+never\s+renumbered'
         $script:Numbering | Should -Match '(?is)mark\s+nothing\s+as\s+resolved\s+inside\s+\*\*Needs\s+you\*\*'
     }
 
-    It 'has a Resolved field just above Needs you, listed once per item (issue #630)' {
-        $row = Get-FieldRow -Section $script:Format -Field 'Resolved'
+    It 'has a Closed field just above Needs you, listed once per item (issue #630)' {
+        $row = Get-FieldRow -Section $script:Format -Field 'Closed'
         $row | Should -Not -BeNullOrEmpty
         $row | Should -Match '(?is)just\s+above\s+\*\*Needs\s+you\*\*'
         $row | Should -Match '(?is)what\s+was\s+decided,\s+the\s+answer,\s+and\s+what\s+you\s+did\s+with\s+it'
@@ -161,14 +161,14 @@ Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
         $row | Should -Match '(?is)Omit\s+when\s+no\s+item\s+was\s+answered\s+or\s+withdrawn'
         $row | Should -Match '(?is)overtaken\)\s+moves\s+here\s+too,\s+with\s+the\s+reason'
         $row | Should -Match '(?is)in\s+one\s+sentence'
-        $script:Numbering | Should -Match '(?is)A\s+\*\*Resolved\*\*\s+item\s+keeps\s+its\s+`N`\s+number'
+        $script:Numbering | Should -Match '(?is)A\s+\*\*Closed\*\*\s+item\s+keeps\s+its\s+`N`\s+number'
         $script:Standalone | Should -Match '(?is)Every\s+open\s+`N`\s+item\s+stands\s+on\s+its\s+own'
-        $script:Standalone | Should -Match '(?is)\*\*Resolved\*\*\s+item\s+needs\s+only\s+its\s+one\s+sentence'
-        $script:Format | Should -Match '(?s)\|\s*\*\*Resolved\*\*\s*\|[^\n]*\n\|\s*\*\*Needs you\*\*\s*\|'
+        $script:Standalone | Should -Match '(?is)\*\*Closed\*\*\s+item\s+needs\s+only\s+its\s+one\s+sentence'
+        $script:Format | Should -Match '(?s)\|\s*\*\*Closed\*\*\s*\|[^\n]*\n\|\s*\*\*Needs you\*\*\s*\|'
     }
 
     It 'restarts Results and Assumptions numbers in each end-of-turn report' {
-        $script:Numbering | Should -Match '(?i)`R` and `A` numbers restart at 1 in each end-of-turn report'
+        $script:Numbering | Should -Match '(?i)`R`, `A` and `Q` numbers restart at 1 in each end-of-turn report'
     }
 
     It 'uses the instructions'' term "end-of-turn report", not a bare "reply", for the agent''s output' {
@@ -186,7 +186,7 @@ Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
     It 'shows R-, A- and N-numbered items in the worked example' {
         $script:Format | Should -Match '\*\*Results\*\*:\s*\r?\n\s*-\s*\*\*R1\.\*\*[^\r\n]*\r?\n\s*-\s*\*\*R2\.\*\*'
         $script:Format | Should -Match '\*\*Assumptions\*\*:\s*\r?\n\s*-\s*\*\*A1\.\*\*'
-        $script:Format | Should -Match '\*\*Resolved\*\*:\s*\r?\n\s*-\s*\*\*N1\.\*\*'
+        $script:Format | Should -Match '\*\*Closed\*\*:\s*\r?\n\s*-\s*\*\*N1\.\*\*'
         $script:Format | Should -Match '\*\*Needs you\*\*:\s*\r?\n\s*-\s*\*\*N2\.\*\*'
     }
 }
@@ -223,7 +223,7 @@ Describe 'Numbering survives an imposed report layout (issue #523)' {
 
     It 'keeps the settled rules from issue #509 intact' {
         $script:Numbering | Should -Match '(?i)stable for the whole session'
-        $script:Numbering | Should -Match '(?i)`R` and `A` numbers restart at 1 in each end-of-turn report'
+        $script:Numbering | Should -Match '(?i)`R`, `A` and `Q` numbers restart at 1 in each end-of-turn report'
         $script:Numbering | Should -Match '(?i)no `X\.Y`'
     }
 }
@@ -251,20 +251,20 @@ Describe 'The containing section does not re-narrow the scope (issue #523)' {
     }
 }
 
-Describe 'CLAUDE.md and the global floor carry the Resolved section (issue #630)' {
+Describe 'CLAUDE.md and the global floor carry the Closed section (issues #630, #636)' {
 
-    It 'CLAUDE.md lists Resolved just above Needs you and marks nothing resolved inside Needs you' {
-        $script:ClaudeSec | Should -Match '(?s)-\s+\*\*Resolved\*\*\s+--.*?-\s+\*\*Needs you\*\*\s+--'
-        $script:ClaudeSec | Should -Match '(?is)Mark\s+nothing\s+as\s+resolved\s+inside\s+\*\*Needs\s+you\*\*'
-        $script:ClaudeSec | Should -Match '(?is)A\s+\*\*Resolved\*\*\s+item\s+keeps\s+its\s+`N`\s+number'
+    It 'CLAUDE.md lists Closed just above Needs you and marks nothing closed inside Needs you' {
+        $script:ClaudeSec | Should -Match '(?s)-\s+\*\*Closed\*\*\s+--.*?-\s+\*\*Needs you\*\*\s+--'
+        $script:ClaudeSec | Should -Match '(?is)Mark\s+nothing\s+as\s+closed\s+inside\s+\*\*Needs\s+you\*\*'
+        $script:ClaudeSec | Should -Match '(?is)A\s+\*\*Closed\*\*\s+item\s+keeps\s+its\s+`N`\s+number'
         $script:ClaudeSec | Should -Match '(?is)appears\s+here\s+once,\s+then\s+drops'
         $script:ClaudeSec | Should -Match '(?is)withdrawn\s+without\s+an\s+answer\s+moves\s+here\s+too,\s+with\s+the\s+reason'
         $script:ClaudeSec | Should -Match '(?is)Omit\s+when\s+no\s+item\s+was\s+answered\s+or\s+withdrawn'
     }
 
-    It 'the global floor moves an answered item to a Resolved section above Needs you' {
+    It 'the global floor moves an answered item to a Closed section above Needs you' {
         $num = Get-Bullet -Text $script:GlobalRep -LeadIn 'Number report items'
-        $num | Should -Match '(?is)\*\*Resolved\*\*\s+section\s+just\s+above\s+\*\*Needs\s+you\*\*'
+        $num | Should -Match '(?is)\*\*Closed\*\*\s+section\s+just\s+above\s+\*\*Needs\s+you\*\*'
         $num | Should -Match '(?is)with\s+the\s+answer\s+and\s+what\s+you\s+did\s+with\s+it'
         $num | Should -Match '(?is)appears\s+there\s+once'
         $num | Should -Match '(?is)withdrawn\s+without\s+an\s+answer\s+moves\s+there\s+too,\s+with\s+the\s+reason'
@@ -612,5 +612,48 @@ Describe 'The global floor elevates only the admin steps, through sudo inline (i
         $script:GlobalElevate | Should -Match '(?is)never\s+the\s+whole\s+block'
         $script:GlobalElevate | Should -Match ([regex]::Escape('C:\ProgramData'))
         $script:GlobalElevate | Should -Match '(?is)which\s+steps\s+run\s+as\s+admin'
+    }
+}
+
+Describe 'Reports end with a Questions section, and Needs you stands alone (issue #636)' {
+
+    It 'the format has a Questions field, Q-numbered, quoting each question, answered once' {
+        $row = Get-FieldRow -Section $script:Format -Field 'Questions'
+        $row | Should -Not -BeNullOrEmpty
+        $row | Should -Match '`Q1`'
+        $row | Should -Match '(?is)short\s+quote\s+of\s+the\s+question'
+        $row | Should -Match '(?is)Answer\s+each\s+question\s+once'
+        $row | Should -Match '(?is)also\s+gets\s+an\s+`N`\s+item.*an\s+`A`\s+item'
+        $row | Should -Match '(?is)last\s+section\s+of\s+the\s+report'
+        $row | Should -Match '(?is)Omit\s+when\s+the\s+user\s+asked\s+nothing'
+    }
+
+    It 'orders the list sections Results, Assumptions, Closed, Needs you, Questions' {
+        $script:Format | Should -Match '(?is)order:\s+\*\*Results\*\*,\s+\*\*Assumptions\*\*,\s+\*\*Closed\*\*,\s+\*\*Needs\s+you\*\*,\s+and\s+\*\*Questions\*\*\s+last'
+        $script:Format | Should -Match '(?s)-\s+\*\*Closed\*\*:.*-\s+\*\*Needs you\*\*:.*-\s+\*\*Questions\*\*:\s*\r?\n\s*-\s*\*\*Q1\.\*\*\s+"'
+        $script:Numbering | Should -Match '`Q`\s*--\s*\*\*Questions'
+    }
+
+    It 'writes Needs-you and Questions items as if Results, Assumptions and Closed were unread' {
+        $script:Standalone | Should -Match '(?is)Write\s+each\s+Needs-you\s+and\s+Questions\s+item\s+as\s+if\s+the\s+user\s+has\s+not\s+read\s+Results,\s+Assumptions\s+or\s+Closed'
+        $script:Standalone | Should -Match '(?is)never\s+point\s+to\s+them'
+        $script:Standalone | Should -Match '(?is)restate\s+in\s+the\s+item\s+any\s+fact'
+    }
+
+    It 'CLAUDE.md carries the Questions field, the order and the standalone rule' {
+        $script:ClaudeSec | Should -Match '(?s)-\s+\*\*Questions\*\*\s+--'
+        $script:ClaudeSec | Should -Match '(?is)Results,\s+Assumptions,\s+Closed,\s+Needs\s+you,\s+and\s+Questions\s+last'
+        $script:ClaudeSec | Should -Match '(?is)as\s+if\s+the\s+user\s+has\s+not\s+read\s+Results,\s+Assumptions\s+or\s+Closed'
+        $script:ClaudeSec | Should -Match '`Q1`'
+    }
+
+    It 'the global floor carries the Questions section and the standalone rule' {
+        $q = Get-Bullet -Text $script:GlobalRep -LeadIn 'Answer the user''s questions in a Questions section, last'
+        $q | Should -Not -BeNullOrEmpty
+        $q | Should -Match '(?is)Results,\s+Assumptions,\s+Closed,\s+Needs\s+you,\s+Questions'
+        $q | Should -Match '(?is)short\s+quote\s+of\s+the\s+question'
+        $q | Should -Match '(?is)Answer\s+each\s+question\s+once'
+        $needs = Get-Bullet -Text $script:GlobalRep -LeadIn 'Every Needs-you item stands on its own'
+        $needs | Should -Match '(?is)as\s+if\s+the\s+user\s+has\s+not\s+read\s+Results,\s+Assumptions\s+or\s+Closed'
     }
 }
