@@ -375,6 +375,8 @@ Two mechanical controls back this up, because instructions alone did not:
 - **A hand-applied rebase is new authorship.** Resolving conflicts by hand, or
   re-applying a change onto a moved base, produces code no reviewer has read.
   It needs a fresh independent review, not the one the pre-rebase diff received.
+  A rebase that applies cleanly is not new authorship: it keeps that review.
+  Rebasing itself needs no approval -- see **Rebasing a PR Is Pre-Authorized**.
 
 ## Issue Queue -- Priority Labels and Claims
 
@@ -674,11 +676,42 @@ branch.
 
 **Stop and ask only when** the PR or its issue carries the `hold` label; the
 reviewer's model is not recorded; the PR belongs to another session or another
-author; or the change is outside the approved design.
+author; or the change is outside the approved design. This list governs merging.
+It never stops a rebase: see **Rebasing a PR Is Pre-Authorized** below.
 
 Use `@plan` when exploring a new idea before committing to implementation.
 Use `@systematic-debugging` (or the `systematic-debugging` skill) for bugs.
 Use `@instructions` for changes to instruction files or platform config.
+
+#### Rebasing a PR Is Pre-Authorized
+
+**Rebase without asking.** A rebase is upkeep, not a decision for the user. When
+your PR falls behind its default branch or conflicts with it:
+
+1. Rebase it onto the default branch: `git fetch origin <default-branch>`, then
+   `git rebase origin/<default-branch>`.
+2. Resolve the conflicts, if any.
+3. Re-run the tests and every gate the PR already passed -- build, tests, static
+   analysis, and the dry run when there is one.
+4. Push with `git push --force-with-lease`. Never use a bare `--force`: the lease
+   refuses the push when the remote branch moved after your last fetch, so work
+   pushed from elsewhere is not lost.
+
+**Another session's PR.** When another session's PR blocks your work and needs a
+rebase, hand the rebase to that session without asking: it has the context to
+resolve the conflicts. Find that session from the claim on the PR's issue (its
+session ID and host -- see **Claims**). If that session cannot be resumed, do the
+rebase yourself. Either way, never raise the rebase as a question for the user.
+
+**Review after a rebase.** A rebase that applies cleanly keeps the independent
+review the PR already has. Conflicts resolved by hand do not: they are new
+authorship (see **A hand-applied rebase is new authorship** under **Concurrent
+Session Safety**). They need a fresh independent review -- by a model that is not
+the authoring model -- before the PR merges.
+
+**Rebasing is not merging.** The Merge Step's stop list, including "the PR
+belongs to another session or another author", governs merging. It does not stop
+a rebase. It still governs the merge of a PR you rebased for another session.
 
 #### `bg:` Background Task Shorthand
 

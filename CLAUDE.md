@@ -194,8 +194,25 @@ pre-existing on `main`.
 - the PR or its issue carries the `hold` label, or is otherwise explicitly held;
 - the independent-review evidence cannot be found -- the reviewer's model is not
   recorded;
-- the PR belongs to another session or another author;
+- the PR belongs to another session or another author -- this governs merging
+  that PR, never rebasing it (see **Rebasing a PR Is Pre-Authorized** below);
 - the change is outside the approved design and needs an owner decision.
+
+## Rebasing a PR Is Pre-Authorized
+
+**When your PR falls behind its default branch or conflicts with it, rebase it
+onto the default branch and resolve the conflicts without asking.** Re-run the
+tests and gates, then push with `git push --force-with-lease`. When another
+session's PR blocks your work and needs a rebase, hand the rebase to that session
+without asking -- it has the context; if it cannot be resumed, rebase it
+yourself. Never raise a rebase as a question for the user.
+
+Rebasing is not merging: the stop list above governs merging only. **A
+hand-applied rebase is new authorship** -- conflicts resolved by hand need a
+fresh independent review (reviewer != author model) before the PR merges; a
+rebase that applies cleanly does not. See the canonical **Rebasing a PR Is
+Pre-Authorized** section in
+[`.github/copilot-instructions.md`](./.github/copilot-instructions.md).
 
 ## Key References
 

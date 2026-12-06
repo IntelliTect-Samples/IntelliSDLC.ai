@@ -379,6 +379,13 @@ git fetch origin main && git rebase origin/main
 
 If conflicts arise, resolve and run full test suite. If tests break -> Phase 3.
 
+Rebase **without asking** -- here, and whenever the PR later falls behind `main`
+or conflicts with it. Push a rebased PR branch with `git push --force-with-lease`.
+Conflicts resolved by hand are new authorship: the independent review (Step 5)
+must cover them, and an earlier review does not. A rebase that applies cleanly
+keeps the earlier review. See **Rebasing a PR Is Pre-Authorized** in
+`.github/copilot-instructions.md`.
+
 #### Step 2: Update documentation
 
 If the project has a product spec, add/revise entries for new behavior.
@@ -533,7 +540,9 @@ the review gate held means finish the review, not ask about the merge. See
 
 **Stop and ask only when:** the PR or its issue carries the `hold` label; the
 reviewer's model is not recorded; the PR belongs to another session or another
-author; or the change is outside the approved design.
+author; or the change is outside the approved design. This list governs merging,
+never rebasing: a PR that falls behind `main` is rebased without asking (Phase 7
+Step 1).
 
 This repo only allows **rebase merges**. Squash and merge-commit modes are
 disabled. Use:
