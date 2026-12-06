@@ -648,6 +648,7 @@ Describe 'Reports end with a Questions section, and Needs you stands alone (issu
         $script:ClaudeSec | Should -Match '(?is)Results,\s+Assumptions,\s+Closed,\s+Needs\s+you,\s+and\s+Questions\s+last'
         $script:ClaudeSec | Should -Match '(?is)as\s+if\s+the\s+user\s+has\s+not\s+read\s+Results,\s+Assumptions\s+or\s+Closed'
         $script:ClaudeSec | Should -Match '`Q1`'
+        $script:ClaudeSec | Should -Match '(?is)So\s+do\s+the\s+\*\*Questions\*\*\s+field,\s+the\s+order\s+of\s+the\s+list\s+sections'
         $script:ClaudeSec | Should -Match '(?is)never\s+point\s+to\s+them'
         $script:ClaudeSec | Should -Match '(?is)Answer\s+each\s+once'
     }

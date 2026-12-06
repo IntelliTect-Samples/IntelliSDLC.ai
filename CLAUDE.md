@@ -354,7 +354,9 @@ What You Decided Without Me** section in
 
 The numbering rule at the end of this section is scoped wider than the section
 itself: it binds every end-of-turn report, whatever layout the harness imposes.
-Everything else here describes the `task_complete` summary specifically.
+So do the **Questions** field, the order of the list sections, and the
+self-contained rule for Needs-you and Questions items. Everything else here
+describes the `task_complete` summary specifically.
 
 When calling `task_complete`, include the following fields whenever the data
 exists (omit any that don't apply, e.g., a Q&A turn with no PR). The **Result
