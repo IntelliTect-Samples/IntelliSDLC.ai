@@ -32,7 +32,7 @@ Describe 'Sync-GlobalRules.ps1' {
         $written = [System.IO.File]::ReadAllText($Target)
         $written | Should -Match '^<!--\n  GENERATED FILE -- do not edit\.'
         $expected = ((Get-Content -Raw $Rules) -replace "`r`n", "`n").TrimEnd("`n") + "`n"
-        $written.EndsWith($expected) | Should -BeTrue
+        $written.EndsWith($expected, [System.StringComparison]::Ordinal) | Should -BeTrue
         $written | Should -Not -Match "`r"
     }
 
@@ -56,12 +56,22 @@ Describe 'Sync-GlobalRules.ps1' {
         @(Get-ChildItem -Recurse -File $Repo).Count | Should -Be 1
     }
 
+    It 'writes into a relative -RepoRoot from the current PowerShell location' {
+        Push-Location $Repo
+        try {
+            New-Item -ItemType Directory -Path 'inner' | Out-Null
+            (& $Script -RepoRoot 'inner').Status | Should -Be 'Created'
+        }
+        finally { Pop-Location }
+        Join-Path $Repo "inner/$RelativeTarget" | Should -Exist
+    }
+
     It 'throws when the source rules file is missing' {
         { & $Script -RepoRoot $Repo -Source (Join-Path $Repo 'missing.md') } | Should -Throw '*not found*'
     }
 
     It 'runs to completion with no input available' {
-        $out = '' | pwsh -NoProfile -NonInteractive -File $Script -RepoRoot $Repo
+        '' | pwsh -NoProfile -NonInteractive -File $Script -RepoRoot $Repo
         $LASTEXITCODE | Should -Be 0
         $Target | Should -Exist
     }
@@ -82,8 +92,12 @@ Describe 'Sync Global Rules workflow' {
 
     It 'commits only the rules file, and only when it changed' {
         $Yaml | Should -Match ([regex]::Escape("file=$RelativeTarget"))
-        $Yaml | Should -Match 'git add -- "\$file"'
         $Yaml | Should -Match "if: steps\.write\.outputs\.status != 'Unchanged'"
+    }
+
+    It 'stages the rules file even where .claude/ is ignored, and commits only a real change' {
+        $Yaml | Should -Match 'git add -f -- "\$file"'
+        $Yaml | Should -Match 'git diff --cached --quiet -- "\$file"'
     }
 
     It 'falls back to a pull request when the default branch refuses the push' {

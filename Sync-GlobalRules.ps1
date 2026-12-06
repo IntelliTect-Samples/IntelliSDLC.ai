@@ -29,7 +29,7 @@
     or Unchanged.
 
 .EXAMPLE
-    ./Sync-GlobalRules.ps1 -RepoRoot ../ScoopBucket
+    ./Sync-GlobalRules.ps1 -RepoRoot ../other-repository
 #>
 [CmdletBinding()]
 param(
@@ -56,6 +56,10 @@ if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) {
 if (-not (Test-Path -LiteralPath $RepoRoot -PathType Container)) {
     throw "Repository root not found: $RepoRoot"
 }
+# .NET file calls resolve a relative path against the process directory, not
+# PowerShell's location, so resolve it first.
+$RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).ProviderPath
+$Source = (Resolve-Path -LiteralPath $Source).ProviderPath
 
 $rules = (Get-Content -Raw -LiteralPath $Source) -replace "`r`n", "`n"
 $content = ($script:Header -replace "`r`n", "`n") + "`n" + $rules.TrimEnd("`n") + "`n"

@@ -34,6 +34,8 @@ $script:RootTestPatterns = @(
     '^\.claude/settings\.json$'                # the shared allow list the sync tests read
     '^\.github/skills/'
     '^\.github/workflows/root-tests\.yml$'
+    '^\.github/workflows/sync-global-rules\.yml$' # pinned by Sync-GlobalRules.Tests.ps1
+    '^\.claude/CLAUDE\.md$'                     # its import is pinned by Sync-GlobalRules.Tests.ps1
 )
 
 function Get-RequiredCheck {
