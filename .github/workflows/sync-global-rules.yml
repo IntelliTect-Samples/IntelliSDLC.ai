@@ -19,7 +19,7 @@ name: "Sync Global Rules"
 # repository setting "Allow GitHub Actions to create and approve pull
 # requests", and the pull request it opens does not trigger the caller's
 # pull_request workflows: a branch whose required checks run on pull_request
-# keeps that pull request pending until someone re-runs them.
+# keeps that pull request pending until someone closes and reopens it.
 on:
   workflow_call:
 
@@ -94,7 +94,10 @@ jobs:
               exit 0
             fi
             # A commit that landed meanwhile: rebase once, then try again.
-            [ "$attempt" = 1 ] && git pull --rebase origin "$DEFAULT_BRANCH" || true
+            if [ "$attempt" = 1 ] && ! git pull --rebase origin "$DEFAULT_BRANCH"; then
+              git rebase --abort || true
+              break
+            fi
           done
           echo "Push to $DEFAULT_BRANCH was refused; opening a pull request instead."
           branch=chore/sync-global-rules

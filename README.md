@@ -149,9 +149,10 @@ need it onboarded -- or, for Claude Code, the Sync Global Rules workflow (see
 installed for your user and enabled, the installer puts nothing in
 `~/.claude` -- and removes the links and the `~/.claude/CLAUDE.md` block an
 earlier run put there -- so Claude Code loads each skill and rule once, from
-the plugin (a repository that runs the Sync Global Rules workflow adds a
-second copy of the rules; see **Cloud Sessions in Claude Projects**). `~/.agents/skills` and the Copilot, Codex and Gemini files are
-served as usual. A plugin installed only in one project, or disabled, does not
+the plugin. (A repository that runs the Sync Global Rules workflow adds a
+second copy of the rules; see **Cloud Sessions in Claude Projects**.)
+`~/.agents/skills` and the Copilot, Codex and Gemini files are served as
+usual. A plugin installed only in one project, or disabled, does not
 count; disable or uninstall it and rerun to put the Claude copies back. So on a
 machine with several engines, from this repository's clone:
 
@@ -329,12 +330,13 @@ Then run it once from the Actions tab. Each run:
    setting **Allow GitHub Actions to create and approve pull requests**, and
    GitHub runs no `pull_request` checks on a pull request the workflow opens,
    so a branch that requires those checks keeps it pending until someone
-   re-runs them.
+   closes and reopens it.
 
 A local session that also has the plugin loads the rules twice: once from the
 plugin and once from the rules file. The rules file can lag the plugin by up
 to one day, until the next run. This repository loads the rules through an
-`@../GLOBAL-INSTRUCTIONS.md` import in `.claude/CLAUDE.md`, not the workflow.
+`@../GLOBAL-INSTRUCTIONS.md` import in `.claude/CLAUDE.md`, not the workflow,
+so a local session here with the plugin also loads them twice.
 
 ## Template Scaffolding
 

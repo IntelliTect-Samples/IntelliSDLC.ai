@@ -44,7 +44,7 @@ $script:Header = @'
 <!--
   GENERATED FILE -- do not edit. Copied from GLOBAL-INSTRUCTIONS.md on the
   `deployed` branch of https://github.com/IntelliTect-Samples/IntelliSDLC.ai
-  by its Sync-GlobalRules workflow. Change the rules there; local edits are
+  by its Sync Global Rules workflow. Change the rules there; local edits are
   overwritten on the next sync.
 -->
 
