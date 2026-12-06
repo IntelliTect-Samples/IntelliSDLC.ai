@@ -290,6 +290,46 @@ nothing, so the guard does not protect that machine. The guard starts `pwsh`
 for every Bash, PowerShell, Edit and Write call, which adds well under a second
 to each.
 
+## Cloud Sessions in Claude Projects
+
+A cloud thread in a Claude project (claude.ai/code) loads each repository's
+`CLAUDE.md`, `.claude/CLAUDE.md` and `.claude/rules/*.md`. It does not run the
+plugin above, does not install a plugin that a repository's
+`.claude/settings.json` names, and has no `~/.claude` from your machines. So
+the global rules reach a cloud thread only from a file in the repository.
+
+To keep that file current without copying it by hand, add this caller
+workflow to the repository as `.github/workflows/sync-global-rules.yml`:
+
+```yaml
+name: Sync Global Rules
+on:
+  schedule:
+    - cron: '17 9 * * *'   # daily
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  sync:
+    uses: IntelliTect-Samples/IntelliSDLC.ai/.github/workflows/sync-global-rules.yml@deployed
+```
+
+Then run it once from the Actions tab. Each run:
+
+1. takes `GLOBAL-INSTRUCTIONS.md` from the `deployed` branch -- the same
+   commit every machine's plugin follows;
+2. writes it to `.claude/rules/intellisdlc-global.md`, under a header that
+   marks the file as generated (`Sync-GlobalRules.ps1`);
+3. when the file changed, commits only that file to the default branch. When
+   the default branch refuses the push, it opens a pull request from
+   `chore/sync-global-rules` instead.
+
+A local session that also has the plugin loads the rules twice: once from the
+plugin and once from the rules file. The rules file can lag the plugin by up
+to one day, until the next run. This repository loads the rules through an
+`@../GLOBAL-INSTRUCTIONS.md` import in `.claude/CLAUDE.md`, not the workflow.
+
 ## Template Scaffolding
 
 On first sync the script copies these `*.template` files to their bare
@@ -400,7 +440,9 @@ consumer project, either:
 | `.claude/skills/wrap-up/SKILL.md` | `/wrap-up` -- merge finished work, park the rest with a hand-off, file loose ends, then report (issue #500). **Upstream-managed** |
 | `Pull-SDLC.ai.ps1` | Sync this repo into a consumer project; scaffolds templates on first run |
 | `Install-GlobalSkills.ps1` | Link the portable skills and wire `GLOBAL-INSTRUCTIONS.md` into every installed engine on this machine (**upstream-only -- not distributed**) |
-| `GLOBAL-INSTRUCTIONS.md` | The working rules for every repository and folder, used by the global install and the plugin (**upstream-only -- not distributed**) |
+| `GLOBAL-INSTRUCTIONS.md` | The working rules for every repository and folder, used by the global install, the plugin and the Sync Global Rules workflow (**upstream-only -- not distributed** by `Pull-SDLC.ai.ps1`) |
+| `Sync-GlobalRules.ps1` | Write `GLOBAL-INSTRUCTIONS.md` to a repository's `.claude/rules/intellisdlc-global.md`, for cloud sessions (issue #638; **upstream-only -- not distributed**) |
+| `.github/workflows/sync-global-rules.yml` | Reusable workflow that runs `Sync-GlobalRules.ps1` in an opted-in repository and commits the result (issue #638; **upstream-only -- called, not distributed**) |
 | `.claude-plugin/*` | The Claude Code plugin marketplace: `marketplace.json`, `plugin.json` (the portable-skill list) and `hooks.json` (**upstream-only -- not distributed**) |
 | `run.ps1` | Project-agnostic .NET runner -- **upstream-managed** (issue #462), so consumers receive fixes to it. A consumer that has changed it is left alone rather than overwritten or blocked |
 | `run.project.ps1` | Optional consumer extension point, dot-sourced by `run.ps1`. **Never scaffolded** -- create it only if you need to customize. Put project-specific behaviour here rather than editing `run.ps1` |

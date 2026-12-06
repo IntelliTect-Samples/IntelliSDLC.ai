@@ -51,3 +51,13 @@ checklist** in `docs/instruction-writing.md`, in addition to the usual code
 review. Give the checklist to the independent reviewer, and treat a failed
 item as an Important finding: an instruction that breaks these practices is
 misapplied in every session that loads it.
+
+## The Global Rules Load From This File Too
+
+A cloud thread in a Claude project does not run the `intellisdlc` plugin, so
+this repository loads `GLOBAL-INSTRUCTIONS.md` through the import below
+(issue #638). Other repositories get a generated copy from the Sync Global
+Rules workflow instead; see **Cloud sessions in Claude projects** in the
+README.
+
+@../GLOBAL-INSTRUCTIONS.md
