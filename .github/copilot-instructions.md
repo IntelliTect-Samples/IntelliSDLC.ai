@@ -782,12 +782,16 @@ without the user, or state "None".
 | **Result display** | The actual result, so the user sees the change worked without re-running it. **Required on every dev-loop run.** For CLI/markdown changes render the real captured output **inline** (ANSI-stripped, fenced); for UI/binary changes a `file:///` link is sufficient. Omit the inline output only when the user opted out (`-SkipDisplay`), and then note it was skipped by user request. |
 | **Results** | The list of what was done or found, one item per outcome, numbered `R1`, `R2`, ... per **Numbering Report Items** below. This is not the **Result display**: that field is the single captured output and is not numbered. |
 | **Assumptions** | Every assumption you made while proceeding without the user (autopilot / unattended), each with what you assumed and the resulting decision, so they can be reviewed and corrected. **Always present in every `task_complete` summary** -- state "None" when you made no autonomous assumptions (see **Surfacing Assumptions**). Numbered per **Numbering Report Items** below. |
-| **Resolved** | Every `N` item the user answered since the last end-of-turn report, under its same `N` number, placed just above **Needs you**: what was decided, the answer, and what you did with it, in one sentence. An item that stops needing the user without an answer (withdrawn or overtaken) moves here too, with the reason. List each item here once, in the first report after it closes, and then drop it. This keeps **Needs you** a list of open items only. Omit when no item was answered or withdrawn. |
+| **Closed** | Every `N` item the user answered since the last end-of-turn report, under its same `N` number, placed just above **Needs you**: what was decided, the answer, and what you did with it, in one sentence. An item that stops needing the user without an answer (withdrawn or overtaken) moves here too, with the reason. List each item here once, in the first report after it closes, and then drop it. This keeps **Needs you** a list of open items only. Omit when no item was answered or withdrawn. |
 | **Needs you** | Every decision, question, approval, or command the user must act on, each one written to stand on its own per **Self-Contained Needs-You Items** below: what is being decided and why, the options, the recommendation, and how to answer. Numbered per **Numbering Report Items** below. Omit when nothing needs the user. |
 | **Evidence (local)** | Clickable `file:///` URL to the entry-point file at `.evidence/<phase-id>/evidence.md` (printed by `Publish-Evidence.ps1`). Required when Phase 5b ran. |
 | **Evidence (PR)** | Link to the PR comment containing the captured runtime artifact, or to the CI-artifact URL for files larger than 25 MB. Required when Phase 5b ran and the PR exists. |
+| **Questions** | The answer to every question the user asked since the last end-of-turn report, numbered `Q1`, `Q2`, ... Each item opens with a short quote of the question, then gives the answer. Answer each question once; do not repeat it in later reports. When an answer leads to work, that work also gets an `N` item if it needs the user, or an `A` item if you go ahead without them. This is the **last section of the report**, because the user reads a report from the bottom up. Omit when the user asked nothing. |
 
 Place these near the top of the summary so they are immediately scannable.
+Keep the list sections in this order: **Results**, **Assumptions**, **Closed**,
+**Needs you**, and **Questions** last. The user reads from the bottom up and
+often skips the first three, so the sections that need them come last.
 The command-to-test field is the project's actual verification command (e.g.,
 `dotnet test`, `npm test`, `Invoke-Pester -Path .\...`). When multiple commands
 are needed, list them in the order they should be run.
@@ -816,9 +820,9 @@ Example:
   - **R2.** Expired tokens are now refreshed once before a request fails.
 - **Assumptions**:
   - **A1.** Kept the token TTL at the existing 3600s default (the issue did not specify); no new option added.
-- **Resolved**:
+- **Closed**:
   - **N1.** Whether `app auth` may refresh an expired token: you answered yes,
-    once per request, so R2 adds that refresh.
+    once per request, and the change now refreshes it once.
 - **Needs you**:
   - **N2.** How long an `app auth` token should last: the issue did not say,
     so the change kept the existing 3600s (1 hour) default. Options: **1** keep
@@ -828,6 +832,9 @@ Example:
     Reply `N2: 1` or `N2: 2`.
 - **Evidence (local)**: file:///D:/Git/repo/.evidence/phase-5b-20260101T000000Z/evidence.md
 - **Evidence (PR)**: https://github.com/owner/repo/pull/57#issuecomment-1234567
+- **Questions**:
+  - **Q1.** "Does `app auth` work offline?" No. It calls the identity
+    server on every run, so it fails without a network connection.
 ```
 
 ###### Numbering Report Items
@@ -845,7 +852,8 @@ multi-turn exchange. Each item gets its section's letter plus a number:
 - `R` -- **Results** (the list of what was done or found): `R1`, `R2`, ...
 - `A` -- **Assumptions**: `A1`, `A2`, ...
 - `N` -- **Needs you** (decisions, questions, approvals, or commands for the
-  user): `N1`, `N2`, ... A **Resolved** item keeps its `N` number.
+  user): `N1`, `N2`, ... A **Closed** item keeps its `N` number.
+- `Q` -- **Questions** (answers to the user's questions): `Q1`, `Q2`, ...
 
 The **Result display** field is the single captured output, not a list, and it
 is not `R`-numbered.
@@ -855,13 +863,13 @@ Every end-of-turn report re-lists every open item under its same number --
 including any the user's last reply left unanswered -- until it is answered.
 A re-listed item is written out in full each time, never abbreviated (see
 **Self-Contained Needs-You Items**).
-An answered item moves to the **Resolved** section, just above **Needs
+An answered item moves to the **Closed** section, just above **Needs
 you**, in the following end-of-turn report. It keeps its number and is never
 renumbered, so an earlier "re N3" still points at the right item. It appears
 there once and leaves **Needs you**: mark nothing as resolved inside **Needs
 you**, because that list is for items the user still has to act on.
 
-**`R` and `A` numbers restart at 1 in each end-of-turn report.** They describe
+**`R`, `A` and `Q` numbers restart at 1 in each end-of-turn report.** They describe
 that report's work; an older one is referred to by when it was said
 ("yesterday's A2").
 
@@ -893,7 +901,7 @@ merely makes the numbers inconvenient is not a layout that cannot carry them.
 ###### Self-Contained Needs-You Items
 
 **Every open `N` item stands on its own.** This covers each item under **Needs
-you**; a **Resolved** item needs only its one sentence. The user must be able to decide from the
+you**; a **Closed** item needs only its one sentence. The user must be able to decide from the
 item alone -- without scrolling back through the conversation, opening an issue
 or PR, or searching. An item that is only a handle -- a number, an issue or PR
 reference, a short label -- sends the user off to find out what is being asked,
@@ -911,6 +919,11 @@ Each item carries:
 4. **What the answer unblocks, and how to answer** -- e.g. "reply `N3: 2`"; or,
    when the harness shows clickable choices, a note that its buttons follow (see
    **Offer each Needs-you decision as buttons** in `GLOBAL-INSTRUCTIONS.md`).
+
+**Write each Needs-you and Questions item as if the user has not read Results,
+Assumptions or Closed.** The user reads a report from the bottom up and often
+skips those sections. So never point to them ("see R2", "as in A1", "per the
+Closed list"), and restate in the item any fact from them that the item needs.
 
 **A re-listed item repeats its full explanation, every time.** An open item
 carried forward under its stable number (see **Numbering Report Items**) is

@@ -379,7 +379,7 @@ autonomous assumptions.
   (autopilot / unattended), each with what you assumed and the decision it drove,
   so they can be reviewed and corrected. **Always present in every summary** --
   state "None" when you made no autonomous assumptions.
-- **Resolved** -- every `N` item the user answered since the last report,
+- **Closed** -- every `N` item the user answered since the last report,
   under its same number, just above **Needs you**: what was decided, the
   answer, and what you did with it. An item withdrawn without an answer moves
   here too, with the reason. Each item appears here once, then drops. Omit
@@ -397,14 +397,24 @@ autonomous assumptions.
   Phase 5b ran.
 - **Evidence (PR)** -- PR-comment URL (or CI-artifact URL for files > 25 MB).
   Required when Phase 5b ran and the PR exists.
+- **Questions** -- the answer to every question the user asked since the last
+  report, numbered `Q1`, `Q2`: a short quote of the question, then the answer.
+  Answer each once. Work that an answer starts also gets an `N` or `A` item.
+  This is the last section, because the user reads from the bottom up. Omit
+  when the user asked nothing.
 
-**Number the items in the Results, Assumptions, and Needs you lists** with the
-section's letter plus a number -- `R1`, `A1`, `N1` -- so the user can answer
+Keep the list sections in this order: Results, Assumptions, Closed, Needs you,
+and Questions last. Write every Needs-you and Questions item as if the user
+has not read Results, Assumptions or Closed: never point to them, and restate
+any fact from them that the item needs.
+
+**Number the items in the Results, Assumptions, Needs you, and Questions lists** with the
+section's letter plus a number -- `R1`, `A1`, `N1`, `Q1` -- so the user can answer
 one by name. `N` numbers are stable for the whole session: never reused, every
 open item re-listed under its same number until answered, then moved once to
-**Resolved**. Mark nothing as resolved inside **Needs you**.
-A **Resolved** item keeps its `N` number.
-`R` and `A` numbers restart at 1 in each end-of-turn report.
+**Closed**. Mark nothing as closed inside **Needs you**.
+A **Closed** item keeps its `N` number.
+`R`, `A` and `Q` numbers restart at 1 in each end-of-turn report.
 The **Result display** is not numbered. See **Numbering Report Items**.
 
 The numbering binds **every end-of-turn report**, not only a `task_complete`

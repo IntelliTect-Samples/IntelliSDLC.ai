@@ -127,16 +127,24 @@ block handed to the user to paste is interactive by definition.
   ambiguity yourself, list every such assumption (what you assumed, what it drove)
   at the end. Say "None" when there were none. Mirror them in the PR description.
 - **Number report items** so the user can answer one by name: results `R1`,
-  assumptions `A1`, items needing the user `N1`. `N` numbers are stable for the
+  assumptions `A1`, items needing the user `N1`, answers to the user's
+  questions `Q1`. `N` numbers are stable for the
   session -- never reused, re-listed until answered. In the next report, an
-  answered item moves, under its same number, to a **Resolved** section just
+  answered item moves, under its same number, to a **Closed** section just
   above **Needs you**, with the answer and what you did with it. It appears
   there once. An item withdrawn without an answer moves there too, with the
   reason. Omit the section when no item was answered or withdrawn. Keep **Needs you**
-  for open items only. `R` and `A` restart in
+  for open items only. `R`, `A` and `Q` restart in
   each report. This applies to every end-of-turn report, whatever its layout.
+- **Answer the user's questions in a Questions section, last.** Order the list
+  sections Results, Assumptions, Closed, Needs you, Questions: the user reads
+  from the bottom up and often skips the first three. Open each `Q` item with
+  a short quote of the question, then answer it. Answer each question once.
+  Work that an answer starts also gets an `N` or `A` item.
 - **Every Needs-you item stands on its own.** The user must decide from the item
-  alone, without scrolling back, opening an issue, or searching. Give what is
+  alone, without scrolling back, opening an issue, or searching. Write it, and
+  every `Q` item, as if the user has not read Results, Assumptions or Closed:
+  never point to them, and restate any fact from them that the item needs. Give what is
   being decided and why it needs them, in plain words (a number, issue/PR
   reference or label is not context; a link never replaces the explanation);
   the options and what each does, with the exact command for anything they must
