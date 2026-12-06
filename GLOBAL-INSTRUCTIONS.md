@@ -175,6 +175,9 @@ block handed to the user to paste is interactive by definition.
   recommendation in every Needs-you item, stay. Do not apply it to code,
   commands or quoted output. Do not apply it to text a person publishes or
   sends as their own: that text keeps the person's own style.
+
+## Commands the User Runs
+
 - **Commands to run go in one block.** When the user has to run more than one
   command, give all of them in a single code block they copy once and paste once
   -- never one block per command, even where the harness defaults to that. Make
@@ -186,11 +189,52 @@ block handed to the user to paste is interactive by definition.
   each one: a `Read-Host` confirmation per command, or `Set-PSDebug -Step` with
   `Set-PSDebug -Off` in a `finally` (step mode also prompts inside every script
   and function the block calls). If some steps need elevation, it is still one
-  block, pasted into a normal (non-elevated) window: it launches the elevated part
-  itself (`Start-Process pwsh -Verb RunAs -Wait -PassThru`, commands passed with
-  `-EncodedCommand`), whose elevated process pauses on a `Read-Host` (not
-  `-NoExit`) so the user can read it and then exits with its status; the block
-  stops if that `ExitCode` is not 0.
+  block, pasted into a normal (non-elevated) window: it elevates those steps
+  itself, as **A block elevates only its admin steps** below says.
+- **Describe a command; do not show it.** When you need the user's permission
+  to run something, or ask whether to run it, describe it in words. The user
+  does not read the code by default. A permission prompt for your own command
+  shows the description you write for that command (in Claude Code, the Bash
+  tool's `description`), so write that description this way too. Put the code
+  in a collapsed block (`<details><summary>Show the code</summary>` ...
+  `</details>`) where the surface renders one, and after the description where
+  it does not. When the user must paste a block, put the description first and
+  give the code only as the thing to copy. The description:
+  - says whether it runs as admin or not, on which machine, and as which account;
+  - gives one bullet per action when it does more than one thing;
+  - lays out each condition, for example "If the key is already there: nothing
+    changes. Otherwise: adds it."
+- **A command names its machine and account, and checks them.** Every command
+  handed to the user says which machine and which account it runs as. A block
+  meant for one computer checks both before it changes anything, and throws when
+  `$env:COMPUTERNAME` or the current account
+  (`[Security.Principal.WindowsIdentity]::GetCurrent().Name`) is not the one
+  named. This stops a block pasted into the wrong window from running there.
+- **A block elevates only its admin steps.** The user runs every block in a
+  normal (non-elevated) PowerShell window. A block with admin steps handles
+  elevation itself:
+  - If the window is already elevated (for example, an SSH session as an admin
+    account, which is always elevated): it runs in place.
+  - Otherwise: it runs each admin step through Windows sudo in inline mode, in
+    the same window (`sudo pwsh -NoProfile -EncodedCommand <base64>`), and
+    throws when `$LASTEXITCODE` is not 0. The user's only action is to approve
+    the Windows prompt.
+  - If sudo is missing, off, or not in inline mode (registry
+    `HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Sudo`, `Enabled` is not
+    `3`): it asks with `Read-Host` to turn sudo on in inline mode. On yes, it
+    runs `sudo config --enable normal` elevated, with one approval prompt, and
+    continues.
+  - If the user declines, or sudo cannot be turned on: it runs the admin steps
+    in a separate admin window (`Start-Process pwsh -Verb RunAs -Wait -PassThru`,
+    commands passed with `-EncodedCommand`). That process pauses on a
+    `Read-Host` (not `-NoExit`) so the user can read it, then exits with its
+    status. The block throws if that `ExitCode` is not 0.
+  - Only the admin steps run elevated, never the whole block, so files the
+    user normally owns stay theirs. A file created elevated under
+    `C:\ProgramData` becomes read-only to the user. This can mean more than one
+    approval prompt. Group adjacent admin steps into one elevated call to keep
+    the prompts few.
+  - The description says which steps run as admin.
 
 ## Shell and Tooling
 
