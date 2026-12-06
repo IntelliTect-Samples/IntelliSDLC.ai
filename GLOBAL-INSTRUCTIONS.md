@@ -222,15 +222,16 @@ block handed to the user to paste is interactive by definition.
     `HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Sudo`, `Enabled` is
     `3`): it runs each admin step through it, in the same window
     (`& "$env:SystemRoot\System32\sudo.exe" pwsh -NoProfile -EncodedCommand
-    <base64>`), and throws when `$LASTEXITCODE` is not 0. The full path skips
+    <base64>`, the Base64 of the UTF-16LE text), and throws when `$LASTEXITCODE` is not 0. The full path skips
     any other `sudo` on the path. The encoded payload sets
     `$ErrorActionPreference = 'Stop'` and checks its own native exit codes, so
     a failure reaches that exit code. The user's only action is to approve the
     Windows prompt.
-  - If sudo is off or not in inline mode: it asks with `Read-Host` to turn
-    sudo on in inline mode. On yes, it runs
-    `Start-Process sudo.exe -Verb RunAs -Wait -PassThru -ArgumentList 'config --enable normal'`
-    elevated, with one approval prompt, re-reads `Enabled`, and continues.
+  - If `sudo.exe` exists but is off or not in inline mode: it asks with
+    `Read-Host` to turn sudo on in inline mode. On yes, it runs
+    `Start-Process "$env:SystemRoot\System32\sudo.exe" -Verb RunAs -Wait -PassThru -ArgumentList 'config --enable normal'`
+    elevated, with one approval prompt, inside a `try`/`catch` (a cancelled
+    prompt throws), re-reads `Enabled`, and continues.
   - If sudo is missing (no `sudo.exe`, as before Windows 11 24H2), it goes
     straight to the separate admin window. So does a declined offer, or a
     sudo that did not turn on: it runs the admin steps in a separate admin
@@ -242,7 +243,9 @@ block handed to the user to paste is interactive by definition.
     user normally owns stay theirs. A file created elevated under
     `C:\ProgramData` becomes read-only to the user. This can mean more than one
     approval prompt. Group adjacent admin steps into one elevated call to keep
-    the prompts few.
+    the prompts few. Admin steps must not depend on the user's profile or
+    `HKCU`: for a standard user, the approval prompt runs them as another
+    account.
   - The description says which steps run as admin.
 
 ## Shell and Tooling

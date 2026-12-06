@@ -545,7 +545,7 @@ Describe 'The global floor elevates only the admin steps, through sudo inline (i
 
     It 'offers to turn sudo on in inline mode with one approval prompt' {
         $script:GlobalElevate | Should -Match '(?is)off\s+or\s+not\s+in\s+inline\s+mode'
-        $script:GlobalElevate | Should -Match ([regex]::Escape("Start-Process sudo.exe -Verb RunAs -Wait -PassThru -ArgumentList 'config --enable normal'"))
+        $script:GlobalElevate | Should -Match ([regex]::Escape("-Verb RunAs -Wait -PassThru -ArgumentList 'config --enable normal'"))
         $script:GlobalElevate | Should -Match '(?is)elevated,\s+with\s+one\s+approval\s+prompt'
     }
 
