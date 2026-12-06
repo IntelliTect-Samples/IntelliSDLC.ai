@@ -698,9 +698,11 @@ scope falls behind its default branch or conflicts with it:
    `git fetch origin <default-branch> <branch>`, then `git rev-parse origin/<branch>`.
    The branch you rebase must contain that tip
    (`git merge-base --is-ancestor <that-sha> HEAD`, checked before the rebase).
-   If it does not, the branch moved under you: read the PR's comments, and reset
-   to or rebase onto the remote tip first. Then
-   `git rebase origin/<default-branch>`.
+   If it does not, read the PR's comments: the remote may have moved, or your
+   branch was rebased locally and not pushed. Catch up with the remote tip first.
+   Reset only when you have no commits the remote lacks
+   (`git cherry <that-sha> HEAD` shows no `+` line); otherwise rebase them onto
+   the remote tip. Then `git rebase origin/<default-branch>`.
 2. Resolve the conflicts, if any.
 3. Re-run the tests and every gate the PR already passed -- build, tests, static
    analysis, and the dry run when there is one.
@@ -713,7 +715,8 @@ scope falls behind its default branch or conflicts with it:
    what makes the lease hold when worktrees share remote-tracking refs: the push
    is refused unless the remote is still at the tip you recorded. This applies
    to every rebase, your own PR included, because any session can share the
-   clone.
+   clone. If the push is refused, start again at step 1; never just update the
+   SHA and push again.
 
 **Another session's PR.** When a PR of another of the user's sessions blocks your
 work and needs a rebase, hand the rebase to that session without asking: it has

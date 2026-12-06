@@ -204,9 +204,11 @@ pre-existing on `main`.
 **When your PR, or a PR of another of the user's sessions, falls behind its
 default branch or conflicts with it, rebase it onto the default branch and
 resolve the conflicts without asking.** A PR by another author is not covered:
-do not rebase or push to it without asking. Record the remote tip before the
-rebase (`git rev-parse origin/<branch>`), re-run the tests and gates, then push
-with an explicit lease: `git push --force-with-lease=<branch>:<that-sha>`. Never
+do not rebase or push to it without asking. Fetch first and record the remote
+tip (`git rev-parse origin/<branch>`); the branch must contain that tip before
+you rebase (`git merge-base --is-ancestor <that-sha> HEAD`). Re-run the tests
+and gates, then push with an explicit lease:
+`git push --force-with-lease=<branch>:<that-sha>`. Never
 use a bare `--force`, and do not rely on a bare `--force-with-lease`: worktrees
 of one clone share remote-tracking refs, so only the explicit SHA makes the
 lease hold. When another session's PR blocks your work and needs a rebase, hand
