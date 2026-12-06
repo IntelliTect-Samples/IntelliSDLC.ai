@@ -5,61 +5,56 @@ name: "Root Tests"
 # platform those scripts are written for. The "Pester tests (.github/)" job in
 # validate-instructions.yml covers only the suites under .github/ (issue #564).
 #
-# Triggered only when something the root suites exercise or read changes:
-#   '*'                    every root-level file -- the scripts, their suites,
-#                          and the *.template / README files the Pull-SDLC.ai
-#                          suite inspects; one test also enumerates the root.
-#   '.gitattributes',      dotfiles at the root, listed explicitly rather than
-#   '.gitignore'           relying on '*' to match a leading dot.
-#   '.githooks/**'         Pull-SDLC.ai.Tests.ps1 copies and runs pre-commit.
-#   'templates/**'         a test asserts the retired templates/ stays absent.
-#   '.github/ci/**'        the gate this job runs.
-#   '.claude-plugin/**',   ClaudePlugin.Tests.ps1 validates the plugin
-#   '.claude/skills/**',   marketplace and every skill it ships (issue #599).
-#   '.github/skills/**'
-#   this workflow file.
+# Every push to main and every pull request runs this workflow, and every job
+# reports (issue #621). The `changes` job decides whether the root suites are
+# relevant; when they are not, the test jobs are SKIPPED, and a skipped job
+# counts as passed for a required check. That is what lets the `main` and
+# `deployed` rulesets require these jobs: a workflow-level `paths:` filter
+# would leave a commit that touches none of the paths without the check, so it
+# could never merge or deploy. The path list lives in .github/ci/Deploy.psm1
+# (Test-RootTestsNeeded), where it is unit-tested: every root-level file, the
+# .githooks/, templates/, .github/ci/, .claude-plugin/, .claude/skills/ and
+# .github/skills/ trees, .claude/settings.json, and this workflow file.
 #
 # Known gap: Pull-SDLC.ai.Tests.ps1 also asserts that EVERY tracked file is
-# stored with LF (issue #274). A CRLF blob added elsewhere will not trigger this
-# workflow; the root .gitattributes (`* text=auto eol=lf`) is what prevents one.
-#
-# REQUIRED-CHECK WARNING: main has no branch protection or rulesets today, so
-# nothing is a required check. If this job is ever made required, a
-# workflow-level `paths:` filter means PRs that touch none of these paths never
-# report it, and they wait on "Expected" forever. Before marking it required,
-# either move the filter to job level (a skipped job counts as success) or add
-# a same-named no-op job triggered by the inverse `paths-ignore`.
+# stored with LF (issue #274). A CRLF blob added elsewhere skips these jobs;
+# the root .gitattributes (`* text=auto eol=lf`) is what prevents one.
 on:
   push:
     branches: [main]
-    paths:
-      - '*'
-      - '.gitattributes'
-      - '.gitignore'
-      - '.githooks/**'
-      - 'templates/**'
-      - '.github/ci/**'
-      - '.claude-plugin/**'
-      - '.claude/skills/**'
-      - '.github/skills/**'
-      - '.github/workflows/root-tests.yml'
   pull_request:
     branches: [main]
-    paths:
-      - '*'
-      - '.gitattributes'
-      - '.gitignore'
-      - '.githooks/**'
-      - 'templates/**'
-      - '.github/ci/**'
-      - '.claude-plugin/**'
-      - '.claude/skills/**'
-      - '.github/skills/**'
-      - '.github/workflows/root-tests.yml'
 
 jobs:
+  changes:
+    name: Detect root-test changes
+    runs-on: ubuntu-latest
+    outputs:
+      root: ${{ steps.detect.outputs.root }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether the root suites must run
+        id: detect
+        shell: pwsh
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          Import-Module ./.github/ci/Deploy.psm1
+          $changed = Get-ChangedPath -Base $env:BASE_SHA -Head $env:HEAD_SHA
+          $needed = Test-RootTestsNeeded -ChangedPath $changed
+          Write-Output "Changed: $(if ($null -eq $changed) { 'unknown' } else { $changed -join ', ' })"
+          Write-Output "Root suites needed: $needed"
+          "root=$("$needed".ToLowerInvariant())" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+
   pester-root:
     name: Pester tests (repo root, Windows)
+    needs: changes
+    if: needs.changes.outputs.root == 'true'
     runs-on: windows-latest
     steps:
       - name: Checkout code
@@ -85,6 +80,8 @@ jobs:
   # bump. No sign-in: validate reads only local files, and exits 1 on failure.
   plugin-validate:
     name: Claude plugin validate
+    needs: changes
+    if: needs.changes.outputs.root == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

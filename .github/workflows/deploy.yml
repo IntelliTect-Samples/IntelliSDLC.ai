@@ -1,0 +1,66 @@
+name: "Deploy"
+
+# Moves the `deployed` branch to a `main` commit once every required check has
+# passed on it (issue #621, item 7). Every machine's intellisdlc-ai
+# marketplace follows `deployed` with autoUpdate on, so this is the deploy.
+# Merging to `main` deploys nothing by itself.
+#
+# - Runs after each CI workflow completes on a push to `main`. Each run
+#   re-checks every required check for the commit, so only the last CI run to
+#   finish pushes; the others find a check still pending and stop.
+# - Pushes exactly that commit, never the tip of `main`, as a plain
+#   fast-forward. An older run that finishes late finds `deployed` already
+#   past it and does nothing.
+# - Pushes with the DEPLOY_TOKEN secret, a fine-grained token with Contents
+#   and Workflows write on this repository. GITHUB_TOKEN cannot push a commit
+#   that changes .github/workflows/. Without the secret the run fails loudly,
+#   and the merging agent moves `deployed` instead.
+# - The repository variable DEPLOY_PAUSED=true pauses deploys.
+# - A workflow_run trigger works only once this file is on the default branch.
+# - The logic is in .github/ci/Deploy.psm1, unit-tested in .github/ci/tests/.
+on:
+  workflow_run:
+    workflows: ["Validate Instructions", "Root Tests"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Move deployed to the CI-green main commit
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the deploy token
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$DEPLOY_TOKEN" ]; then
+            echo "::error::DEPLOY_TOKEN is not set. Add a fine-grained token with Contents and Workflows write as the DEPLOY_TOKEN repository secret."
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.DEPLOY_TOKEN }}
+
+      - name: Deploy
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          DEPLOY_PAUSED: ${{ vars.DEPLOY_PAUSED }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          Import-Module ./.github/ci/Deploy.psm1
+          Invoke-Deploy -HeadSha $env:HEAD_SHA -Repository $env:REPOSITORY -Paused "$env:DEPLOY_PAUSED" | Format-List

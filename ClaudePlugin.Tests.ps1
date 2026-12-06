@@ -13,10 +13,32 @@ BeforeAll {
     $script:Marketplace = Get-Content -Raw (Join-Path $PluginDir 'marketplace.json') | ConvertFrom-Json
     $script:GlobalRules = Join-Path $PSScriptRoot 'GLOBAL-INSTRUCTIONS.md'
 
-    function Get-SessionStartCommand {
+    function Get-HookConfig {
         $hooksFile = Join-Path $PSScriptRoot ($Manifest.hooks -replace '^\./', '')
-        $hooks = Get-Content -Raw $hooksFile | ConvertFrom-Json
-        @($hooks.hooks.SessionStart.hooks | Where-Object type -EQ 'command').command
+        Get-Content -Raw $hooksFile | ConvertFrom-Json
+    }
+
+    # The SessionStart command that prints the global working rules.
+    function Get-SessionStartCommand {
+        @((Get-HookConfig).hooks.SessionStart.hooks | Where-Object type -EQ 'command' |
+                Where-Object command -Match 'GLOBAL-INSTRUCTIONS').command
+    }
+
+    # Run a hook command the way Claude Code does -- under bash, or PowerShell
+    # when bash is absent -- with the hook input on stdin and $HomeDir as home.
+    function Invoke-HookCommand([string]$Shell, [string]$Command, [string]$StdIn, [string]$HomeDir) {
+        $saved = @{ HOME = $env:HOME; USERPROFILE = $env:USERPROFILE; CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR }
+        try {
+            $env:HOME = $HomeDir; $env:USERPROFILE = $HomeDir; $env:CLAUDE_CONFIG_DIR = $null
+            $expanded = Expand-PluginRoot $Command
+            $output = if ($Shell -match 'bash') { $StdIn | & $Shell -c $expanded } else { $StdIn | & $Shell -NoProfile -NonInteractive -Command $expanded }
+            [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = (($output | ForEach-Object { "$_" }) -join "`n") }
+        }
+        finally { foreach ($k in $saved.Keys) { Set-Item -Path "env:$k" -Value $saved[$k] } }
+    }
+
+    function Get-HookShells {
+        @((Get-HookBash), 'pwsh') | Where-Object { $_ }
     }
 
     # Claude Code substitutes ${CLAUDE_PLUGIN_ROOT} before it runs a hook
@@ -118,6 +140,53 @@ Describe 'SessionStart hook' {
             $LASTEXITCODE | Should -Be 0 -Because "$shell must run the hook"
             (ConvertTo-Text $output).TrimEnd() | Should -BeExactly (Get-ExpectedRules).TrimEnd() -Because "$shell must print the file unchanged"
         }
+    }
+}
+
+Describe 'Shared-settings hooks (issue #621)' {
+    BeforeAll {
+        $script:TestHome = Join-Path ([System.IO.Path]::GetTempPath()) ("plugin-home-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $TestHome '.claude') -Force | Out-Null
+        $script:Guard = @((Get-HookConfig).hooks.PreToolUse | Where-Object { $_.hooks.command -match 'Guard-UserSettings' })
+        $script:Drift = @(@((Get-HookConfig).hooks.SessionStart.hooks | Where-Object command -Match 'Show-SharedSettingsDrift').command)
+    }
+    AfterAll { Remove-Item -Recurse -Force $TestHome -ErrorAction SilentlyContinue }
+
+    It 'guards every tool that can write the user settings: <_>' -ForEach @('Bash', 'PowerShell', 'Edit', 'MultiEdit', 'Write') {
+        $Guard.Count | Should -Be 1
+        $_ | Should -Match "^($($Guard[0].matcher))$"
+    }
+
+    It 'asks for a Write of the user settings when Claude Code runs the guard under <_>' -ForEach @('bash', 'pwsh') {
+        $shell = if ($_ -eq 'bash') { Get-HookBash } else { 'pwsh' }
+        $in = @{ hook_event_name = 'PreToolUse'; tool_name = 'Write'; cwd = $TestHome
+            tool_input = @{ file_path = (Join-Path $TestHome '.claude/settings.json'); content = '{"permissions":{"allow":["Bash(curl *)"]}}' } } | ConvertTo-Json -Depth 5
+        $r = Invoke-HookCommand $shell $Guard[0].hooks[0].command $in $TestHome
+        $r.ExitCode | Should -Be 0
+        $out = $r.Text | ConvertFrom-Json
+        $out.hookSpecificOutput.permissionDecision | Should -Be 'ask'
+        $out.hookSpecificOutput.permissionDecisionReason | Should -Match ([regex]::Escape('+ Bash(curl *)'))
+    }
+
+    It 'prints nothing for an unrelated call under <_>' -ForEach @('bash', 'pwsh') {
+        $shell = if ($_ -eq 'bash') { Get-HookBash } else { 'pwsh' }
+        $in = @{ hook_event_name = 'PreToolUse'; tool_name = 'Bash'; cwd = $TestHome; tool_input = @{ command = 'git status' } } | ConvertTo-Json -Depth 5
+        $r = Invoke-HookCommand $shell $Guard[0].hooks[0].command $in $TestHome
+        $r.ExitCode | Should -Be 0
+        $r.Text.Trim() | Should -BeNullOrEmpty
+    }
+
+    It 'runs a session-start drift check that offers the sync on a machine that has drifted, under <_>' -ForEach @('bash', 'pwsh') {
+        $shell = if ($_ -eq 'bash') { Get-HookBash } else { 'pwsh' }
+        $Drift.Count | Should -Be 1
+        $r = Invoke-HookCommand $shell $Drift[0] '' $TestHome
+        $r.ExitCode | Should -Be 0
+        $r.Text | Should -Match 'Sync-SharedSettings\.ps1'
+    }
+
+    It 'keeps the global rules first, so the drift context follows them' {
+        $commands = @((Get-HookConfig).hooks.SessionStart.hooks.command)
+        $commands[0] | Should -Match 'GLOBAL-INSTRUCTIONS'
     }
 }
 
