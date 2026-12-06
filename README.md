@@ -230,6 +230,61 @@ installed.
 Auto-update is off by default for marketplaces outside Anthropic's own; turn it
 on in `/plugin` -> **Marketplaces**.
 
+### The deploy channel -- every machine, every change
+
+The owner's machines follow the **`deployed`** branch, not `main`. Merging to
+`main` deploys nothing. A deploy moves `deployed` to a `main` commit whose
+required checks all passed: the Deploy workflow does it after CI, and the agent
+that merged does it too (see `.claude/CLAUDE.md`). The ruleset on `deployed`
+accepts only a commit whose required checks passed, and refuses a force push or
+a deletion. The repository variable `DEPLOY_PAUSED=true` pauses deploys.
+
+**Timing.** Each machine downloads the new `deployed` commit in the background
+during its next Claude Code session, and loads it at the following launch or
+after `/reload-plugins`.
+
+**Rollback.** Revert the change on `main` through a PR, then deploy the revert.
+`deployed` only moves forward.
+
+**Setting up a machine.** An agent does it in a session; you approve each change
+in the permission prompt. Ask the agent to run the shared-settings sync from
+the installed plugin (or from a clone):
+
+```powershell
+pwsh -NoProfile -File ./Sync-SharedSettings.ps1
+```
+
+The sync changes two things in your user settings (`~/.claude/settings.json`,
+or `settings.json` in `CLAUDE_CONFIG_DIR`):
+
+- **The shared allow rules** -- the `permissions.allow` list in this
+  repository's `.claude/settings.json`. It adds the missing ones, and removes
+  the ones an earlier sync added that the list no longer has. Your own rules
+  stay. It records the rules it manages in `intellisdlc-shared-settings.json`
+  next to the settings; the first run adopts the shared rules already there.
+- **The marketplace** -- `extraKnownMarketplaces.intellisdlc-ai` follows
+  `deployed` with `"autoUpdate": true`. Claude Code needs the marketplace
+  registered again once the entry has a `ref`
+  (`claude plugin marketplace add IntelliTect-Samples/IntelliSDLC.ai#deployed`),
+  and that command drops `autoUpdate`; the sync runs it and then sets
+  `autoUpdate` again.
+
+It backs up the settings first, writes UTF-8 without a BOM, prints what it
+changed, and changes nothing when the settings are already in sync. It needs
+`pwsh`.
+
+**The plugin's two guards.** A `PreToolUse` hook asks you to approve **every**
+call that writes the user settings -- the sync, a direct edit, a `jq` or shell
+write, a renamed copy of the script -- and the prompt lists the changes. A
+hook's `"ask"` goes to the permission prompt in auto mode too, not to the
+classifier. A `SessionStart` hook checks for drift: when the user settings
+differ from the shared settings, it tells the agent the exact changes and to
+offer the sync. It also reports plugin auto-update turned off by
+`DISABLE_AUTOUPDATER`, `DISABLE_UPDATES` or
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, and copies of the global rules from
+`Install-GlobalSkills.ps1` that differ from the deployed rules. Both hooks run
+`pwsh`; on a machine without it they report an error and do nothing.
+
 ## Template Scaffolding
 
 On first sync the script copies these `*.template` files to their bare

@@ -1,0 +1,569 @@
+#Requires -Version 7.0
+
+<#
+    Keep the shared rules in sync on every machine (issue #621).
+
+    The plugin ships this module with two hooks and the sync script:
+
+      Sync-SharedSettings.ps1      Invoke-SharedSettingsSync: adds the shared
+                                   allow rules to the user settings, removes
+                                   the ones an earlier sync added that the
+                                   shared list dropped, and makes the
+                                   marketplace follow the `deployed` branch
+                                   with autoUpdate on.
+      Guard-UserSettings.ps1       PreToolUse: Get-SettingsGuardDecision
+                                   returns "ask" for any call that writes the
+                                   user settings, with the changes in the reason.
+      Show-SharedSettingsDrift.ps1 SessionStart: Get-SharedSettingsDrift tells
+                                   the agent what the sync would change.
+
+    The shared allow rules are this repository's own .claude/settings.json
+    `permissions.allow`. The sync records the rules it manages in a manifest
+    next to the user settings, so it never touches the user's own rules.
+#>
+
+Set-StrictMode -Version Latest
+
+# Marks the sync script, so the guard also recognizes a renamed copy of it.
+$script:SyncMarker = 'intellisdlc-shared-settings-sync'
+$script:ManifestName = 'intellisdlc-shared-settings.json'
+$script:DeployBranch = 'deployed'
+$script:BlockBegin = '<!-- BEGIN IntelliSDLC.ai global instructions -- managed by Install-GlobalSkills.ps1; edits inside this block are overwritten -->'
+$script:BlockEnd = '<!-- END IntelliSDLC.ai global instructions -->'
+$script:AutoUpdateOffVars = @('DISABLE_AUTOUPDATER', 'DISABLE_UPDATES', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC')
+$script:EnvNames = @('HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'FORCE_AUTOUPDATE_PLUGINS') + $script:AutoUpdateOffVars
+
+# Commands that only read. A call that names the user settings is allowed
+# through silently only when every command in it is one of these and nothing
+# is redirected into a file.
+$script:ReadOnlyCommands = @(
+    'cat', 'head', 'tail', 'less', 'more', 'grep', 'egrep', 'rg', 'jq', 'wc', 'diff', 'stat', 'ls', 'test',
+    'file', 'cd', 'pushd', 'popd', 'echo', 'printf', 'sort', 'uniq',
+    'type', 'gc', 'get-content', 'select-string', 'sls', 'test-path', 'get-item', 'get-childitem',
+    'convertfrom-json', 'convertto-json', 'select-object', 'where-object', 'format-list', 'out-string',
+    'write-output', 'set-location', 'push-location', 'pop-location', 'measure-object'
+)
+
+function Get-CurrentEnvironment {
+    <# The environment variables this module reads, from the current process. #>
+    $result = @{}
+    foreach ($name in $script:EnvNames) {
+        $value = [Environment]::GetEnvironmentVariable($name)
+        if ($value) { $result[$name] = $value }
+    }
+    return $result
+}
+
+function Get-UserHome {
+    <# The home folder as Claude Code resolves it: USERPROFILE on Windows, HOME elsewhere. #>
+    param([hashtable]$Environment = (Get-CurrentEnvironment))
+    $candidate = if ($IsWindows) { $Environment['USERPROFILE'] } else { $Environment['HOME'] }
+    if (-not $candidate) { $candidate = $HOME }
+    return $candidate
+}
+
+function Get-ClaudeConfigDir {
+    <# Claude Code's user configuration folder: CLAUDE_CONFIG_DIR, or ~/.claude. #>
+    param(
+        [Parameter(Mandatory)][string]$HomeDir,
+        [hashtable]$Environment = (Get-CurrentEnvironment)
+    )
+    if ($Environment['CLAUDE_CONFIG_DIR']) { return [System.IO.Path]::GetFullPath($Environment['CLAUDE_CONFIG_DIR']) }
+    return [System.IO.Path]::GetFullPath((Join-Path $HomeDir '.claude'))
+}
+
+function Read-JsonFile {
+    <# A JSON file as an ordered hashtable; an empty one when the file is missing or blank. Invalid JSON throws. #>
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return [ordered]@{} }
+    $text = Get-Content -LiteralPath $Path -Raw
+    if ([string]::IsNullOrWhiteSpace($text)) { return [ordered]@{} }
+    $value = $text | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+    if ($value -isnot [System.Collections.IDictionary]) { throw "'$Path' does not hold a JSON object." }
+    return $value
+}
+
+function ConvertTo-JsonText {
+    param([Parameter(Mandatory)]$Value)
+    return (($Value | ConvertTo-Json -Depth 100) -replace "`r`n", "`n") + "`n"
+}
+
+function Write-Utf8NoBom {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    $dir = Split-Path -Parent $Path
+    if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    [System.IO.File]::WriteAllText($Path, $Text, [System.Text.UTF8Encoding]::new($false))
+}
+
+function Get-SharedSource {
+    <# What the plugin at $PluginRoot shares: its allow rules, its marketplace name and its GitHub repository. #>
+    param([Parameter(Mandatory)][string]$PluginRoot)
+    $shared = Read-JsonFile (Join-Path $PluginRoot '.claude/settings.json')
+    $rules = @()
+    if ($shared['permissions'] -is [System.Collections.IDictionary] -and $shared['permissions']['allow']) {
+        $rules = @($shared['permissions']['allow'] | Select-Object -Unique)
+    }
+    $marketplace = Read-JsonFile (Join-Path $PluginRoot '.claude-plugin/marketplace.json')
+    $plugin = Read-JsonFile (Join-Path $PluginRoot '.claude-plugin/plugin.json')
+    $repo = ([string]$plugin['repository']) -replace '^https://github\.com/', '' -replace '\.git$', '' -replace '/$', ''
+    [pscustomobject]@{ Rules = $rules; MarketplaceName = [string]$marketplace['name']; Repo = $repo }
+}
+
+function Get-AllowList {
+    param([System.Collections.IDictionary]$Settings)
+    if ($Settings['permissions'] -is [System.Collections.IDictionary] -and $Settings['permissions']['allow']) {
+        return @($Settings['permissions']['allow'])
+    }
+    return @()
+}
+
+function Get-MarketplaceState {
+    <# How the user's marketplace entry differs from: follow `deployed` on $Repo with autoUpdate on. #>
+    param([System.Collections.IDictionary]$Settings, [string]$Name, [string]$Repo)
+    $entry = $null
+    if ($Settings['extraKnownMarketplaces'] -is [System.Collections.IDictionary]) { $entry = $Settings['extraKnownMarketplaces'][$Name] }
+    $source = if ($entry -is [System.Collections.IDictionary]) { $entry['source'] }
+    $sourceOk = $source -is [System.Collections.IDictionary] -and
+        $source['source'] -eq 'github' -and $source['repo'] -eq $Repo -and $source['ref'] -eq $script:DeployBranch
+    $autoOk = $entry -is [System.Collections.IDictionary] -and $entry['autoUpdate'] -eq $true
+    [pscustomobject]@{
+        Name          = $Name
+        Repo          = $Repo
+        Current       = $entry
+        SourceChanged = -not $sourceOk
+        Changed       = -not ($sourceOk -and $autoOk)
+    }
+}
+
+function Get-SharedSettingsPlan {
+    <#
+        What a sync would change in the user settings, without changing anything.
+
+        First run (no manifest): shared rules already present are adopted --
+        recorded as managed -- and the missing ones are added. Later runs add
+        the missing shared rules and remove the managed rules the shared list
+        no longer has. A rule the sync did not add is the user's own and is
+        never removed.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$PluginRoot,
+        [string]$HomeDir,
+        [hashtable]$Environment = (Get-CurrentEnvironment)
+    )
+    if (-not $HomeDir) { $HomeDir = Get-UserHome -Environment $Environment }
+    $configDir = Get-ClaudeConfigDir -HomeDir $HomeDir -Environment $Environment
+    $settingsPath = Join-Path $configDir 'settings.json'
+    $manifestPath = Join-Path $configDir $script:ManifestName
+    $source = Get-SharedSource -PluginRoot $PluginRoot
+    $settings = Read-JsonFile $settingsPath
+    $current = @(Get-AllowList $settings)
+    $shared = @($source.Rules)
+
+    $manifestExists = Test-Path -LiteralPath $manifestPath
+    $previous = @()
+    if ($manifestExists) {
+        $manifest = Read-JsonFile $manifestPath
+        if ($manifest['managedAllow']) { $previous = @($manifest['managedAllow']) }
+    }
+
+    $add = @($shared | Where-Object { $_ -cnotin $current })
+    if ($manifestExists) {
+        $adopt = @()
+        $remove = @($previous | Where-Object { $_ -cnotin $shared -and $_ -cin $current })
+        $managed = @($shared | Where-Object { $_ -cin $previous -or $_ -cin $add })
+    }
+    else {
+        $adopt = @($shared | Where-Object { $_ -cin $current })
+        $remove = @()
+        $managed = $shared
+    }
+    $manifestChanged = -not $manifestExists -or (($previous -join "`n") -cne ($managed -join "`n"))
+    $marketplace = Get-MarketplaceState -Settings $settings -Name $source.MarketplaceName -Repo $source.Repo
+
+    [pscustomobject]@{
+        SettingsPath    = $settingsPath
+        ManifestPath    = $manifestPath
+        Add             = $add
+        Remove          = $remove
+        Adopt           = $adopt
+        Managed         = $managed
+        Marketplace     = $marketplace
+        SettingsChanged = ($add.Count -gt 0 -or $remove.Count -gt 0 -or $marketplace.Changed)
+        HasChanges      = ($add.Count -gt 0 -or $remove.Count -gt 0 -or $marketplace.Changed -or $manifestChanged)
+    }
+}
+
+function Format-SharedSettingsPlan {
+    <# The plan as lines a person reads: one line per rule added or removed, and the marketplace change. #>
+    param([Parameter(Mandatory)]$Plan)
+    if (-not $Plan.HasChanges) { return @("Shared settings are already in sync: $($Plan.SettingsPath)") }
+    $lines = @("Changes to $($Plan.SettingsPath):")
+    foreach ($rule in $Plan.Add) { $lines += "  + $rule" }
+    foreach ($rule in $Plan.Remove) { $lines += "  - $rule" }
+    if ($Plan.Adopt.Count -gt 0) {
+        $lines += "  = adopt $($Plan.Adopt.Count) rules already present as shared rules (a later sync removes them if the shared list drops them)"
+    }
+    $m = $Plan.Marketplace
+    if ($m.Changed) {
+        $now = if ($null -eq $m.Current) { 'not set' } else { ($m.Current | ConvertTo-Json -Depth 10 -Compress) }
+        $lines += "  ~ marketplace $($m.Name): follow the '$script:DeployBranch' branch of $($m.Repo) with autoUpdate on (now: $now)"
+    }
+    if ($Plan.Add.Count -eq 0 -and $Plan.Remove.Count -eq 0 -and $Plan.Adopt.Count -eq 0 -and -not $m.Changed) {
+        $lines += "  = update the record of managed rules in $($Plan.ManifestPath)"
+    }
+    return $lines
+}
+
+function Set-MarketplaceEntry {
+    <# Point the entry at `deployed` with autoUpdate on, keeping any other keys it has. #>
+    param([System.Collections.IDictionary]$Settings, $Marketplace)
+    if ($Settings['extraKnownMarketplaces'] -isnot [System.Collections.IDictionary]) { $Settings['extraKnownMarketplaces'] = [ordered]@{} }
+    $entry = $Settings['extraKnownMarketplaces'][$Marketplace.Name]
+    if ($entry -isnot [System.Collections.IDictionary]) { $entry = [ordered]@{} }
+    $entry['source'] = [ordered]@{ source = 'github'; repo = $Marketplace.Repo; ref = $script:DeployBranch }
+    $entry['autoUpdate'] = $true
+    $Settings['extraKnownMarketplaces'][$Marketplace.Name] = $entry
+}
+
+function Invoke-SharedSettingsSync {
+    <#
+        Apply the plan: back up, write the user settings (UTF-8, no BOM), make
+        the marketplace follow `deployed`, record the managed rules, and print
+        what changed. Writes nothing when everything is in sync.
+
+        The Claude Code CLI quirk (issue #621 item 1): once the entry has a
+        `ref`, the marketplace must be registered again with
+        `claude plugin marketplace add <repo>#deployed`, which rewrites the
+        entry WITHOUT autoUpdate. So the entry is set, the CLI runs, and the
+        entry is set again.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$PluginRoot,
+        [string]$HomeDir,
+        [hashtable]$Environment = (Get-CurrentEnvironment)
+    )
+    $plan = Get-SharedSettingsPlan -PluginRoot $PluginRoot -HomeDir $HomeDir -Environment $Environment
+    Format-SharedSettingsPlan -Plan $plan | Write-Output
+    if (-not $plan.HasChanges) { return }
+
+    if ($plan.SettingsChanged) {
+        $settings = Read-JsonFile $plan.SettingsPath
+        if (Test-Path -LiteralPath $plan.SettingsPath) {
+            $backup = "$($plan.SettingsPath).bak-$((Get-Date).ToString('yyyyMMdd-HHmmss'))"
+            Copy-Item -LiteralPath $plan.SettingsPath -Destination $backup
+            Write-Output "Backup: $backup"
+        }
+        if ($settings['permissions'] -isnot [System.Collections.IDictionary]) { $settings['permissions'] = [ordered]@{} }
+        $allow = @(Get-AllowList $settings | Where-Object { $_ -cnotin $plan.Remove }) + @($plan.Add)
+        $settings['permissions']['allow'] = [object[]]$allow
+        if ($plan.Marketplace.Changed) { Set-MarketplaceEntry -Settings $settings -Marketplace $plan.Marketplace }
+        Write-Utf8NoBom -Path $plan.SettingsPath -Text (ConvertTo-JsonText $settings)
+
+        if ($plan.Marketplace.SourceChanged) {
+            $target = "$($plan.Marketplace.Repo)#$script:DeployBranch"
+            $claude = Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($claude) {
+                $output = & $claude.Source plugin marketplace add $target 2>&1
+                if ($LASTEXITCODE -ne 0) {
+                    Write-Warning "claude plugin marketplace add $target exited $LASTEXITCODE`: $($output -join ' ')"
+                }
+                $after = Read-JsonFile $plan.SettingsPath
+                $state = Get-MarketplaceState -Settings $after -Name $plan.Marketplace.Name -Repo $plan.Marketplace.Repo
+                if ($state.Changed) {
+                    Set-MarketplaceEntry -Settings $after -Marketplace $plan.Marketplace
+                    Write-Utf8NoBom -Path $plan.SettingsPath -Text (ConvertTo-JsonText $after)
+                }
+                Write-Output "Registered the marketplace again: claude plugin marketplace add $target"
+            }
+            else {
+                Write-Warning "The claude CLI is not on PATH, so the marketplace was not registered again. Run: claude plugin marketplace add $target -- then run this sync again to turn autoUpdate back on."
+            }
+        }
+    }
+
+    $manifest = [ordered]@{
+        managedAllow = [object[]]$plan.Managed
+        source       = "$($plan.Marketplace.Repo)#$script:DeployBranch"
+        updated      = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    }
+    Write-Utf8NoBom -Path $plan.ManifestPath -Text (ConvertTo-JsonText $manifest)
+    Write-Output 'Done. New permission rules apply to new sessions; the marketplace change applies at the next launch or /reload-plugins.'
+}
+
+# ---------------------------------------------------------------------------
+# The PreToolUse guard
+# ---------------------------------------------------------------------------
+
+function Test-SamePath {
+    param([string]$A, [string]$B)
+    if (-not $A -or -not $B) { return $false }
+    $na = ([System.IO.Path]::GetFullPath($A) -replace '\\', '/').TrimEnd('/')
+    $nb = ([System.IO.Path]::GetFullPath($B) -replace '\\', '/').TrimEnd('/')
+    return [string]::Equals($na, $nb, [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+function Resolve-CommandPath {
+    <# Expand the home and config-folder spellings a shell understands, then resolve against $Cwd. #>
+    param([string]$Token, [string]$HomeDir, [string]$ConfigDir, [string]$Cwd)
+    $t = $Token.Trim()
+    $configVars = '\$\{CLAUDE_CONFIG_DIR\}|\$CLAUDE_CONFIG_DIR|\$env:CLAUDE_CONFIG_DIR|%CLAUDE_CONFIG_DIR%'
+    $homeVars = '\$\{HOME\}|\$HOME|\$env:HOME|\$env:USERPROFILE|%USERPROFILE%|~'
+    if ($t -match "^(?i:$configVars)") { $t = $ConfigDir + $t.Substring($Matches[0].Length) }
+    elseif ($t -match "^(?i:$homeVars)(?=$|[\\/])") { $t = $HomeDir + $t.Substring($Matches[0].Length) }
+    $t = $t -replace '\\', '/'
+    if (-not [System.IO.Path]::IsPathRooted($t)) {
+        if (-not $Cwd) { return $null }
+        $t = Join-Path $Cwd $t
+    }
+    try { return [System.IO.Path]::GetFullPath($t) } catch { return $null }
+}
+
+function Get-PathTokens {
+    <# Every word in a command that ends with $Suffix -- a path as the shell sees it, quotes removed. #>
+    param([string]$Command, [string]$SuffixPattern)
+    [regex]::Matches($Command, "[^\s'`"``;|&<>()=,]*$SuffixPattern(?=$|[\s'`"``;|&<>()=,])", 'IgnoreCase') | ForEach-Object Value
+}
+
+function Test-ReadOnlyCommand {
+    <# True when every command in $Command only reads and nothing is redirected into a file. #>
+    param([string]$Command)
+    $c = $Command -replace '\d?>\s*/dev/null', '' -replace '\d?>\s*\$null', '' -replace '\*>\s*\$null', '' -replace '\d?>&\d', ''
+    if ($c -match '>') { return $false }
+    foreach ($segment in ($c -split '\|\||&&|[|;\n]')) {
+        $words = @($segment.Trim() -split '\s+' | Where-Object { $_ })
+        if ($words.Count -eq 0) { continue }
+        $name = ($words[0] -replace '^[&.]$', '').ToLowerInvariant()
+        if (-not $name -and $words.Count -gt 1) { $name = $words[1].ToLowerInvariant() }
+        if ($name -notin $script:ReadOnlyCommands) { return $false }
+    }
+    return $true
+}
+
+function Test-RunsSyncScript {
+    <# The command names the sync script, or runs a script file that carries its marker (a renamed copy). #>
+    param([string]$Command, [string]$Cwd, [string]$HomeDir, [string]$ConfigDir)
+    if ($Command -match 'Sync-SharedSettings') { return $true }
+    foreach ($token in (Get-PathTokens -Command $Command -SuffixPattern '\.ps1')) {
+        $path = Resolve-CommandPath -Token $token -HomeDir $HomeDir -ConfigDir $ConfigDir -Cwd $Cwd
+        if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) {
+            $text = Get-Content -LiteralPath $path -Raw -ErrorAction SilentlyContinue
+            if ($text -and $text.Contains($script:SyncMarker)) { return $true }
+        }
+    }
+    return $false
+}
+
+function Test-NamesUserSettings {
+    <# The command names the user settings file: by any path to it, or as settings.json beside a path to the config folder. #>
+    param([string]$Command, [string]$Cwd, [string]$HomeDir, [string]$ConfigDir, [string]$SettingsPath)
+    foreach ($token in (Get-PathTokens -Command $Command -SuffixPattern 'settings\.json')) {
+        if (Test-SamePath (Resolve-CommandPath -Token $token -HomeDir $HomeDir -ConfigDir $ConfigDir -Cwd $Cwd) $SettingsPath) { return $true }
+    }
+    if ($Command -match '(?i)(^|[\s''"/\\])settings\.json') {
+        $dirs = @(Get-PathTokens -Command $Command -SuffixPattern '\.claude[\\/]?') + @(Get-PathTokens -Command $Command -SuffixPattern 'CLAUDE_CONFIG_DIR\}?%?')
+        foreach ($token in $dirs) {
+            if (Test-SamePath (Resolve-CommandPath -Token $token -HomeDir $HomeDir -ConfigDir $ConfigDir -Cwd $Cwd) $ConfigDir) { return $true }
+        }
+    }
+    return $false
+}
+
+function Compare-SettingsText {
+    <# The rule-level differences between two versions of a settings file, as lines. #>
+    param([AllowEmptyString()][string]$Before, [AllowEmptyString()][string]$After)
+    try {
+        $old = if ([string]::IsNullOrWhiteSpace($Before)) { [ordered]@{} } else { $Before | ConvertFrom-Json -AsHashtable -ErrorAction Stop }
+        $new = if ([string]::IsNullOrWhiteSpace($After)) { [ordered]@{} } else { $After | ConvertFrom-Json -AsHashtable -ErrorAction Stop }
+    }
+    catch { return @('  ! the new content is not valid JSON') }
+    $lines = @()
+    foreach ($list in 'allow', 'ask', 'deny') {
+        $label = if ($list -eq 'allow') { '' } else { "$list`: " }
+        $a = @(); $b = @()
+        if ($old['permissions'] -is [System.Collections.IDictionary] -and $old['permissions'][$list]) { $a = @($old['permissions'][$list]) }
+        if ($new['permissions'] -is [System.Collections.IDictionary] -and $new['permissions'][$list]) { $b = @($new['permissions'][$list]) }
+        foreach ($r in $b) { if ($r -cnotin $a) { $lines += "  + $label$r" } }
+        foreach ($r in $a) { if ($r -cnotin $b) { $lines += "  - $label$r" } }
+    }
+    $keys = @($old.Keys) + @($new.Keys) | Select-Object -Unique
+    foreach ($key in $keys) {
+        $oj = if ($old.Contains($key)) { $old[$key] | ConvertTo-Json -Depth 100 -Compress } else { $null }
+        $nj = if ($new.Contains($key)) { $new[$key] | ConvertTo-Json -Depth 100 -Compress } else { $null }
+        if ($key -eq 'permissions') {
+            $op = [ordered]@{}; $np = [ordered]@{}
+            if ($old[$key] -is [System.Collections.IDictionary]) { foreach ($k in $old[$key].Keys) { if ($k -notin 'allow', 'ask', 'deny') { $op[$k] = $old[$key][$k] } } }
+            if ($new[$key] -is [System.Collections.IDictionary]) { foreach ($k in $new[$key].Keys) { if ($k -notin 'allow', 'ask', 'deny') { $np[$k] = $new[$key][$k] } } }
+            $oj = $op | ConvertTo-Json -Depth 100 -Compress; $nj = $np | ConvertTo-Json -Depth 100 -Compress
+            if ($oj -cne $nj) { $lines += "  ~ permissions (other than allow/ask/deny): $oj -> $nj" }
+            continue
+        }
+        if ($oj -cne $nj) {
+            $from = if ($null -eq $oj) { 'not set' } else { $oj }
+            $to = if ($null -eq $nj) { 'removed' } else { $nj }
+            $lines += "  ~ $key`: $from -> $to"
+        }
+    }
+    if ($lines.Count -eq 0) { $lines = @('  = no change to the settings') }
+    return $lines
+}
+
+function Get-EditedText {
+    <# The settings file text after an Edit, MultiEdit or Write call. #>
+    param([string]$Tool, [System.Collections.IDictionary]$ToolInput, [AllowEmptyString()][string]$Before)
+    switch ($Tool) {
+        'Write' { return [string]$ToolInput['content'] }
+        'Edit' { $edits = @(@{ old_string = $ToolInput['old_string']; new_string = $ToolInput['new_string']; replace_all = $ToolInput['replace_all'] }) }
+        'MultiEdit' { $edits = @($ToolInput['edits']) }
+        default { return $null }
+    }
+    $text = $Before
+    foreach ($e in $edits) {
+        $old = [string]$e['old_string']; $new = [string]$e['new_string']
+        if (-not $old) { continue }
+        if ($e['replace_all']) { $text = $text.Replace($old, $new) }
+        else {
+            $i = $text.IndexOf($old, [System.StringComparison]::Ordinal)
+            if ($i -ge 0) { $text = $text.Substring(0, $i) + $new + $text.Substring($i + $old.Length) }
+        }
+    }
+    return $text
+}
+
+function New-AskDecision {
+    param([string[]]$Lines)
+    @{
+        hookSpecificOutput = @{
+            hookEventName            = 'PreToolUse'
+            permissionDecision       = 'ask'
+            permissionDecisionReason = ($Lines -join "`n")
+        }
+    }
+}
+
+function Get-SettingsGuardDecision {
+    <#
+        PreToolUse: "ask" for any call that writes the user settings file, so
+        the owner approves it in the permission prompt -- in auto mode too,
+        where an "ask" goes to the prompt and not to the classifier. The
+        reason lists the changes. $null for every other call.
+    #>
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$HookInput,
+        [Parameter(Mandatory)][string]$PluginRoot,
+        [string]$HomeDir,
+        [hashtable]$Environment = (Get-CurrentEnvironment)
+    )
+    if (-not $HomeDir) { $HomeDir = Get-UserHome -Environment $Environment }
+    $configDir = Get-ClaudeConfigDir -HomeDir $HomeDir -Environment $Environment
+    $settingsPath = Join-Path $configDir 'settings.json'
+    $tool = [string]$HookInput['tool_name']
+    $toolInput = $HookInput['tool_input']
+    if ($toolInput -isnot [System.Collections.IDictionary]) { return $null }
+    $cwd = [string]$HookInput['cwd']
+    $header = 'IntelliSDLC.ai: this call changes your user settings. Approve only if you expect these changes.'
+
+    if ($tool -in 'Edit', 'MultiEdit', 'Write', 'NotebookEdit') {
+        $target = Resolve-CommandPath -Token ([string]$toolInput['file_path']) -HomeDir $HomeDir -ConfigDir $configDir -Cwd $cwd
+        if (-not (Test-SamePath $target $settingsPath)) { return $null }
+        $before = if (Test-Path -LiteralPath $settingsPath) { Get-Content -LiteralPath $settingsPath -Raw } else { '' }
+        $after = Get-EditedText -Tool $tool -ToolInput $toolInput -Before $before
+        $diff = if ($null -eq $after) { @('  ? the change could not be computed') } else { Compare-SettingsText -Before $before -After $after }
+        return New-AskDecision (@($header, "$tool of $settingsPath`:") + $diff)
+    }
+
+    if ($tool -in 'Bash', 'PowerShell') {
+        $command = [string]$toolInput['command']
+        if (Test-RunsSyncScript -Command $command -Cwd $cwd -HomeDir $HomeDir -ConfigDir $configDir) {
+            $plan = Get-SharedSettingsPlan -PluginRoot $PluginRoot -HomeDir $HomeDir -Environment $Environment
+            return New-AskDecision (@($header, 'The shared-settings sync will make these changes:') + (Format-SharedSettingsPlan -Plan $plan))
+        }
+        if ((Test-NamesUserSettings -Command $command -Cwd $cwd -HomeDir $HomeDir -ConfigDir $configDir -SettingsPath $settingsPath) -and
+            -not (Test-ReadOnlyCommand -Command $command)) {
+            return New-AskDecision @($header, "This command may write $settingsPath. Read the command before you approve it: the changes cannot be computed for a shell command.")
+        }
+    }
+    return $null
+}
+
+# ---------------------------------------------------------------------------
+# The SessionStart drift check
+# ---------------------------------------------------------------------------
+
+function Get-ManagedBlockBody {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return $null }
+    $text = (Get-Content -LiteralPath $Path -Raw) -replace "`r`n", "`n"
+    $start = $text.IndexOf($script:BlockBegin)
+    if ($start -lt 0) { return $null }
+    $end = $text.IndexOf($script:BlockEnd, $start)
+    if ($end -lt 0) { return $null }
+    $from = $start + $script:BlockBegin.Length
+    return $text.Substring($from, $end - $from).Trim()
+}
+
+function Get-InstalledCopyDrift {
+    <# Lines for each Install-GlobalSkills.ps1 copy of the global rules that differs from the plugin's. #>
+    param([string]$PluginRoot, [string]$HomeDir, [string]$ConfigDir)
+    $rules = ((Get-Content -LiteralPath (Join-Path $PluginRoot 'GLOBAL-INSTRUCTIONS.md') -Raw) -replace "`r`n", "`n").Trim()
+    $fix = 'Update that clone to the deployed branch and rerun Install-GlobalSkills.ps1 from it.'
+    $lines = @()
+    $claudeFile = Join-Path $ConfigDir 'CLAUDE.md'
+    $body = Get-ManagedBlockBody $claudeFile
+    if ($body -and $body -match '^@(.+)$') {
+        $imported = $Matches[1].Trim()
+        $copy = if (Test-Path -LiteralPath $imported) { ((Get-Content -LiteralPath $imported -Raw) -replace "`r`n", "`n").Trim() }
+        if ($copy -cne $rules) { $lines += "- $claudeFile imports $imported, whose rules differ from the deployed rules. $fix" }
+    }
+    foreach ($file in '.copilot/copilot-instructions.md', '.codex/AGENTS.md', '.gemini/GEMINI.md') {
+        $path = Join-Path $HomeDir $file
+        $body = Get-ManagedBlockBody $path
+        if ($null -ne $body -and $body -cne $rules) { $lines += "- $path holds an inlined copy of the global rules that differs from the deployed rules. $fix" }
+    }
+    return $lines
+}
+
+function Get-SharedSettingsDrift {
+    <#
+        SessionStart: context for the agent when this machine has drifted from
+        the shared settings -- the exact changes the sync would make, and an
+        instruction to offer it. Also reports plugin auto-update turned off and
+        Install-GlobalSkills.ps1 copies of the rules that differ. Returns
+        $null when there is nothing to report.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$PluginRoot,
+        [string]$HomeDir,
+        [hashtable]$Environment = (Get-CurrentEnvironment)
+    )
+    if (-not $HomeDir) { $HomeDir = Get-UserHome -Environment $Environment }
+    $configDir = Get-ClaudeConfigDir -HomeDir $HomeDir -Environment $Environment
+    $plan = Get-SharedSettingsPlan -PluginRoot $PluginRoot -HomeDir $HomeDir -Environment $Environment
+    $sections = @()
+
+    if ($plan.HasChanges) {
+        $script = (Join-Path $PluginRoot 'Sync-SharedSettings.ps1') -replace '\\', '/'
+        $sections += (@('The user settings differ from the IntelliSDLC.ai shared settings.') + (Format-SharedSettingsPlan -Plan $plan) + @(
+                "Offer the user to run the sync now, naming these changes. If they agree, run: pwsh -NoProfile -File `"$script`"",
+                'A hook then asks the user to approve it in a permission prompt. Do not change the user settings any other way.'
+            )) -join "`n"
+    }
+
+    if (-not $Environment['FORCE_AUTOUPDATE_PLUGINS']) {
+        foreach ($name in $script:AutoUpdateOffVars) {
+            if ($Environment[$name]) {
+                $sections += "Plugin auto-update is off on this machine because $name is set, so it does not receive deploys of the shared rules. Tell the user: unset $name, or also set FORCE_AUTOUPDATE_PLUGINS=1."
+            }
+        }
+    }
+
+    $copies = @(Get-InstalledCopyDrift -PluginRoot $PluginRoot -HomeDir $HomeDir -ConfigDir $configDir)
+    if ($copies.Count -gt 0) {
+        $sections += (@('Copies of the global rules that Install-GlobalSkills.ps1 put on this machine differ from the deployed rules. Tell the user:') + $copies) -join "`n"
+    }
+
+    if ($sections.Count -eq 0) { return $null }
+    return "IntelliSDLC.ai shared-settings check`n`n" + ($sections -join "`n`n")
+}
+
+Export-ModuleMember -Function Get-UserHome, Get-ClaudeConfigDir, Get-SharedSettingsPlan, Format-SharedSettingsPlan,
+    Invoke-SharedSettingsSync, Get-SettingsGuardDecision, Get-SharedSettingsDrift, Compare-SettingsText

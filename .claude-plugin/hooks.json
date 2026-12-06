@@ -1,5 +1,5 @@
 {
-  "description": "Put the IntelliSDLC.ai global working rules into context at the start of every session.",
+  "description": "Put the IntelliSDLC.ai global working rules into context at the start of every session, report drift from the shared settings, and ask the user to approve every change to the user settings.",
   "hooks": {
     "SessionStart": [
       {
@@ -7,6 +7,23 @@
           {
             "type": "command",
             "command": "cat \"${CLAUDE_PLUGIN_ROOT}/GLOBAL-INSTRUCTIONS.md\""
+          },
+          {
+            "type": "command",
+            "command": "pwsh -NoProfile -NonInteractive -File \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/hooks/Show-SharedSettingsDrift.ps1\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Edit|MultiEdit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh -NoProfile -NonInteractive -File \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/hooks/Guard-UserSettings.ps1\"",
+            "timeout": 30
           }
         ]
       }

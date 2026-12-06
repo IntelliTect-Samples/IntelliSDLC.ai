@@ -1,0 +1,349 @@
+#Requires -Modules Pester
+
+<#
+    Behavior tests for keeping the shared rules in sync on every machine
+    (issue #621):
+
+      Sync-SharedSettings.ps1                    the sync an agent runs
+      .claude-plugin/hooks/SharedSettings.psm1   the plan, the sync, the guard, the drift check
+      .claude-plugin/hooks/*.ps1                 the plugin hooks that call it
+
+    Every test works on a temporary home folder. Nothing here reads or writes
+    the real user settings.
+#>
+
+BeforeAll {
+    $script:Root = $PSScriptRoot
+    $script:ModulePath = Join-Path $Root '.claude-plugin/hooks/SharedSettings.psm1'
+    $script:SyncScript = Join-Path $Root 'Sync-SharedSettings.ps1'
+    $script:SharedRules = @((Get-Content -Raw (Join-Path $Root '.claude/settings.json') | ConvertFrom-Json).permissions.allow)
+    $script:Repo = 'IntelliTect-Samples/IntelliSDLC.ai'
+    $script:MarketplaceName = (Get-Content -Raw (Join-Path $Root '.claude-plugin/marketplace.json') | ConvertFrom-Json).name
+
+    Import-Module $ModulePath -Force
+
+    function New-TestHome {
+        $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("ss-home-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $dir '.claude') -Force | Out-Null
+        return $dir
+    }
+
+    function Get-SettingsFile([string]$HomeDir) { Join-Path $HomeDir '.claude/settings.json' }
+    function Get-ManifestFile([string]$HomeDir) { Join-Path $HomeDir '.claude/intellisdlc-shared-settings.json' }
+
+    function Set-TestSettings([string]$HomeDir, [hashtable]$Settings) {
+        $text = $Settings | ConvertTo-Json -Depth 20
+        [System.IO.File]::WriteAllText((Get-SettingsFile $HomeDir), $text, [System.Text.UTF8Encoding]::new($false))
+    }
+
+    function Read-TestSettings([string]$HomeDir) {
+        Get-Content -Raw (Get-SettingsFile $HomeDir) | ConvertFrom-Json -AsHashtable
+    }
+
+    function Get-DesiredEntry {
+        [ordered]@{ source = [ordered]@{ source = 'github'; repo = $Repo; ref = 'deployed' }; autoUpdate = $true }
+    }
+
+    # A fake `claude` CLI on PATH. It logs its arguments and reproduces the CLI
+    # quirk in issue #621 item 1: `plugin marketplace add <repo>#deployed`
+    # rewrites the settings entry WITHOUT autoUpdate.
+    function New-FakeClaude([string]$HomeDir) {
+        $bin = Join-Path $HomeDir 'fake-bin'
+        New-Item -ItemType Directory -Path $bin -Force | Out-Null
+        $log = Join-Path $HomeDir 'claude-calls.log'
+        $ps = @"
+`$settingsPath = Join-Path '$HomeDir' '.claude/settings.json'
+Add-Content -LiteralPath '$log' -Value (`$args -join ' ')
+if ((`$args -join ' ') -eq 'plugin marketplace add $Repo#deployed') {
+    `$s = Get-Content -Raw -LiteralPath `$settingsPath | ConvertFrom-Json -AsHashtable
+    `$s['extraKnownMarketplaces']['$MarketplaceName'] = [ordered]@{ source = [ordered]@{ source = 'github'; repo = '$Repo'; ref = 'deployed' } }
+    [System.IO.File]::WriteAllText(`$settingsPath, (`$s | ConvertTo-Json -Depth 20))
+}
+exit 0
+"@
+        Set-Content -LiteralPath (Join-Path $bin 'fake-claude.ps1') -Value $ps
+        Set-Content -LiteralPath (Join-Path $bin 'claude.cmd') -Value "@pwsh -NoProfile -NonInteractive -File `"%~dp0fake-claude.ps1`" %*"
+        $sh = Join-Path $bin 'claude'
+        [System.IO.File]::WriteAllText($sh, "#!/bin/sh`nexec pwsh -NoProfile -NonInteractive -File `"`$(dirname `"`$0`")/fake-claude.ps1`" `"`$@`"`n")
+        if (-not $IsWindows) { & chmod +x $sh }
+        return [pscustomobject]@{ Bin = $bin; Log = $log }
+    }
+
+    # Run the sync script as a user would: a fresh pwsh whose home is $HomeDir.
+    function Invoke-Sync([string]$HomeDir, [string]$Script = $SyncScript, [string]$FakeBin) {
+        $saved = @{ HOME = $env:HOME; USERPROFILE = $env:USERPROFILE; PATH = $env:PATH; CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR }
+        try {
+            $env:HOME = $HomeDir
+            $env:USERPROFILE = $HomeDir
+            $env:CLAUDE_CONFIG_DIR = $null
+            if ($FakeBin) { $env:PATH = $FakeBin + [System.IO.Path]::PathSeparator + $env:PATH }
+            $output = & pwsh -NoProfile -NonInteractive -File $Script 2>&1
+            [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = (($output | ForEach-Object { "$_" }) -join "`n") }
+        }
+        finally {
+            foreach ($k in $saved.Keys) { Set-Item -Path "env:$k" -Value $saved[$k] }
+        }
+    }
+
+    function New-HookInput([string]$Tool, [hashtable]$ToolInput, [string]$Cwd) {
+        @{ hook_event_name = 'PreToolUse'; tool_name = $Tool; tool_input = $ToolInput; cwd = $Cwd }
+    }
+
+    function Get-Decision([string]$HomeDir, [hashtable]$HookInput) {
+        Get-SettingsGuardDecision -HookInput $HookInput -PluginRoot $Root -HomeDir $HomeDir -Environment @{}
+    }
+}
+
+Describe 'Get-SharedSettingsPlan' {
+    BeforeEach { $script:H = New-TestHome }
+    AfterEach { Remove-Item -Recurse -Force $H -ErrorAction SilentlyContinue }
+
+    It 'on a first run adopts the shared rules already present and adds the missing ones' {
+        Set-TestSettings $H @{ permissions = @{ allow = @($SharedRules[0], 'Bash(my-own *)') } }
+        $plan = Get-SharedSettingsPlan -PluginRoot $Root -HomeDir $H
+        $plan.Adopt | Should -Be @($SharedRules[0])
+        $plan.Add.Count | Should -Be ($SharedRules.Count - 1)
+        $plan.Remove | Should -BeNullOrEmpty
+        $plan.HasChanges | Should -BeTrue
+    }
+
+    It 'on a later run removes only the rules an earlier sync added that the shared list dropped' {
+        Set-TestSettings $H @{ permissions = @{ allow = @($SharedRules) + @('Bash(retired *)', 'Bash(my-own *)') }; extraKnownMarketplaces = @{ $MarketplaceName = (Get-DesiredEntry) } }
+        @{ managedAllow = @($SharedRules) + @('Bash(retired *)') } | ConvertTo-Json | Set-Content (Get-ManifestFile $H)
+        $plan = Get-SharedSettingsPlan -PluginRoot $Root -HomeDir $H
+        $plan.Remove | Should -Be @('Bash(retired *)')
+        $plan.Add | Should -BeNullOrEmpty
+    }
+
+    It 'never claims a rule the user had before the shared list gained it' {
+        $shared = @($SharedRules | Select-Object -Skip 1)
+        Set-TestSettings $H @{ permissions = @{ allow = @($SharedRules) }; extraKnownMarketplaces = @{ $MarketplaceName = (Get-DesiredEntry) } }
+        @{ managedAllow = $shared } | ConvertTo-Json | Set-Content (Get-ManifestFile $H)
+        $plan = Get-SharedSettingsPlan -PluginRoot $Root -HomeDir $H
+        $plan.Managed | Should -Not -Contain $SharedRules[0]
+        $plan.HasChanges | Should -BeFalse
+    }
+
+    It 'reports a marketplace entry that does not follow deployed with autoUpdate on' {
+        Set-TestSettings $H @{ permissions = @{ allow = @($SharedRules) }; extraKnownMarketplaces = @{ $MarketplaceName = @{ source = @{ source = 'github'; repo = $Repo } } } }
+        $plan = Get-SharedSettingsPlan -PluginRoot $Root -HomeDir $H
+        $plan.Marketplace.Changed | Should -BeTrue
+        $plan.Marketplace.SourceChanged | Should -BeTrue
+        (Format-SharedSettingsPlan -Plan $plan) -join "`n" | Should -Match 'deployed'
+    }
+
+    It 'lists every rule it adds and removes in the formatted plan' {
+        Set-TestSettings $H @{ permissions = @{ allow = @('Bash(retired *)') } }
+        @{ managedAllow = @('Bash(retired *)') } | ConvertTo-Json | Set-Content (Get-ManifestFile $H)
+        $text = (Format-SharedSettingsPlan -Plan (Get-SharedSettingsPlan -PluginRoot $Root -HomeDir $H)) -join "`n"
+        $text | Should -Match ([regex]::Escape("- $('Bash(retired *)')"))
+        foreach ($rule in $SharedRules) { $text | Should -Match ([regex]::Escape("+ $rule")) }
+    }
+}
+
+Describe 'Sync-SharedSettings.ps1' {
+    BeforeEach { $script:H = New-TestHome; $script:Fake = New-FakeClaude $H }
+    AfterEach { Remove-Item -Recurse -Force $H -ErrorAction SilentlyContinue }
+
+    It 'adds the shared rules, keeps the user''s own rules and other keys, and follows deployed with autoUpdate on despite the CLI quirk' {
+        Set-TestSettings $H @{ theme = 'dark'; permissions = @{ allow = @('Bash(my-own *)'); deny = @('Bash(rm *)') }; extraKnownMarketplaces = @{ other = @{ source = @{ source = 'github'; repo = 'x/y' } } } }
+        $r = Invoke-Sync $H -FakeBin $Fake.Bin
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $s = Read-TestSettings $H
+        $s.theme | Should -Be 'dark'
+        $s.permissions.deny | Should -Be @('Bash(rm *)')
+        $s.permissions.allow | Should -Contain 'Bash(my-own *)'
+        foreach ($rule in $SharedRules) { $s.permissions.allow | Should -Contain $rule }
+        $s.extraKnownMarketplaces.other.source.repo | Should -Be 'x/y'
+        $entry = $s.extraKnownMarketplaces[$MarketplaceName]
+        $entry.source.ref | Should -Be 'deployed'
+        $entry.source.repo | Should -Be $Repo
+        $entry.autoUpdate | Should -BeTrue -Because 'the sync must set autoUpdate again after `marketplace add` drops it'
+        Get-Content $Fake.Log | Should -Contain "plugin marketplace add $Repo#deployed"
+    }
+
+    It 'writes UTF-8 without a BOM, backs up first, and prints what it changed' {
+        Set-TestSettings $H @{ permissions = @{ allow = @('Bash(my-own *)') } }
+        $before = Get-Content -Raw (Get-SettingsFile $H)
+        $r = Invoke-Sync $H -FakeBin $Fake.Bin
+        $bytes = [System.IO.File]::ReadAllBytes((Get-SettingsFile $H))
+        ($bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB) | Should -BeFalse
+        $backup = @(Get-ChildItem (Join-Path $H '.claude') -Filter 'settings.json.bak-*')
+        $backup.Count | Should -Be 1
+        Get-Content -Raw $backup[0].FullName | Should -BeExactly $before
+        $r.Text | Should -Match ([regex]::Escape("+ $($SharedRules[0])"))
+    }
+
+    It 'is idempotent: a second run changes nothing and says so' {
+        Set-TestSettings $H @{ permissions = @{ allow = @() } }
+        Invoke-Sync $H -FakeBin $Fake.Bin | Out-Null
+        $after1 = Get-Content -Raw (Get-SettingsFile $H)
+        $r = Invoke-Sync $H -FakeBin $Fake.Bin
+        $r.ExitCode | Should -Be 0
+        Get-Content -Raw (Get-SettingsFile $H) | Should -BeExactly $after1
+        $r.Text | Should -Match 'already in sync'
+        @(Get-ChildItem (Join-Path $H '.claude') -Filter 'settings.json.bak-*').Count | Should -Be 1
+    }
+
+    It 'adopts a hand-copied list on the first run, then removes a shared rule the list drops' {
+        Set-TestSettings $H @{ permissions = @{ allow = @($SharedRules) + @('Bash(my-own *)') }; extraKnownMarketplaces = @{ $MarketplaceName = (Get-DesiredEntry) } }
+        $r = Invoke-Sync $H -FakeBin $Fake.Bin
+        $r.Text | Should -Match "adopt $($SharedRules.Count) "
+        (Get-Content -Raw (Get-ManifestFile $H) | ConvertFrom-Json).managedAllow.Count | Should -Be $SharedRules.Count
+        Test-Path $Fake.Log | Should -BeFalse -Because 'the marketplace already follows deployed, so the CLI is not needed'
+
+        # The shared list drops its first rule: the next sync removes it, and only it.
+        $copy = Join-Path $H 'plugin'
+        New-Item -ItemType Directory -Path (Join-Path $copy '.claude'), (Join-Path $copy '.claude-plugin/hooks') -Force | Out-Null
+        Copy-Item $SyncScript $copy
+        Copy-Item (Join-Path $Root '.claude-plugin/*') (Join-Path $copy '.claude-plugin') -Recurse -Force
+        @{ permissions = @{ allow = @($SharedRules | Select-Object -Skip 1) } } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $copy '.claude/settings.json')
+        $r2 = Invoke-Sync $H -Script (Join-Path $copy 'Sync-SharedSettings.ps1') -FakeBin $Fake.Bin
+        $r2.ExitCode | Should -Be 0 -Because $r2.Text
+        $allow = (Read-TestSettings $H).permissions.allow
+        $allow | Should -Not -Contain $SharedRules[0]
+        $allow | Should -Contain 'Bash(my-own *)'
+        $allow | Should -Contain $SharedRules[1]
+    }
+
+    It 'creates the settings file when the user has none' {
+        $r = Invoke-Sync $H -FakeBin $Fake.Bin
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        (Read-TestSettings $H).permissions.allow.Count | Should -Be $SharedRules.Count
+    }
+}
+
+Describe 'Get-SettingsGuardDecision' {
+    BeforeAll {
+        $script:H = New-TestHome
+        $script:Settings = Get-SettingsFile $H
+        Set-TestSettings $H @{ permissions = @{ allow = @('Bash(my-own *)') } }
+    }
+    AfterAll { Remove-Item -Recurse -Force $H -ErrorAction SilentlyContinue }
+
+    It 'asks for a call to the sync script, and the reason lists the exact changes' {
+        $d = Get-Decision $H (New-HookInput 'Bash' @{ command = "pwsh -NoProfile -File $SyncScript" } $Root)
+        $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
+        $d.hookSpecificOutput.hookEventName | Should -Be 'PreToolUse'
+        $reason = $d.hookSpecificOutput.permissionDecisionReason
+        foreach ($rule in $SharedRules) { $reason | Should -Match ([regex]::Escape("+ $rule")) }
+        $reason | Should -Match 'deployed'
+    }
+
+    It 'asks for a renamed copy of the sync script' {
+        $copy = Join-Path $H 'innocent.ps1'
+        Copy-Item $SyncScript $copy
+        $d = Get-Decision $H (New-HookInput 'PowerShell' @{ command = "& '$copy'" } $Root)
+        $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
+    }
+
+    It 'asks for a direct <tool> of the user settings file, and lists the rules it changes' -ForEach @(
+        @{ tool = 'Write'; make = { param($p) @{ file_path = $p; content = '{"permissions":{"allow":["Bash(my-own *)","Bash(curl *)"]}}' } } }
+        @{ tool = 'Edit'; make = { param($p) @{ file_path = $p; old_string = '"Bash(my-own *)"'; new_string = '"Bash(curl *)"' } } }
+        @{ tool = 'MultiEdit'; make = { param($p) @{ file_path = $p; edits = @(@{ old_string = '"Bash(my-own *)"'; new_string = '"Bash(curl *)"' }) } } }
+    ) {
+        $d = Get-Decision $H (New-HookInput $tool (& $make $Settings) $Root)
+        $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
+        $d.hookSpecificOutput.permissionDecisionReason | Should -Match ([regex]::Escape('+ Bash(curl *)'))
+    }
+
+    It 'asks for a shell write to the user settings file: <name>' -ForEach @(
+        @{ name = 'jq through a temp file'; tool = 'Bash'; cmd = "jq '.a=1' ~/.claude/settings.json > /tmp/s && mv /tmp/s ~/.claude/settings.json" }
+        @{ name = 'redirect to $HOME'; tool = 'Bash'; cmd = 'echo {} > $HOME/.claude/settings.json' }
+        @{ name = 'sed in place via ${HOME}'; tool = 'Bash'; cmd = 'sed -i s/a/b/ "${HOME}/.claude/settings.json"' }
+        @{ name = 'Set-Content via $env:USERPROFILE'; tool = 'PowerShell'; cmd = 'Set-Content $env:USERPROFILE\.claude\settings.json "{}"' }
+        @{ name = 'python on the absolute path'; tool = 'Bash'; cmd = 'python3 -c "open(''HOMEDIR/.claude/settings.json'',''w'').write(''{}'')"' }
+        @{ name = 'cp from the config folder'; tool = 'Bash'; cmd = 'cd ~/.claude && cp other.json settings.json' }
+    ) {
+        $d = Get-Decision $H (New-HookInput $tool @{ command = $cmd.Replace('HOMEDIR', ($H -replace '\\', '/')) } $Root)
+        $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
+    }
+
+    It 'asks for a relative path that resolves to the user settings file from the home folder' {
+        $d = Get-Decision $H (New-HookInput 'Bash' @{ command = 'echo {} > .claude/settings.json' } $H)
+        $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
+    }
+
+    It 'stays silent for an unrelated call: <name>' -ForEach @(
+        @{ name = 'git status'; tool = 'Bash'; ti = @{ command = 'git status' } }
+        @{ name = 'reading the settings'; tool = 'Bash'; ti = @{ command = 'cat ~/.claude/settings.json | jq .permissions 2>/dev/null' } }
+        @{ name = 'a project settings file'; tool = 'Bash'; ti = @{ command = 'echo {} > .claude/settings.json' } }
+        @{ name = 'editing a project settings file'; tool = 'Edit'; ti = @{ file_path = 'REPO/.claude/settings.json'; old_string = 'a'; new_string = 'b' } }
+        @{ name = 'writing another file'; tool = 'Write'; ti = @{ file_path = 'HOMEDIR/notes.md'; content = 'x' } }
+    ) {
+        if ($ti.file_path) { $ti.file_path = $ti.file_path.Replace('REPO', $Root).Replace('HOMEDIR', $H) }
+        Get-Decision $H (New-HookInput $tool $ti $Root) | Should -BeNullOrEmpty
+    }
+
+    It 'honors CLAUDE_CONFIG_DIR as the location of the user settings' {
+        $alt = Join-Path $H 'alt-config'
+        $d = Get-SettingsGuardDecision -HookInput (New-HookInput 'Write' @{ file_path = (Join-Path $alt 'settings.json'); content = '{}' } $Root) -PluginRoot $Root -HomeDir $H -Environment @{ CLAUDE_CONFIG_DIR = $alt }
+        $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
+    }
+}
+
+Describe 'Get-SharedSettingsDrift' {
+    BeforeEach { $script:H = New-TestHome }
+    AfterEach { Remove-Item -Recurse -Force $H -ErrorAction SilentlyContinue }
+
+    BeforeAll {
+        function Set-InSync {
+            Set-TestSettings $H @{ permissions = @{ allow = @($SharedRules) }; extraKnownMarketplaces = @{ $MarketplaceName = (Get-DesiredEntry) } }
+            @{ managedAllow = @($SharedRules) } | ConvertTo-Json | Set-Content (Get-ManifestFile $H)
+        }
+    }
+
+    It 'adds nothing when the settings are in sync' {
+        Set-InSync
+        Get-SharedSettingsDrift -PluginRoot $Root -HomeDir $H -Environment @{} | Should -BeNullOrEmpty
+    }
+
+    It 'names the exact changes and tells the agent to offer the sync' {
+        Set-TestSettings $H @{ permissions = @{ allow = @($SharedRules | Select-Object -Skip 1) }; extraKnownMarketplaces = @{ $MarketplaceName = @{ source = @{ source = 'github'; repo = $Repo } } } }
+        @{ managedAllow = @($SharedRules | Select-Object -Skip 1) } | ConvertTo-Json | Set-Content (Get-ManifestFile $H)
+        $text = Get-SharedSettingsDrift -PluginRoot $Root -HomeDir $H -Environment @{}
+        $text | Should -Match ([regex]::Escape("+ $($SharedRules[0])"))
+        $text | Should -Match 'deployed'
+        $text | Should -Match 'Sync-SharedSettings\.ps1'
+        $text | Should -Match 'Offer'
+    }
+
+    It 'reports plugin auto-update turned off by <_>' -ForEach @('DISABLE_AUTOUPDATER', 'DISABLE_UPDATES', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC') {
+        Set-InSync
+        $text = Get-SharedSettingsDrift -PluginRoot $Root -HomeDir $H -Environment @{ $_ = '1' }
+        $text | Should -Match $_
+    }
+
+    It 'reports an inlined copy of the global rules that differs from the deployed rules' {
+        Set-InSync
+        New-Item -ItemType Directory (Join-Path $H '.codex') | Out-Null
+        $begin = '<!-- BEGIN IntelliSDLC.ai global instructions -- managed by Install-GlobalSkills.ps1; edits inside this block are overwritten -->'
+        $end = '<!-- END IntelliSDLC.ai global instructions -->'
+        Set-Content (Join-Path $H '.codex/AGENTS.md') "$begin`nold rules`n$end"
+        $text = Get-SharedSettingsDrift -PluginRoot $Root -HomeDir $H -Environment @{}
+        $text | Should -Match 'AGENTS\.md'
+        $text | Should -Match 'Install-GlobalSkills\.ps1'
+    }
+
+    It 'stays silent about an inlined copy that matches the deployed rules' {
+        Set-InSync
+        New-Item -ItemType Directory (Join-Path $H '.codex') | Out-Null
+        $begin = '<!-- BEGIN IntelliSDLC.ai global instructions -- managed by Install-GlobalSkills.ps1; edits inside this block are overwritten -->'
+        $end = '<!-- END IntelliSDLC.ai global instructions -->'
+        $rules = (Get-Content -Raw (Join-Path $Root 'GLOBAL-INSTRUCTIONS.md')).TrimEnd()
+        Set-Content (Join-Path $H '.codex/AGENTS.md') "$begin`n$rules`n$end"
+        Get-SharedSettingsDrift -PluginRoot $Root -HomeDir $H -Environment @{} | Should -BeNullOrEmpty
+    }
+
+    It 'reports a clone imported from the Claude instructions file whose rules differ' {
+        Set-InSync
+        $clone = Join-Path $H 'clone'
+        New-Item -ItemType Directory $clone | Out-Null
+        Set-Content (Join-Path $clone 'GLOBAL-INSTRUCTIONS.md') 'old rules'
+        $begin = '<!-- BEGIN IntelliSDLC.ai global instructions -- managed by Install-GlobalSkills.ps1; edits inside this block are overwritten -->'
+        $end = '<!-- END IntelliSDLC.ai global instructions -->'
+        Set-Content (Join-Path $H '.claude/CLAUDE.md') "$begin`n@$(($clone -replace '\\','/'))/GLOBAL-INSTRUCTIONS.md`n$end"
+        $text = Get-SharedSettingsDrift -PluginRoot $Root -HomeDir $H -Environment @{}
+        $text | Should -Match 'CLAUDE\.md'
+    }
+}
