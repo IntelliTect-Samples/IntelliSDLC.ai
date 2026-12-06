@@ -310,6 +310,9 @@ on:
   schedule:
     - cron: '17 9 * * *'   # daily
   workflow_dispatch:
+  push:                    # first run, as soon as this file lands
+    branches: [main]
+    paths: [.github/workflows/sync-global-rules.yml]
 permissions:
   contents: write
   pull-requests: write
@@ -318,7 +321,8 @@ jobs:
     uses: IntelliTect-Samples/IntelliSDLC.ai/.github/workflows/sync-global-rules.yml@deployed
 ```
 
-Then run it once from the Actions tab. Each run:
+It runs once when the file reaches `main` (rename the branch if your default
+branch is not `main`), then daily. Each run:
 
 1. takes `GLOBAL-INSTRUCTIONS.md` from the `deployed` branch -- the same
    commit every machine's plugin follows;
