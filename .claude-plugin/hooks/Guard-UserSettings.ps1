@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+#Requires -Version 7.3
 <#
     PreToolUse hook (issue #621): asks the user to approve any call that
     writes the Claude Code user settings. Reads the hook input from stdin and
@@ -8,7 +8,10 @@
     settings or the sync, and stays out of the way otherwise.
 #>
 $ErrorActionPreference = 'Stop'
-$raw = [Console]::In.ReadToEnd()
+# Read stdin as UTF-8: [Console]::In uses the OEM code page for redirected input on Windows.
+$reader = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.UTF8Encoding]::new($false))
+$raw = $reader.ReadToEnd()
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 try {
     Import-Module (Join-Path $PSScriptRoot 'SharedSettings.psm1') -Force
     $hookInput = $raw | ConvertFrom-Json -AsHashtable

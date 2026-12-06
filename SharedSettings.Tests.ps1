@@ -55,7 +55,7 @@ BeforeAll {
 `$settingsPath = Join-Path '$HomeDir' '.claude/settings.json'
 Add-Content -LiteralPath '$log' -Value (`$args -join ' ')
 if ((`$args -join ' ') -eq 'plugin marketplace add $Repo#deployed') {
-    `$s = Get-Content -Raw -LiteralPath `$settingsPath | ConvertFrom-Json -AsHashtable
+    `$s = Get-Content -Raw -LiteralPath `$settingsPath | ConvertFrom-Json -AsHashtable -DateKind String
     `$s['extraKnownMarketplaces']['$MarketplaceName'] = [ordered]@{ source = [ordered]@{ source = 'github'; repo = '$Repo'; ref = 'deployed' } }
     [System.IO.File]::WriteAllText(`$settingsPath, (`$s | ConvertTo-Json -Depth 20))
 }
@@ -206,6 +206,22 @@ Describe 'Sync-SharedSettings.ps1' {
         $allow | Should -Contain $SharedRules[1]
     }
 
+    It 'keeps date-like strings in unrelated keys exactly as they were' {
+        Set-TestSettings $H @{ permissions = @{ allow = @() }; stamp = '2026-12-05T10:00:00.000+02:00' }
+        Invoke-Sync $H -FakeBin $Fake.Bin | Out-Null
+        (Get-Content -Raw (Get-SettingsFile $H)) | Should -Match ([regex]::Escape('"2026-12-05T10:00:00.000+02:00"'))
+    }
+
+    It 'fails, and tries again on the next run, when the CLI cannot register the marketplace again' {
+        Set-TestSettings $H @{ permissions = @{ allow = @() } }
+        Add-Content (Join-Path $Fake.Bin 'fake-claude.ps1') -Value 'exit 1' -NoNewline:$false
+        (Get-Content -Raw (Join-Path $Fake.Bin 'fake-claude.ps1')) -replace 'exit 0\s*exit 1', 'exit 1' | Set-Content (Join-Path $Fake.Bin 'fake-claude.ps1')
+        $r = Invoke-Sync $H -FakeBin $Fake.Bin
+        $r.ExitCode | Should -Not -Be 0
+        $r.Text | Should -Not -Match 'Registered the marketplace again'
+        (Get-SharedSettingsPlan -PluginRoot $Root -HomeDir $H).Marketplace.SourceChanged | Should -BeTrue -Because 'the next run must try again'
+    }
+
     It 'creates the settings file when the user has none' {
         $r = Invoke-Sync $H -FakeBin $Fake.Bin
         $r.ExitCode | Should -Be 0 -Because $r.Text
@@ -254,6 +270,15 @@ Describe 'Get-SettingsGuardDecision' {
         @{ name = 'Set-Content via $env:USERPROFILE'; tool = 'PowerShell'; cmd = 'Set-Content $env:USERPROFILE\.claude\settings.json "{}"' }
         @{ name = 'python on the absolute path'; tool = 'Bash'; cmd = 'python3 -c "open(''HOMEDIR/.claude/settings.json'',''w'').write(''{}'')"' }
         @{ name = 'cp from the config folder'; tool = 'Bash'; cmd = 'cd ~/.claude && cp other.json settings.json' }
+        @{ name = 'quoted $HOME prefix'; tool = 'Bash'; cmd = 'echo "{}" > "$HOME"/.claude/settings.json' }
+        @{ name = 'CLAUDE_CONFIG_DIR default expansion'; tool = 'Bash'; cmd = 'echo "{}" > "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"' }
+        @{ name = 'Join-Path then Set-Content'; tool = 'PowerShell'; cmd = '$p = Join-Path $env:USERPROFILE ''.claude\settings.json''; Set-Content $p ''{}''' }
+        @{ name = 'python expanduser'; tool = 'Bash'; cmd = 'python3 -c "import os;open(os.path.join(os.path.expanduser(''~''),''.claude'',''settings.json''),''w'').write(''{}'')"' }
+        @{ name = 'cd home then a relative path'; tool = 'Bash'; cmd = 'cd ~ && sed -i s/a/b/ .claude/settings.json' }
+        @{ name = 'a command substitution inside echo'; tool = 'Bash'; cmd = 'echo "$(cp /tmp/x ~/.claude/settings.json)"' }
+        @{ name = 'the sync module called directly'; tool = 'PowerShell'; cmd = 'Import-Module ./x/SharedSettings.psm1; Invoke-SharedSettingsSync -PluginRoot .' }
+        @{ name = 'marketplace add, which rewrites the settings entry'; tool = 'Bash'; cmd = 'claude plugin marketplace add IntelliTect-Samples/IntelliSDLC.ai#deployed' }
+        @{ name = 'an edit of the sync manifest'; tool = 'Bash'; cmd = 'echo {} > ~/.claude/intellisdlc-shared-settings.json' }
     ) {
         $d = Get-Decision $H (New-HookInput $tool @{ command = $cmd.Replace('HOMEDIR', ($H -replace '\\', '/')) } $Root)
         $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
@@ -267,12 +292,21 @@ Describe 'Get-SettingsGuardDecision' {
     It 'stays silent for an unrelated call: <name>' -ForEach @(
         @{ name = 'git status'; tool = 'Bash'; ti = @{ command = 'git status' } }
         @{ name = 'reading the settings'; tool = 'Bash'; ti = @{ command = 'cat ~/.claude/settings.json | jq .permissions 2>/dev/null' } }
+        @{ name = 'a jq filter with a pipe in quotes'; tool = 'Bash'; ti = @{ command = "jq '.permissions.allow | length' ~/.claude/settings.json 2>/dev/null || echo none" } }
+        @{ name = 'git on a project settings file'; tool = 'Bash'; ti = @{ command = 'git add .claude/settings.json && git commit -m x' } }
         @{ name = 'a project settings file'; tool = 'Bash'; ti = @{ command = 'echo {} > .claude/settings.json' } }
         @{ name = 'editing a project settings file'; tool = 'Edit'; ti = @{ file_path = 'REPO/.claude/settings.json'; old_string = 'a'; new_string = 'b' } }
         @{ name = 'writing another file'; tool = 'Write'; ti = @{ file_path = 'HOMEDIR/notes.md'; content = 'x' } }
     ) {
         if ($ti.file_path) { $ti.file_path = $ti.file_path.Replace('REPO', $Root).Replace('HOMEDIR', $H) }
         Get-Decision $H (New-HookInput $tool $ti $Root) | Should -BeNullOrEmpty
+    }
+
+    It 'asks for a Write through a symbolic link to the user settings file' -Skip:$IsWindows {
+        $link = Join-Path $H 'link.json'
+        New-Item -ItemType SymbolicLink -Path $link -Target $Settings | Out-Null
+        $d = Get-Decision $H (New-HookInput 'Write' @{ file_path = $link; content = '{}' } $Root)
+        $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
     }
 
     It 'honors CLAUDE_CONFIG_DIR as the location of the user settings' {

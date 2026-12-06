@@ -40,6 +40,21 @@ Describe 'Test-RootTestsNeeded' {
         Test-RootTestsNeeded -ChangedPath @($_) | Should -BeFalse
     }
 
+    It 'lists a file moved away from the root as removed from the root' {
+        $repo = Join-Path ([System.IO.Path]::GetTempPath()) ("rename-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory $repo | Out-Null
+        Push-Location $repo
+        try {
+            git init -q; git config user.email t@t; git config user.name t
+            New-Item -ItemType Directory docs | Out-Null
+            Set-Content Foo.ps1 ('x' * 200); git add -A; git commit -qm one
+            $base = git rev-parse HEAD
+            git mv Foo.ps1 docs/Foo.ps1; git commit -qm two
+            Get-ChangedPath -Base $base -Head (git rev-parse HEAD) | Should -Contain 'Foo.ps1'
+        }
+        finally { Pop-Location; Remove-Item -Recurse -Force $repo }
+    }
+
     It 'runs the root tests when the changed files are unknown' {
         Test-RootTestsNeeded -ChangedPath $null | Should -BeTrue
     }
@@ -167,6 +182,14 @@ Describe 'Workflows' {
         ([regex]::Matches($RootTests, "needs\.changes\.outputs\.root == 'true'")).Count | Should -Be 2
     }
 
+    It 'root tests run, not skip, when change detection itself fails' {
+        ([regex]::Matches($RootTests, "always\(\) && \(needs\.changes\.result != 'success' \|\|")).Count | Should -Be 2
+    }
+
+    It 'root tests on a push compare against deployed, so a skipped job never hides an undeployed change' {
+        $RootTests | Should -Match 'origin/deployed'
+    }
+
     It 'deploy runs after each CI workflow that reports a required check' {
         $on = Get-OnBlock $DeployYml
         $on | Should -Match 'workflow_run'
@@ -180,6 +203,7 @@ Describe 'Workflows' {
         $DeployYml | Should -Match "workflow_run\.event == 'push'"
         $DeployYml | Should -Match "workflow_run\.conclusion == 'success'"
         $DeployYml | Should -Match 'concurrency:'
+        $DeployYml | Should -Match 'group: deploy-\$\{\{ github\.event\.workflow_run\.head_sha \}\}'
         $DeployYml | Should -Match 'fetch-depth: 0'
         $DeployYml | Should -Match 'Invoke-Deploy'
         $DeployYml | Should -Match 'vars\.DEPLOY_PAUSED'
