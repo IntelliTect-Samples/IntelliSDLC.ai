@@ -42,9 +42,9 @@ instruction text, so rewrite every instruction update before you commit it:
    rule into the existing rules on its subject, rather than adding the owner's
    text beside them.
 2. Keep every decision the owner made. Ask the owner when the rewrite would
-   change a decision, or when the request leaves one open.
+   change a decision, or when the request leaves one open (step 4 there).
 3. Quote the owner's request in the issue, and put the rewritten rule in the
-   PR body, so the owner can compare the two.
+   PR body, so the owner can compare the two (step 5 there).
 
 **Review every instruction a change adds or edits** against the **Review
 checklist** in `docs/instruction-writing.md`, in addition to the usual code

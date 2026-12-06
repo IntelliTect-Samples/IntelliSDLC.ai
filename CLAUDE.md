@@ -383,7 +383,7 @@ autonomous assumptions.
   under its same number, just above **Needs you**: what was decided, the
   answer, and what you did with it. An item withdrawn without an answer moves
   here too, with the reason. Each item appears here once, then drops. Omit
-  when nothing was answered.
+  when no item was answered or withdrawn.
 - **Needs you** -- every decision, question, approval, or command the user must
   act on, each one self-contained: what is being decided and why it needs the
   user, in plain words (a number, issue/PR reference or label is not context,
@@ -402,7 +402,7 @@ autonomous assumptions.
 section's letter plus a number -- `R1`, `A1`, `N1` -- so the user can answer
 one by name. `N` numbers are stable for the whole session: never reused, every
 open item re-listed under its same number until answered, then moved once to
-**Resolved** -- never marked resolved inside **Needs you**.
+**Resolved**. Mark nothing as resolved inside **Needs you**.
 A **Resolved** item keeps its `N` number.
 `R` and `A` numbers restart at 1 in each end-of-turn report.
 The **Result display** is not numbered. See **Numbering Report Items**.

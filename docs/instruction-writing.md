@@ -66,7 +66,7 @@ The owner's words state the intent. They are not finished instruction text.
 4. Keep every decision the owner made. If the rewrite changes a decision,
    or the request leaves one open, ask the owner. Do not decide it silently.
 5. Quote the owner's request in the issue, and put the rewritten rule in the
-   PR, so the owner can compare the two.
+   PR body, so the owner can compare the two.
 
 ## Review checklist
 

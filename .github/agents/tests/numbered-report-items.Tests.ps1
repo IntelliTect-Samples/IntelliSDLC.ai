@@ -156,9 +156,11 @@ Describe 'Task Complete Summary Format -- numbered report items (issue #509)' {
         $row | Should -Not -BeNullOrEmpty
         $row | Should -Match '(?is)just\s+above\s+\*\*Needs\s+you\*\*'
         $row | Should -Match '(?is)what\s+was\s+decided,\s+the\s+answer,\s+and\s+what\s+you\s+did\s+with\s+it'
-        $row | Should -Match '(?is)List\s+each\s+item\s+here\s+once.*?then\s+drop\s+it'
+        $row | Should -Match '(?is)List\s+each\s+item\s+here\s+once,\s+in\s+the\s+first\s+report\s+after\s+it\s+closes.*?then\s+drop\s+it'
         $row | Should -Match '(?is)withdrawn\s+or\s+overtaken'
-        $row | Should -Match '(?is)Omit\s+when\s+nothing\s+was\s+answered'
+        $row | Should -Match '(?is)Omit\s+when\s+no\s+item\s+was\s+answered\s+or\s+withdrawn'
+        $row | Should -Match '(?is)overtaken\)\s+moves\s+here\s+too,\s+with\s+the\s+reason'
+        $row | Should -Match '(?is)in\s+one\s+sentence'
         $script:Numbering | Should -Match '(?is)A\s+\*\*Resolved\*\*\s+item\s+keeps\s+its\s+`N`\s+number'
         $script:Standalone | Should -Match '(?is)Every\s+open\s+`N`\s+item\s+stands\s+on\s+its\s+own'
         $script:Standalone | Should -Match '(?is)\*\*Resolved\*\*\s+item\s+needs\s+only\s+its\s+one\s+sentence'
@@ -251,12 +253,13 @@ Describe 'The containing section does not re-narrow the scope (issue #523)' {
 
 Describe 'CLAUDE.md and the global floor carry the Resolved section (issue #630)' {
 
-    It 'CLAUDE.md lists Resolved just above Needs you and drops "marked resolved"' {
+    It 'CLAUDE.md lists Resolved just above Needs you and marks nothing resolved inside Needs you' {
         $script:ClaudeSec | Should -Match '(?s)-\s+\*\*Resolved\*\*\s+--.*?-\s+\*\*Needs you\*\*\s+--'
-        $script:ClaudeSec | Should -Match '(?is)never\s+marked\s+resolved\s+inside\s+\*\*Needs\s+you\*\*'
+        $script:ClaudeSec | Should -Match '(?is)Mark\s+nothing\s+as\s+resolved\s+inside\s+\*\*Needs\s+you\*\*'
+        $script:ClaudeSec | Should -Match '(?is)A\s+\*\*Resolved\*\*\s+item\s+keeps\s+its\s+`N`\s+number'
         $script:ClaudeSec | Should -Match '(?is)appears\s+here\s+once,\s+then\s+drops'
-        $script:ClaudeSec | Should -Match '(?is)withdrawn\s+without\s+an\s+answer'
-        $script:ClaudeSec | Should -Match '(?is)Omit\s+when\s+nothing\s+was\s+answered'
+        $script:ClaudeSec | Should -Match '(?is)withdrawn\s+without\s+an\s+answer\s+moves\s+here\s+too,\s+with\s+the\s+reason'
+        $script:ClaudeSec | Should -Match '(?is)Omit\s+when\s+no\s+item\s+was\s+answered\s+or\s+withdrawn'
     }
 
     It 'the global floor moves an answered item to a Resolved section above Needs you' {
@@ -264,7 +267,8 @@ Describe 'CLAUDE.md and the global floor carry the Resolved section (issue #630)
         $num | Should -Match '(?is)\*\*Resolved\*\*\s+section\s+just\s+above\s+\*\*Needs\s+you\*\*'
         $num | Should -Match '(?is)with\s+the\s+answer\s+and\s+what\s+you\s+did\s+with\s+it'
         $num | Should -Match '(?is)appears\s+there\s+once'
-        $num | Should -Match '(?is)omit\s+the\s+section\s+when\s+nothing\s+was\s+answered'
+        $num | Should -Match '(?is)withdrawn\s+without\s+an\s+answer\s+moves\s+there\s+too,\s+with\s+the\s+reason'
+        $num | Should -Match '(?is)Omit\s+the\s+section\s+when\s+no\s+item\s+was\s+answered\s+or\s+withdrawn'
         $num | Should -Match '(?is)Keep\s+\*\*Needs\s+you\*\*\s+for\s+open\s+items\s+only'
     }
 }
