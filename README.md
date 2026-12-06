@@ -321,8 +321,8 @@ jobs:
     uses: IntelliTect-Samples/IntelliSDLC.ai/.github/workflows/sync-global-rules.yml@deployed
 ```
 
-It runs once when the file reaches `main` (rename the branch if your default
-branch is not `main`), then daily. Each run:
+It runs when the file lands or changes on `main`, then daily. If your default
+branch is not `main`, change `branches: [main]` to its name. Each run:
 
 1. takes `GLOBAL-INSTRUCTIONS.md` from the `deployed` branch -- the same
    commit every machine's plugin follows;
