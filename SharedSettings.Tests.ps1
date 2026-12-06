@@ -206,6 +206,13 @@ Describe 'Sync-SharedSettings.ps1' {
         $allow | Should -Contain $SharedRules[1]
     }
 
+    It 'keeps a restricted settings file restricted' -Skip:$IsWindows {
+        Set-TestSettings $H @{ permissions = @{ allow = @() } }
+        & chmod 600 (Get-SettingsFile $H)
+        Invoke-Sync $H -FakeBin $Fake.Bin | Out-Null
+        [int][System.IO.File]::GetUnixFileMode((Get-SettingsFile $H)) | Should -Be ([int][System.IO.UnixFileMode]'UserRead, UserWrite')
+    }
+
     It 'keeps date-like strings in unrelated keys exactly as they were' {
         Set-TestSettings $H @{ permissions = @{ allow = @() }; stamp = '2026-12-05T10:00:00.000+02:00' }
         Invoke-Sync $H -FakeBin $Fake.Bin | Out-Null
