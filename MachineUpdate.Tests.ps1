@@ -129,6 +129,42 @@ Describe 'Sync-DeployedClone' {
         Test-Path -LiteralPath (Join-Path $clone '.git/index.lock') | Should -BeFalse
     }
 
+    It 'clones again, and leaves a parent repository alone, when the clone has a broken .git' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        $first = Push-Deployed $repo 'one'
+        # The profile folder is itself a git repository, with uncommitted work.
+        $parent = Join-Path $dir 'profile'
+        Invoke-TestGit @('init', '--quiet', $parent) | Out-Null
+        Invoke-TestGit @('-C', $parent, 'config', 'user.email', 'test@example.com') | Out-Null
+        Invoke-TestGit @('-C', $parent, 'config', 'user.name', 'test') | Out-Null
+        Set-Content -LiteralPath (Join-Path $parent 'dotfile') -Value 'committed'
+        Invoke-TestGit @('-C', $parent, 'add', '.') | Out-Null
+        Invoke-TestGit @('-C', $parent, 'commit', '--quiet', '-m', 'dotfiles') | Out-Null
+        $parentHead = ((Invoke-TestGit @('-C', $parent, 'rev-parse', 'HEAD')) | Select-Object -Last 1).Trim()
+        Set-Content -LiteralPath (Join-Path $parent 'dotfile') -Value 'uncommitted edit'
+        $clone = Join-Path $parent 'clone'
+        New-Item -ItemType Directory -Path (Join-Path $clone '.git') -Force | Out-Null
+
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Should -Be $first
+
+        Get-Content -LiteralPath (Join-Path $clone 'file.txt') | Should -Be 'one'
+        ((Invoke-TestGit @('-C', $parent, 'rev-parse', 'HEAD')) | Select-Object -Last 1).Trim() | Should -Be $parentHead
+        Get-Content -LiteralPath (Join-Path $parent 'dotfile') | Should -Be 'uncommitted edit'
+    }
+
+    It 'clones again when the clone has an empty HEAD and no parent repository' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        Push-Deployed $repo 'one' | Out-Null
+        $clone = Join-Path $dir 'clone'
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
+        $second = Push-Deployed $repo 'two'
+        Set-Content -LiteralPath (Join-Path $clone '.git/HEAD') -Value ''
+
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Should -Be $second
+    }
+
     It 'throws, naming git, when the remote cannot be reached' {
         $dir = New-TestDir
         { Sync-DeployedClone -CloneDir (Join-Path $dir 'clone') -RemoteUrl (Join-Path $dir 'missing.git') } | Should -Throw '*git clone*'
@@ -237,6 +273,21 @@ Describe 'Update-PluginInstalls' {
         $results.Status | Should -Contain 'Failed'
     }
 
+    It 'reports an unreadable installed_plugins.json, and still updates the marketplace and the user install' {
+        $dir = New-TestDir
+        $config = Join-Path $dir '.claude'
+        New-Item -ItemType Directory -Path (Join-Path $config 'plugins') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $config 'plugins/installed_plugins.json') -Value '{ not json'
+        $fake = New-FakeClaude $dir
+
+        $results = @(Update-PluginInstalls -Claude $fake.Path -ConfigDir $config)
+
+        ($results | Where-Object Status -EQ 'Failed').Action | Should -Be 'read installed_plugins.json'
+        $calls = @(Get-Content -LiteralPath $fake.Log)
+        @($calls | Where-Object { $_ -like '*|plugin marketplace update intellisdlc-ai' }).Count | Should -Be 1
+        @($calls | Where-Object { $_ -like '*|plugin update intellisdlc@intellisdlc-ai' }).Count | Should -Be 1
+    }
+
     It 'reports a CLI that cannot start as Failed instead of throwing' {
         $dir = New-TestDir
         $results = @(Update-PluginInstalls -Claude (Join-Path $dir 'no-such-claude.ps1') -ConfigDir (Join-Path $dir '.claude'))
@@ -253,6 +304,7 @@ Describe 'The scheduled task' {
         $xml.Task.Actions.Exec.Arguments | Should -Match '-WindowStyle Hidden'
         $xml.Task.Actions.Exec.Arguments | Should -Match ([regex]::Escape('-File "C:\Data\IntelliSDLC.ai\Update-IntelliSDLC.ps1"'))
         $xml.Task.Triggers.LogonTrigger.UserId | Should -Be 'HOST\user'
+        $xml.Task.Triggers.LogonTrigger.Delay | Should -Be 'PT2M'
         $xml.Task.Triggers.TimeTrigger.Repetition.Interval | Should -Be 'PT4H'
         $xml.Task.Settings.MultipleInstancesPolicy | Should -Be 'IgnoreNew'
         $xml.Task.Settings.StartWhenAvailable | Should -Be 'true'
@@ -408,6 +460,17 @@ Describe 'Get-DeployedCommit' {
         Get-DeployedCommit -CachePath $cache -Now $now | Should -Be ('c' * 40)
     }
 
+    It 'asks GitHub, and rewrites the cache, when the cache time is not a date' {
+        $dir = New-TestDir
+        $cache = Join-Path $dir 'deployed.json'
+        $now = (Get-Date).ToUniversalTime()
+        @{ commit = ('c' * 40); checked = 'not a date' } | ConvertTo-Json | Set-Content -LiteralPath $cache
+        Mock -ModuleName MachineUpdate Invoke-LsRemote { 'd' * 40 }
+
+        Get-DeployedCommit -CachePath $cache -Now $now | Should -Be ('d' * 40)
+        (Get-Content -LiteralPath $cache -Raw | ConvertFrom-Json).commit | Should -Be ('d' * 40)
+    }
+
     It 'asks GitHub when the cache is older than an hour, and caches the answer' {
         $dir = New-TestDir
         $cache = Join-Path $dir 'deployed.json'
@@ -482,6 +545,13 @@ Describe 'Get-RulesVersionReport' {
     It 'shows unknown, and starts nothing, when GitHub cannot be reached' {
         $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed '' -Stamp $CurrentStamp -Now $Now -StartUpdate { throw 'should not start' }
         $report | Should -Be 'IntelliSDLC.ai rules: 174b5b2ff543 (deployed: unknown).'
+    }
+
+    It 'starts the updater when the stamp time is not a date' {
+        $stamp = @{ commit = $Deployed; updated = 'garbage'; ok = $true; steps = @() }
+        $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $Deployed -Stamp $stamp -Now $Now -StartUpdate { 'started the scheduled task' }
+        $report | Should -Match 'never run'
+        $report | Should -Match 'started the scheduled task'
     }
 
     It 'reads a stamp time that ConvertFrom-Json turned into a DateTime' {

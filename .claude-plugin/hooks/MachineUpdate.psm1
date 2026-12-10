@@ -103,6 +103,23 @@ function Invoke-Git {
     return $output
 }
 
+function Get-CloneCommit {
+    <#
+        The commit the clone in $CloneDir holds, or $null when $CloneDir is
+        not the top of a working git repository. A broken `.git` makes git
+        walk up to a parent repository, such as a dotfiles repo in the
+        profile folder; a non-empty --show-prefix catches that.
+    #>
+    param([Parameter(Mandatory)][string]$CloneDir)
+    if (-not (Test-Path -LiteralPath (Join-Path $CloneDir '.git'))) { return $null }
+    try {
+        $info = @(Invoke-Git @('-C', $CloneDir, 'rev-parse', '--show-prefix', 'HEAD'))
+        if ($info.Count -ne 2 -or "$($info[0])".Trim()) { return $null }
+        return "$($info[1])".Trim()
+    }
+    catch { return $null }
+}
+
 function Sync-DeployedClone {
     <#
         Make $CloneDir an exact copy of the `deployed` branch of $RemoteUrl:
@@ -121,7 +138,9 @@ function Sync-DeployedClone {
         New-Item -ItemType Directory -Path (Split-Path $CloneDir -Parent) -Force | Out-Null
         Invoke-Git @('clone', '--quiet', '--branch', $Branch, '--single-branch', $RemoteUrl, $CloneDir) | Out-Null
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $CloneDir '.git'))) { & $fresh }
+    # Never run fetch or reset unless the folder is its own repository: a
+    # broken clone inside another repository would reset that one.
+    if (-not (Get-CloneCommit -CloneDir $CloneDir)) { & $fresh }
     else {
         Invoke-Git @('-C', $CloneDir, 'fetch', '--quiet', $RemoteUrl, $Branch) | Out-Null
         try {
@@ -134,7 +153,9 @@ function Sync-DeployedClone {
             & $fresh
         }
     }
-    return ((Invoke-Git @('-C', $CloneDir, 'rev-parse', 'HEAD')) | Select-Object -Last 1).Trim()
+    $commit = Get-CloneCommit -CloneDir $CloneDir
+    if (-not $commit) { throw "$CloneDir is not a working clone after the update." }
+    return $commit
 }
 
 # ---------------------------------------------------------------------------
@@ -217,8 +238,15 @@ function Update-PluginInstalls {
         [Parameter(Mandatory)][string]$Claude,
         [Parameter(Mandatory)][string]$ConfigDir
     )
-    $installs = @(Get-PluginInstalls -ConfigDir $ConfigDir)
-    $userAction = if ($installs | Where-Object Scope -EQ 'user') {
+    $registryReadable = $true
+    try { $installs = @(Get-PluginInstalls -ConfigDir $ConfigDir) }
+    catch {
+        # Still refresh the marketplace and the user install below.
+        $registryReadable = $false
+        $installs = @()
+        [pscustomobject]@{ Action = 'read installed_plugins.json'; Status = 'Failed'; Detail = $_.Exception.Message }
+    }
+    $userAction = if (-not $registryReadable -or ($installs | Where-Object Scope -EQ 'user')) {
         @{ Name = 'plugin update (user)'; Args = @('plugin', 'update', $script:PluginId); Dir = $null }
     }
     else {
@@ -297,6 +325,7 @@ function New-UpdateTaskXml {
     <LogonTrigger>
       <Enabled>true</Enabled>
       <UserId>$(& $esc $UserId)</UserId>
+      <Delay>PT2M</Delay>
     </LogonTrigger>
     <TimeTrigger>
       <Repetition>
@@ -496,7 +525,9 @@ function ConvertTo-UtcTime {
     <# A stamp time: a string from JSON, or the DateTime ConvertFrom-Json makes of it. #>
     param($Value)
     if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
-    return [datetime]::Parse([string]$Value, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal)
+    $parsed = [datetime]::MinValue
+    if ([datetime]::TryParse([string]$Value, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$parsed)) { return $parsed }
+    return $null  # a bad value counts as missing
 }
 
 function Invoke-LsRemote {
@@ -533,8 +564,9 @@ function Get-DeployedCommit {
     param([Parameter(Mandatory)][string]$CachePath, [datetime]$Now = (Get-Date).ToUniversalTime())
     $cache = $null
     if (Test-Path -LiteralPath $CachePath) { try { $cache = Get-Content -LiteralPath $CachePath -Raw | ConvertFrom-Json -AsHashtable } catch { } }
-    if ($cache -is [System.Collections.IDictionary] -and $cache['checked']) {
-        $age = ($Now - (ConvertTo-UtcTime $cache['checked'])).TotalMinutes
+    $checked = if ($cache -is [System.Collections.IDictionary]) { ConvertTo-UtcTime $cache['checked'] }
+    if ($checked) {
+        $age = ($Now - $checked).TotalMinutes
         if ($cache['commit'] -and $age -lt $script:DeployedCacheMinutes) { return [string]$cache['commit'] }
         if (-not $cache['commit'] -and $age -lt $script:FailedLookupCacheMinutes) { return $null }
     }
@@ -587,9 +619,9 @@ function Get-RulesVersionReport {
     }
 
     $reason = $null
-    if (-not $Stamp -or -not $Stamp['updated']) { $reason = 'The machine updater has never run on this machine.' }
+    $updated = if ($Stamp) { ConvertTo-UtcTime $Stamp['updated'] }
+    if (-not $updated) { $reason = 'The machine updater has never run on this machine.' }
     else {
-        $updated = ConvertTo-UtcTime $Stamp['updated']
         if (($Now - $updated).TotalHours -gt 24) { $reason = "The machine updater last ran $($updated.ToString('yyyy-MM-dd HH:mm')) UTC." }
         elseif ($Stamp['ok'] -eq $false) {
             $failed = @($Stamp['steps'] | Where-Object { $_['status'] -eq 'Failed' } | ForEach-Object { $_['step'] }) -join ', '
@@ -609,7 +641,7 @@ function Get-RulesVersionReport {
     return $lines -join "`n"
 }
 
-Export-ModuleMember -Function Get-MachineUpdatePaths, Sync-DeployedClone, Find-ClaudeCli, Get-PluginInstalls,
+Export-ModuleMember -Function Get-MachineUpdatePaths, Get-CloneCommit, Sync-DeployedClone, Find-ClaudeCli, Get-PluginInstalls,
     Update-PluginInstalls, Get-StablePwshPath, New-UpdateTaskXml, Test-UpdateTaskCurrent, Register-UpdateTask,
     Start-UpdateTask, Invoke-UpdateStep, Write-UpdateStamp, Invoke-MachineUpdate, Get-DeployedCommit,
     Get-LoadedRulesCommit, Get-RulesVersionReport
