@@ -26,6 +26,7 @@ $script:Marketplace = 'intellisdlc-ai'
 $script:PluginId = 'intellisdlc@intellisdlc-ai'
 $script:TaskFullName = '\IntelliSDLC\Update'
 $script:TaskInterval = 'PT4H'
+$script:LogonDelay = 'PT2M'   # wait for the network after logon
 $script:DeployedCacheMinutes = 60
 $script:FailedLookupCacheMinutes = 5
 $script:LsRemoteTimeoutMs = 3000
@@ -98,6 +99,11 @@ function Invoke-Git {
     param([Parameter(Mandatory)][string[]]$Arguments)
     $env:GIT_TERMINAL_PROMPT = '0'
     $env:GCM_INTERACTIVE = 'never'
+    # A run started from a git hook or alias inherits these, and they would
+    # point every call at that repository instead of the one named by -C.
+    foreach ($name in 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY') {
+        Remove-Item -LiteralPath "env:$name" -ErrorAction SilentlyContinue
+    }
     $output = $null | & git -c credential.interactive=false @Arguments 2>&1
     if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') exited $LASTEXITCODE`: $($output -join ' ')" }
     return $output
@@ -125,8 +131,9 @@ function Sync-DeployedClone {
         Make $CloneDir an exact copy of the `deployed` branch of $RemoteUrl:
         clone it when missing, otherwise fetch and reset hard. The clone is
         the updater's own; local changes in it are discarded. A clone that a
-        killed run left broken is deleted and cloned again. Returns the
-        commit it now holds.
+        killed run left broken is cloned again beside it, and swapped in only
+        when that clone works, so a failed clone never removes the updater.
+        Returns the commit it now holds.
     #>
     param(
         [Parameter(Mandatory)][string]$CloneDir,
@@ -134,9 +141,19 @@ function Sync-DeployedClone {
         [string]$Branch = $script:Branch
     )
     $fresh = {
-        if (Test-Path -LiteralPath $CloneDir) { Remove-Item -LiteralPath $CloneDir -Recurse -Force }
+        $new = "$CloneDir.new"
+        $old = "$CloneDir.old"
+        foreach ($leftover in $new, $old) {
+            if (Test-Path -LiteralPath $leftover) { Remove-Item -LiteralPath $leftover -Recurse -Force }
+        }
         New-Item -ItemType Directory -Path (Split-Path $CloneDir -Parent) -Force | Out-Null
-        Invoke-Git @('clone', '--quiet', '--branch', $Branch, '--single-branch', $RemoteUrl, $CloneDir) | Out-Null
+        Invoke-Git @('clone', '--quiet', '--branch', $Branch, '--single-branch', $RemoteUrl, $new) | Out-Null
+        if (-not (Get-CloneCommit -CloneDir $new)) { throw "The new clone in $new does not work." }
+        # A rename fails as a whole when a file is locked, so the old copy
+        # stays usable until the new one is in place.
+        if (Test-Path -LiteralPath $CloneDir) { Move-Item -LiteralPath $CloneDir -Destination $old }
+        Move-Item -LiteralPath $new -Destination $CloneDir
+        Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
     }
     # Never run fetch or reset unless the folder is its own repository: a
     # broken clone inside another repository would reset that one.
@@ -215,6 +232,7 @@ function Get-PluginInstalls {
     $path = Join-Path $ConfigDir 'plugins/installed_plugins.json'
     if (-not (Test-Path -LiteralPath $path)) { return }
     $registry = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+    if ($registry -isnot [System.Collections.IDictionary]) { throw "$path does not hold a JSON object." }
     $plugins = if ($registry -is [System.Collections.IDictionary] -and $registry.Contains('plugins')) { $registry['plugins'] } else { $registry }
     if ($plugins -isnot [System.Collections.IDictionary] -or -not $plugins.Contains($PluginId)) { return }
     foreach ($install in @($plugins[$PluginId])) {
@@ -325,7 +343,7 @@ function New-UpdateTaskXml {
     <LogonTrigger>
       <Enabled>true</Enabled>
       <UserId>$(& $esc $UserId)</UserId>
-      <Delay>PT2M</Delay>
+      <Delay>$script:LogonDelay</Delay>
     </LogonTrigger>
     <TimeTrigger>
       <Repetition>
@@ -372,9 +390,11 @@ function Test-UpdateTaskCurrent {
     $command = $xml.SelectSingleNode('//t:Exec/t:Command', $ns)
     $arguments = $xml.SelectSingleNode('//t:Exec/t:Arguments', $ns)
     $interval = $xml.SelectSingleNode('//t:TimeTrigger/t:Repetition/t:Interval', $ns)
-    if (-not $command -or -not $arguments -or -not $interval) { return $false }
+    $delay = $xml.SelectSingleNode('//t:LogonTrigger/t:Delay', $ns)
+    if (-not $command -or -not $arguments -or -not $interval -or -not $delay) { return $false }
     return (Test-SamePath $command.InnerText $PwshPath) -and (Test-Path -LiteralPath $command.InnerText) -and
-        $arguments.InnerText.Contains("-File `"$ScriptPath`"") -and $interval.InnerText -eq $script:TaskInterval
+        $arguments.InnerText.Contains("-File `"$ScriptPath`"") -and $interval.InnerText -eq $script:TaskInterval -and
+        $delay.InnerText -eq $script:LogonDelay
 }
 
 function Register-UpdateTask {
@@ -410,11 +430,12 @@ function Start-UpdateTask {
         the caller does not wait for it.
     #>
     param([Parameter(Mandatory)][pscustomobject]$Paths)
+    # The task runs this file; without it, a task that starts is no help.
+    $script = Join-Path $Paths.CloneDir 'Update-IntelliSDLC.ps1'
+    if (-not (Test-Path -LiteralPath $script)) { return $null }
     if (Test-IsWindows) {
         if ((Invoke-Schtasks @('/Run', '/TN', $script:TaskFullName)).ExitCode -eq 0) { return 'started the scheduled task' }
     }
-    $script = Join-Path $Paths.CloneDir 'Update-IntelliSDLC.ps1'
-    if (-not (Test-Path -LiteralPath $script)) { return $null }
     $pwsh = (Get-Process -Id $PID).Path
     New-Item -ItemType Directory -Path $Paths.ConfigDir -Force | Out-Null
     $start = @{
@@ -584,9 +605,7 @@ function Get-LoadedRulesCommit {
     param([Parameter(Mandatory)][string]$PluginRoot)
     $leaf = Split-Path $PluginRoot -Leaf
     if ($leaf -match '^[0-9a-f]{12,40}$') { return $leaf }
-    $head = & git -C $PluginRoot rev-parse HEAD 2>$null
-    if ($LASTEXITCODE -eq 0 -and $head) { return ($head | Select-Object -Last 1).Trim() }
-    return $null
+    return Get-CloneCommit -CloneDir $PluginRoot
 }
 
 function Test-SameCommit {
@@ -624,7 +643,8 @@ function Get-RulesVersionReport {
     else {
         if (($Now - $updated).TotalHours -gt 24) { $reason = "The machine updater last ran $($updated.ToString('yyyy-MM-dd HH:mm')) UTC." }
         elseif ($Stamp['ok'] -eq $false) {
-            $failed = @($Stamp['steps'] | Where-Object { $_['status'] -eq 'Failed' } | ForEach-Object { $_['step'] }) -join ', '
+            $failed = @($Stamp['steps'] | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['status'] -eq 'Failed' } | ForEach-Object { $_['step'] }) -join ', '
+            if (-not $failed) { $failed = 'unknown step' }
             $reason = "The machine updater's last run failed: $failed. See intellisdlc-update.log in the Claude configuration folder."
         }
         elseif ($Deployed -and -not (Test-SameCommit ([string]$Stamp['commit']) $Deployed)) {
