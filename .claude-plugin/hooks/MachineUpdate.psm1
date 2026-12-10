@@ -137,7 +137,7 @@ function Move-Folder {
     [System.IO.Directory]::Move($Path, $Destination)
 }
 
-function Get-SetAsideClones {
+function Get-SetAsideClone {
     <# The set-aside copies this module makes ("<leaf>.old-<8 hex>"), newest first. Nothing else matches. #>
     param([Parameter(Mandatory)][string]$CloneDir)
     $parent = Split-Path $CloneDir -Parent
@@ -150,18 +150,18 @@ function Get-SetAsideClones {
 function Repair-CloneFolder {
     <#
         Finish or undo a swap that a killed run left half done: when the
-        clone folder is missing, move in the verified new clone
-        ($CloneDir.new), or else the newest set-aside copy that holds the
-        updater. With -Cleanup, also delete leftover set-aside and half-made
-        copies, best-effort: a locked one stays for a later run. Only the
-        updater cleans up; the session hook only restores, so it never
-        deletes a clone that a running updater is still making.
+        clone folder is missing, move back the newest set-aside copy that
+        holds the updater. With -AsUpdater (the updater itself, not the
+        session hook), prefer a verified new clone ($CloneDir.new), and
+        delete leftover set-aside and half-made copies, best-effort: a locked
+        one stays for a later run. The hook never touches $CloneDir.new, which
+        a running updater may still be making.
     #>
-    param([Parameter(Mandatory)][string]$CloneDir, [switch]$Cleanup)
+    param([Parameter(Mandatory)][string]$CloneDir, [switch]$AsUpdater)
     $new = "$CloneDir.new"
-    $setAside = @(Get-SetAsideClones -CloneDir $CloneDir)
+    $setAside = @(Get-SetAsideClone -CloneDir $CloneDir)
     if (-not (Test-Path -LiteralPath $CloneDir)) {
-        if ((Test-Path -LiteralPath (Join-Path $new 'Update-IntelliSDLC.ps1')) -and (Get-CloneCommit -CloneDir $new)) {
+        if ($AsUpdater -and (Test-Path -LiteralPath (Join-Path $new 'Update-IntelliSDLC.ps1')) -and (Get-CloneCommit -CloneDir $new)) {
             Move-Folder -Path $new -Destination $CloneDir
         }
         else {
@@ -169,7 +169,7 @@ function Repair-CloneFolder {
             if ($keep) { Move-Folder -Path $keep.FullName -Destination $CloneDir }
         }
     }
-    if (-not $Cleanup -or -not (Test-Path -LiteralPath $CloneDir)) { return }
+    if (-not $AsUpdater -or -not (Test-Path -LiteralPath $CloneDir)) { return }
     foreach ($leftover in @($setAside | ForEach-Object FullName) + $new) {
         if ($leftover -and (Test-Path -LiteralPath $leftover)) {
             Remove-Item -LiteralPath $leftover -Recurse -Force -ErrorAction SilentlyContinue
@@ -209,7 +209,7 @@ function Sync-DeployedClone {
         }
         Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
     }
-    Repair-CloneFolder -CloneDir $CloneDir -Cleanup
+    Repair-CloneFolder -CloneDir $CloneDir -AsUpdater
     # Never run fetch or reset unless the folder is its own repository: a
     # broken clone inside another repository would reset that one.
     if (-not (Get-CloneCommit -CloneDir $CloneDir)) { & $fresh }
