@@ -40,24 +40,36 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '.claude-plugin/hooks/MachineUpdate.psm1') -Force
 $paths = Get-MachineUpdatePaths
 
-$before = if (Test-Path -LiteralPath (Join-Path $paths.CloneDir '.git')) { (& git -C $paths.CloneDir rev-parse HEAD 2>$null) }
-try {
-    $commit = Sync-DeployedClone -CloneDir $paths.CloneDir
-}
-catch {
-    $step = [pscustomobject]@{ Step = 'clone'; Status = 'Failed'; Detail = $_.Exception.Message }
-    $previous = if ($before) { "$before".Trim() } else { '' }
-    Write-UpdateStamp -Paths $paths -Commit $previous -Steps @($step) | Out-Null
-    Write-Error "Could not update $($paths.CloneDir): $($_.Exception.Message)" -ErrorAction Continue
+function Stop-WithFailedStamp([string]$Step, [string]$Message, [string]$Commit) {
+    Write-UpdateStamp -Paths $paths -Commit $Commit -Steps @([pscustomobject]@{ Step = $Step; Status = 'Failed'; Detail = $Message }) | Out-Null
+    Write-Error $Message -ErrorAction Continue
     exit 1
 }
 
-# Run the dedicated clone's own copy of this script: the first run from
-# another clone, and any run whose fetch brought a new commit.
-$self = [System.IO.Path]::GetFullPath($PSScriptRoot)
-if ($self -ne $paths.CloneDir -or "$before".Trim() -ne $commit) {
+$before = ''
+try {
+    if (Test-Path -LiteralPath (Join-Path $paths.CloneDir '.git')) {
+        $before = "$(& git -C $paths.CloneDir rev-parse HEAD 2>$null)".Trim()
+    }
+    $commit = Sync-DeployedClone -CloneDir $paths.CloneDir
+}
+catch {
+    Stop-WithFailedStamp 'clone' "Could not update $($paths.CloneDir): $($_.Exception.Message)" $before
+}
+
+# Hand over to the dedicated clone's own copy of this script: on the first
+# run from another clone, and when the fetch brought a new commit. The
+# handed-over run finds the clone already at that commit, so it does the
+# work itself: at most one hand-over per run.
+$cloneScript = Join-Path $paths.CloneDir 'Update-IntelliSDLC.ps1'
+if (-not (Test-Path -LiteralPath $cloneScript -PathType Leaf)) {
+    Stop-WithFailedStamp 'clone' "The deployed branch has no Update-IntelliSDLC.ps1 yet (commit $commit). Run this again after the deploy that adds it." $commit
+}
+$isCloneCopy = [string]::Equals([System.IO.Path]::GetFullPath($PSCommandPath), [System.IO.Path]::GetFullPath($cloneScript),
+    $(if ($IsLinux) { [System.StringComparison]::Ordinal } else { [System.StringComparison]::OrdinalIgnoreCase }))
+if (-not $isCloneCopy -or $before -ne $commit) {
     $pwsh = (Get-Process -Id $PID).Path
-    & $pwsh -NoProfile -NonInteractive -File (Join-Path $paths.CloneDir 'Update-IntelliSDLC.ps1')
+    $null | & $pwsh -NoProfile -NonInteractive -File $cloneScript
     exit $LASTEXITCODE
 }
 

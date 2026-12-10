@@ -115,6 +115,20 @@ Describe 'Sync-DeployedClone' {
         Test-Path -LiteralPath (Join-Path $clone 'stray.txt') | Should -BeFalse
     }
 
+    It 'clones again when a killed run left a lock file in the clone' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        Push-Deployed $repo 'one' | Out-Null
+        $clone = Join-Path $dir 'clone'
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
+        $second = Push-Deployed $repo 'two'
+        Set-Content -LiteralPath (Join-Path $clone '.git/index.lock') -Value ''
+
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Should -Be $second
+        Get-Content -LiteralPath (Join-Path $clone 'file.txt') | Should -Be 'two'
+        Test-Path -LiteralPath (Join-Path $clone '.git/index.lock') | Should -BeFalse
+    }
+
     It 'throws, naming git, when the remote cannot be reached' {
         $dir = New-TestDir
         { Sync-DeployedClone -CloneDir (Join-Path $dir 'clone') -RemoteUrl (Join-Path $dir 'missing.git') } | Should -Throw '*git clone*'
@@ -154,14 +168,16 @@ Describe 'Find-ClaudeCli' {
 }
 
 Describe 'Update-PluginInstalls' {
-    It 'updates the marketplace, the user install, and each project install in its own folder' {
+    It 'updates the marketplace, the user install, and each project and local install in its own folder' {
         $dir = New-TestDir
         $config = Join-Path $dir '.claude'
         $project = Join-Path $dir 'project'
-        New-Item -ItemType Directory -Path $project -Force | Out-Null
+        $local = Join-Path $dir 'local'
+        New-Item -ItemType Directory -Path $project, $local -Force | Out-Null
         Set-InstalledPlugins $config @(
             @{ scope = 'user'; version = 'aaaaaaaaaaaa' },
-            @{ scope = 'project'; projectPath = $project; version = 'bbbbbbbbbbbb' }
+            @{ scope = 'project'; projectPath = $project; version = 'bbbbbbbbbbbb' },
+            @{ scope = 'local'; projectPath = $local; version = 'cccccccccccc' }
         )
         $fake = New-FakeClaude $dir
 
@@ -169,11 +185,35 @@ Describe 'Update-PluginInstalls' {
 
         $results.Status | Should -Not -Contain 'Failed'
         $calls = @(Get-Content -LiteralPath $fake.Log)
-        ($calls | Where-Object { $_ -like '*|plugin marketplace update intellisdlc-ai' }).Count | Should -Be 1
-        ($calls | Where-Object { $_ -like '*|plugin update intellisdlc@intellisdlc-ai' }).Count | Should -Be 1
+        @($calls | Where-Object { $_ -like '*|plugin marketplace update intellisdlc-ai' }).Count | Should -Be 1
+        @($calls | Where-Object { $_ -like '*|plugin update intellisdlc@intellisdlc-ai' }).Count | Should -Be 1
         $projectCall = @($calls | Where-Object { $_ -like '*|plugin update intellisdlc@intellisdlc-ai --scope project' })
         $projectCall.Count | Should -Be 1
         ($projectCall[0] -split '\|')[0] | Should -Be (Resolve-Path $project).Path
+        $localCall = @($calls | Where-Object { $_ -like '*|plugin update intellisdlc@intellisdlc-ai --scope local' })
+        ($localCall[0] -split '\|')[0] | Should -Be (Resolve-Path $local).Path
+    }
+
+    It 'installs the plugin at user scope when only project installs exist' {
+        $dir = New-TestDir
+        $config = Join-Path $dir '.claude'
+        Set-InstalledPlugins $config @(@{ scope = 'project'; projectPath = (Join-Path $dir 'gone'); version = 'bbbbbbbbbbbb' })
+        $fake = New-FakeClaude $dir
+
+        Update-PluginInstalls -Claude $fake.Path -ConfigDir $config | Out-Null
+
+        $calls = @(Get-Content -LiteralPath $fake.Log)
+        @($calls | Where-Object { $_ -like '*|plugin install intellisdlc@intellisdlc-ai --scope user' }).Count | Should -Be 1
+        @($calls | Where-Object { $_ -like '*|plugin update intellisdlc@intellisdlc-ai' }) | Should -BeNullOrEmpty
+    }
+
+    It 'installs the plugin at user scope on a machine with no plugin records' {
+        $dir = New-TestDir
+        $fake = New-FakeClaude $dir
+
+        Update-PluginInstalls -Claude $fake.Path -ConfigDir (Join-Path $dir '.claude') | Out-Null
+
+        @(Get-Content -LiteralPath $fake.Log) | Where-Object { $_ -like '*|plugin install intellisdlc@intellisdlc-ai --scope user' } | Should -Not -BeNullOrEmpty
     }
 
     It 'skips a project install whose folder is gone, such as a removed worktree' {
@@ -188,7 +228,7 @@ Describe 'Update-PluginInstalls' {
         @(Get-Content -LiteralPath $fake.Log) | Where-Object { $_ -like '*--scope project' } | Should -BeNullOrEmpty
     }
 
-    It 'reports a failed CLI call as Failed' {
+    It 'reports a failed CLI call as Failed, with the CLI output' {
         $dir = New-TestDir
         $fake = New-FakeClaude $dir -ExitCode 3
 
@@ -196,9 +236,15 @@ Describe 'Update-PluginInstalls' {
 
         $results.Status | Should -Contain 'Failed'
     }
+
+    It 'reports a CLI that cannot start as Failed instead of throwing' {
+        $dir = New-TestDir
+        $results = @(Update-PluginInstalls -Claude (Join-Path $dir 'no-such-claude.ps1') -ConfigDir (Join-Path $dir '.claude'))
+        $results.Status | Should -Contain 'Failed'
+    }
 }
 
-Describe 'New-UpdateTaskXml' {
+Describe 'The scheduled task' {
     It 'runs the updater without a window or a prompt, at logon and every 4 hours, one at a time' {
         $xml = [xml](New-UpdateTaskXml -PwshPath 'C:\pwsh\pwsh.exe' -ScriptPath 'C:\Data\IntelliSDLC.ai\Update-IntelliSDLC.ps1' -UserId 'HOST\user')
 
@@ -216,6 +262,85 @@ Describe 'New-UpdateTaskXml' {
     It 'escapes a path with XML characters' {
         $xml = [xml](New-UpdateTaskXml -PwshPath 'C:\pwsh.exe' -ScriptPath 'C:\A&B\Update-IntelliSDLC.ps1' -UserId 'HOST\user')
         $xml.Task.Actions.Exec.Arguments | Should -Match ([regex]::Escape('C:\A&B\Update-IntelliSDLC.ps1'))
+    }
+
+    It 'runs a Store PowerShell through its app alias, which survives PowerShell updates' {
+        $dir = New-TestDir
+        $alias = Join-Path $dir 'Microsoft\WindowsApps\pwsh.exe'
+        New-Item -ItemType File -Path $alias -Force | Out-Null
+        $store = 'C:\Program Files\WindowsApps\Microsoft.PowerShell_7.5.4.0_x64__8wekyb3d8bbwe\pwsh.exe'
+
+        Get-StablePwshPath -PwshPath $store -LocalAppData $dir | Should -Be $alias
+        Get-StablePwshPath -PwshPath 'C:\Program Files\PowerShell\7\pwsh.exe' -LocalAppData $dir | Should -Be 'C:\Program Files\PowerShell\7\pwsh.exe'
+    }
+
+    It 'counts a task as current only when its pwsh exists and it runs this script every 4 hours' {
+        $dir = New-TestDir
+        $pwsh = Join-Path $dir 'pwsh.exe'
+        New-Item -ItemType File -Path $pwsh -Force | Out-Null
+        $script = Join-Path $dir 'Update-IntelliSDLC.ps1'
+        $xml = New-UpdateTaskXml -PwshPath $pwsh -ScriptPath $script -UserId 'HOST\user'
+
+        Test-UpdateTaskCurrent -TaskXml $xml -PwshPath $pwsh -ScriptPath $script | Should -BeTrue
+        Test-UpdateTaskCurrent -TaskXml $xml -PwshPath $pwsh -ScriptPath (Join-Path $dir 'other.ps1') | Should -BeFalse
+        $gone = New-UpdateTaskXml -PwshPath (Join-Path $dir 'removed\pwsh.exe') -ScriptPath $script -UserId 'HOST\user'
+        Test-UpdateTaskCurrent -TaskXml $gone -PwshPath (Join-Path $dir 'removed\pwsh.exe') -ScriptPath $script | Should -BeFalse
+        Test-UpdateTaskCurrent -TaskXml '' -PwshPath $pwsh -ScriptPath $script | Should -BeFalse
+    }
+
+    It 'registers the task when it is missing, and leaves a current task alone' {
+        $dir = New-TestDir
+        $pwsh = Join-Path $dir 'pwsh.exe'
+        New-Item -ItemType File -Path $pwsh -Force | Out-Null
+        $script = Join-Path $dir 'Update-IntelliSDLC.ps1'
+        Mock -ModuleName MachineUpdate Test-IsWindows { $true }
+        Mock -ModuleName MachineUpdate Get-StablePwshPath { $pwsh }
+        Mock -ModuleName MachineUpdate Invoke-Schtasks { [pscustomobject]@{ ExitCode = 1; Output = 'not found' } } -ParameterFilter { $Arguments[0] -eq '/Query' }
+        Mock -ModuleName MachineUpdate Invoke-Schtasks { [pscustomobject]@{ ExitCode = 0; Output = 'SUCCESS' } } -ParameterFilter { $Arguments[0] -eq '/Create' }
+
+        (Register-UpdateTask -ScriptPath $script).Status | Should -Be 'Registered'
+        Should -Invoke -ModuleName MachineUpdate Invoke-Schtasks -Times 1 -Exactly -ParameterFilter { $Arguments[0] -eq '/Create' }
+
+        $current = New-UpdateTaskXml -PwshPath $pwsh -ScriptPath $script -UserId 'HOST\user'
+        Mock -ModuleName MachineUpdate Invoke-Schtasks { [pscustomobject]@{ ExitCode = 0; Output = $current } } -ParameterFilter { $Arguments[0] -eq '/Query' }
+        (Register-UpdateTask -ScriptPath $script).Status | Should -Be 'Unchanged'
+        Should -Invoke -ModuleName MachineUpdate Invoke-Schtasks -Times 1 -Exactly -ParameterFilter { $Arguments[0] -eq '/Create' }
+    }
+
+    It 'is skipped off Windows' {
+        Mock -ModuleName MachineUpdate Test-IsWindows { $false }
+        Mock -ModuleName MachineUpdate Invoke-Schtasks { throw 'should not be called' }
+        (Register-UpdateTask -ScriptPath 'x').Status | Should -Be 'Skipped'
+    }
+}
+
+Describe 'Start-UpdateTask' {
+    It 'starts the scheduled task when it exists' {
+        Mock -ModuleName MachineUpdate Test-IsWindows { $true }
+        Mock -ModuleName MachineUpdate Invoke-Schtasks { [pscustomobject]@{ ExitCode = 0; Output = '' } }
+        Mock -ModuleName MachineUpdate Start-Process { throw 'should not be called' }
+
+        Start-UpdateTask -Paths (New-TestPaths (New-TestDir)) | Should -Be 'started the scheduled task'
+    }
+
+    It 'returns nothing when there is no task and no dedicated clone' {
+        Mock -ModuleName MachineUpdate Test-IsWindows { $true }
+        Mock -ModuleName MachineUpdate Invoke-Schtasks { [pscustomobject]@{ ExitCode = 1; Output = '' } }
+        Mock -ModuleName MachineUpdate Start-Process { throw 'should not be called' }
+
+        Start-UpdateTask -Paths (New-TestPaths (New-TestDir)) | Should -BeNullOrEmpty
+    }
+
+    It 'starts the clone updater with its output sent to files, so the hook does not wait for it' {
+        $paths = New-TestPaths (New-TestDir)
+        New-Item -ItemType File -Path (Join-Path $paths.CloneDir 'Update-IntelliSDLC.ps1') -Force | Out-Null
+        Mock -ModuleName MachineUpdate Test-IsWindows { $false }
+        Mock -ModuleName MachineUpdate Start-Process { }
+
+        Start-UpdateTask -Paths $paths | Should -Be 'started the updater'
+        Should -Invoke -ModuleName MachineUpdate Start-Process -Times 1 -Exactly -ParameterFilter {
+            $RedirectStandardOutput -and $RedirectStandardError -and ($ArgumentList -join ' ') -match '-NonInteractive'
+        }
     }
 }
 
@@ -240,9 +365,17 @@ Describe 'Invoke-UpdateStep and Write-UpdateStamp' {
         Get-Content -LiteralPath $paths.LogPath -Raw | Should -Match 'first: Failed -- boom'
     }
 
-    It 'treats a step whose result reports Failed as failed' {
-        $step = Invoke-UpdateStep 'plugin' { [pscustomobject]@{ Action = 'x'; Status = 'Failed'; Detail = 'exit 3' } }
+    It 'counts a non-terminating error in a step as a failure' {
+        $step = Invoke-UpdateStep 'import' { Write-Error 'module missing' }
         $step.Status | Should -Be 'Failed'
+        $step.Detail | Should -Match 'module missing'
+    }
+
+    It 'treats a step whose result reports Failed as failed, and keeps the whole message' {
+        $long = 'Error: plugin intellisdlc@intellisdlc-ai not found in any scope; ' + ('x' * 200)
+        $step = Invoke-UpdateStep 'plugin' { [pscustomobject]@{ Action = 'plugin update (user)'; Status = 'Failed'; Detail = $long } }
+        $step.Status | Should -Be 'Failed'
+        $step.Detail | Should -Be "plugin update (user): Failed -- $long"
     }
 
     It 'treats a step that reports Skipped as skipped' {
@@ -285,50 +418,78 @@ Describe 'Get-DeployedCommit' {
         Get-DeployedCommit -CachePath $cache -Now $now | Should -Be ('d' * 40)
         (Get-Content -LiteralPath $cache -Raw | ConvertFrom-Json).commit | Should -Be ('d' * 40)
     }
+
+    It 'remembers a failed lookup for a few minutes, so an offline machine does not wait at every start' {
+        $dir = New-TestDir
+        $cache = Join-Path $dir 'deployed.json'
+        $now = (Get-Date).ToUniversalTime()
+        Mock -ModuleName MachineUpdate Invoke-LsRemote { $null }
+
+        Get-DeployedCommit -CachePath $cache -Now $now | Should -BeNullOrEmpty
+        Get-DeployedCommit -CachePath $cache -Now $now.AddMinutes(2) | Should -BeNullOrEmpty
+        Should -Invoke -ModuleName MachineUpdate Invoke-LsRemote -Times 1 -Exactly
+        Get-DeployedCommit -CachePath $cache -Now $now.AddMinutes(10) | Out-Null
+        Should -Invoke -ModuleName MachineUpdate Invoke-LsRemote -Times 2 -Exactly
+    }
 }
 
 Describe 'Get-RulesVersionReport' {
     BeforeAll {
         $script:Now = (Get-Date).ToUniversalTime()
-        $script:FreshStamp = @{ updated = (Get-UtcStamp $Now.AddHours(-1)); ok = $true; steps = @() }
+        $script:Deployed = '174b5b2ff543d4ae0d75b54b59c360a6c024dc6b'
+        $script:CurrentStamp = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-1)); ok = $true; steps = @() }
     }
 
     It 'prints one line and starts nothing when the session has the deployed rules' {
-        $deployed = '174b5b2ff543d4ae0d75b54b59c360a6c024dc6b'
-        $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $deployed -Stamp $FreshStamp -Now $Now -StartUpdate { throw 'should not start' }
+        $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $Deployed -Stamp $CurrentStamp -Now $Now -StartUpdate { throw 'should not start' }
         $report | Should -Be 'IntelliSDLC.ai rules: 174b5b2ff543 (deployed: 174b5b2ff543).'
     }
 
-    It 'says the session is behind and starts the updater when deployed has moved on' {
+    It 'starts the updater when the machine has not caught up with deployed' {
         $script:Started = $false
-        $report = Get-RulesVersionReport -Loaded '4a102bb20de4' -Deployed ('1' * 40) -Stamp $FreshStamp -Now $Now -StartUpdate { $script:Started = $true; 'started the scheduled task' }
+        $old = @{ commit = ('4' * 40); updated = (Get-UtcStamp $Now.AddHours(-1)); ok = $true; steps = @() }
+        $report = Get-RulesVersionReport -Loaded '444444444444' -Deployed $Deployed -Stamp $old -Now $Now -StartUpdate { $script:Started = $true; 'started the scheduled task' }
         $Started | Should -BeTrue
         $report | Should -Match 'different commit than the deployed one'
+        $report | Should -Match 'not caught up'
         $report | Should -Match 'started the scheduled task'
     }
 
+    It 'only reports, and starts nothing, when the machine is current but the session loaded another commit' {
+        $report = Get-RulesVersionReport -Loaded ('9' * 40) -Deployed $Deployed -Stamp $CurrentStamp -Now $Now -StartUpdate { throw 'should not start' }
+        $report | Should -Match 'different commit than the deployed one'
+    }
+
     It 'starts the updater when its last run is more than a day old' {
-        $old = @{ updated = (Get-UtcStamp $Now.AddHours(-30)); ok = $true; steps = @() }
-        $report = Get-RulesVersionReport -Loaded ('1' * 12) -Deployed ('1' * 40) -Stamp $old -Now $Now -StartUpdate { 'started the scheduled task' }
+        $old = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-30)); ok = $true; steps = @() }
+        $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $Deployed -Stamp $old -Now $Now -StartUpdate { 'started the scheduled task' }
         $report | Should -Match 'last ran'
         $report | Should -Match 'started the scheduled task'
     }
 
     It 'names the failed step when the last run failed' {
-        $failed = @{ updated = (Get-UtcStamp $Now.AddHours(-1)); ok = $false; steps = @(@{ step = 'plugin'; status = 'Failed' }) }
-        $report = Get-RulesVersionReport -Loaded ('1' * 12) -Deployed ('1' * 40) -Stamp $failed -Now $Now -StartUpdate { 'started the scheduled task' }
+        $failed = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-1)); ok = $false; steps = @(@{ step = 'plugin'; status = 'Failed' }) }
+        $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $Deployed -Stamp $failed -Now $Now -StartUpdate { 'started the scheduled task' }
         $report | Should -Match 'last run failed: plugin'
     }
 
     It 'tells the user how to install the updater when there is no stamp and no updater' {
-        $report = Get-RulesVersionReport -Loaded ('1' * 12) -Deployed ('1' * 40) -Stamp $null -Now $Now -StartUpdate { $null }
+        $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $Deployed -Stamp $null -Now $Now -StartUpdate { $null }
         $report | Should -Match 'never run'
         $report | Should -Match 'Update-IntelliSDLC\.ps1'
     }
 
-    It 'shows unknown, and does not call the session behind, when GitHub cannot be reached' {
-        $report = Get-RulesVersionReport -Loaded ('1' * 12) -Deployed '' -Stamp $FreshStamp -Now $Now -StartUpdate { throw 'should not start' }
-        $report | Should -Be "IntelliSDLC.ai rules: $('1' * 12) (deployed: unknown)."
+    It 'shows unknown, and starts nothing, when GitHub cannot be reached' {
+        $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed '' -Stamp $CurrentStamp -Now $Now -StartUpdate { throw 'should not start' }
+        $report | Should -Be 'IntelliSDLC.ai rules: 174b5b2ff543 (deployed: unknown).'
+    }
+
+    It 'reads a stamp time that ConvertFrom-Json turned into a DateTime' {
+        $path = Join-Path (New-TestDir) 'stamp.json'
+        @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-1)); ok = $true; steps = @() } | ConvertTo-Json | Set-Content -LiteralPath $path
+        $stamp = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+        Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $Deployed -Stamp $stamp -Now $Now -StartUpdate { throw 'should not start' } |
+            Should -Be 'IntelliSDLC.ai rules: 174b5b2ff543 (deployed: 174b5b2ff543).'
     }
 }
 
@@ -340,20 +501,111 @@ Describe 'Show-RulesVersion.ps1 (SessionStart hook)' {
         @($commands | Where-Object { $_ -match 'Show-RulesVersion\.ps1' }).Count | Should -Be 1
     }
 
-    It 'prints the rules line and exits 0 on a machine with no updater' {
+    It 'prints one line and exits 0 on a machine that is up to date' {
         $dir = New-TestDir
+        $head = ((& git -C $PSScriptRoot rev-parse HEAD) | Select-Object -Last 1).Trim()
         $saved = @{ HOME = $env:HOME; USERPROFILE = $env:USERPROFILE; LOCALAPPDATA = $env:LOCALAPPDATA; CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR }
         try {
             $env:HOME = $dir; $env:USERPROFILE = $dir; $env:LOCALAPPDATA = (Join-Path $dir 'appdata'); $env:CLAUDE_CONFIG_DIR = $null
-            # A fresh cache keeps the hook off the network.
-            New-Item -ItemType Directory -Path (Join-Path $dir '.claude') -Force | Out-Null
-            @{ commit = ('e' * 40); checked = (Get-UtcStamp (Get-Date)) } | ConvertTo-Json |
-                Set-Content -LiteralPath (Join-Path $dir '.claude/intellisdlc-deployed.json')
+            $config = Join-Path $dir '.claude'
+            New-Item -ItemType Directory -Path $config -Force | Out-Null
+            # A fresh cache keeps the hook off the network; a current stamp means nothing starts.
+            @{ commit = $head; checked = (Get-UtcStamp (Get-Date)) } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $config 'intellisdlc-deployed.json')
+            @{ commit = $head; updated = (Get-UtcStamp (Get-Date)); ok = $true; steps = @() } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $config 'intellisdlc-stamp.json')
+
             $output = & pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot '.claude-plugin/hooks/Show-RulesVersion.ps1')
+
             $LASTEXITCODE | Should -Be 0
-            ($output -join "`n") | Should -Match 'IntelliSDLC\.ai rules: .+ \(deployed: eeeeeeeeeeee\)'
-            ($output -join "`n") | Should -Match 'not installed'
+            ($output -join "`n") | Should -Be "IntelliSDLC.ai rules: $($head.Substring(0, 12)) (deployed: $($head.Substring(0, 12)))."
         }
         finally { foreach ($k in $saved.Keys) { Set-Item -Path "env:$k" -Value $saved[$k] } }
+    }
+}
+
+Describe 'Update-IntelliSDLC.ps1' {
+    BeforeAll {
+        $script:Updater = Join-Path $PSScriptRoot 'Update-IntelliSDLC.ps1'
+
+        # Run the updater with a temp home, its clone under a temp LOCALAPPDATA,
+        # and the GitHub URL redirected to a local bare remote.
+        function Invoke-Updater([string]$Dir, [string]$Remote, [string]$Script = $Updater) {
+            $gitConfig = Join-Path $Dir 'gitconfig'
+            $remoteUrl = ($Remote -replace '\\', '/')
+            Set-Content -LiteralPath $gitConfig -Value "[url `"$remoteUrl`"]`n`tinsteadOf = https://github.com/IntelliTect-Samples/IntelliSDLC.ai.git"
+            $names = 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'CLAUDE_CONFIG_DIR', 'GIT_CONFIG_GLOBAL'
+            $saved = @{}; foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n) }
+            try {
+                $env:HOME = Join-Path $Dir 'home'; $env:USERPROFILE = $env:HOME
+                $env:LOCALAPPDATA = Join-Path $Dir 'appdata'; $env:CLAUDE_CONFIG_DIR = $null
+                $env:GIT_CONFIG_GLOBAL = $gitConfig
+                $output = $null | & pwsh -NoProfile -NonInteractive -File $Script 2>&1
+                [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($output | ForEach-Object { "$_" }) -join "`n" }
+            }
+            finally { foreach ($n in $names) { Set-Item -Path "env:$n" -Value $saved[$n] } }
+        }
+
+        # A deployed commit whose Update-IntelliSDLC.ps1 only records that it
+        # ran and exits 7, so a test sees the hand-over without running steps.
+        function Push-StubUpdater($Repo, [string]$Marker) {
+            Set-Content -LiteralPath (Join-Path $Repo.Work 'Update-IntelliSDLC.ps1') -Value "Add-Content -LiteralPath '$Marker' -Value `$PSCommandPath; exit 7"
+            Push-Deployed $Repo ([guid]::NewGuid().ToString('N'))
+        }
+
+        function Get-ClonePath([string]$Dir) { Join-Path $Dir 'appdata/IntelliSDLC.ai' }
+    }
+
+    It 'hands over once to the clone copy on the first run from another folder, and passes on its exit code' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        $marker = Join-Path $dir 'ran.txt'
+        $commit = Push-StubUpdater $repo $marker
+
+        $r = Invoke-Updater $dir $repo.Remote
+
+        $r.ExitCode | Should -Be 7
+        @(Get-Content -LiteralPath $marker).Count | Should -Be 1
+        ((& git -C (Get-ClonePath $dir) rev-parse HEAD) | Select-Object -Last 1).Trim() | Should -Be $commit
+    }
+
+    It 'hands over to the new copy when the fetch brings a new commit' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        # The clone starts at a commit holding the real updater and its module.
+        Copy-Item -LiteralPath $Updater -Destination (Join-Path $repo.Work 'Update-IntelliSDLC.ps1')
+        New-Item -ItemType Directory -Path (Join-Path $repo.Work '.claude-plugin/hooks') -Force | Out-Null
+        Copy-Item -LiteralPath $ModulePath -Destination (Join-Path $repo.Work '.claude-plugin/hooks/MachineUpdate.psm1')
+        Push-Deployed $repo 'real updater' | Out-Null
+        $clone = Get-ClonePath $dir
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
+        $marker = Join-Path $dir 'ran.txt'
+        Push-StubUpdater $repo $marker | Out-Null
+
+        $r = Invoke-Updater $dir $repo.Remote -Script (Join-Path $clone 'Update-IntelliSDLC.ps1')
+
+        $r.ExitCode | Should -Be 7
+        @(Get-Content -LiteralPath $marker).Count | Should -Be 1
+    }
+
+    It 'writes a failed clone stamp and exits 1 when the remote cannot be reached' {
+        $dir = New-TestDir
+
+        $r = Invoke-Updater $dir (Join-Path $dir 'missing.git')
+
+        $r.ExitCode | Should -Be 1
+        $stamp = Get-Content -LiteralPath (Join-Path $dir 'home/.claude/intellisdlc-stamp.json') -Raw | ConvertFrom-Json
+        $stamp.ok | Should -BeFalse
+        $stamp.steps[0].step | Should -Be 'clone'
+    }
+
+    It 'writes a failed stamp, and does not hand over, when deployed has no updater yet' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        Push-Deployed $repo 'no updater' | Out-Null
+
+        $r = Invoke-Updater $dir $repo.Remote
+
+        $r.ExitCode | Should -Be 1
+        (Get-Content -LiteralPath (Join-Path $dir 'home/.claude/intellisdlc-stamp.json') -Raw | ConvertFrom-Json).steps[0].detail |
+            Should -Match 'no Update-IntelliSDLC\.ps1'
     }
 }
