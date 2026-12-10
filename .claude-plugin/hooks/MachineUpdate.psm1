@@ -126,6 +126,32 @@ function Get-CloneCommit {
     catch { return $null }
 }
 
+function Repair-CloneFolder {
+    <#
+        Finish or undo a swap that a killed run left half done. When the
+        clone folder is missing but a set-aside copy ($CloneDir.old*) still
+        holds the updater, move the newest such copy back. Then delete
+        leftover set-aside and half-made copies, best-effort: a locked one
+        stays for a later run.
+    #>
+    param([Parameter(Mandatory)][string]$CloneDir)
+    $parent = Split-Path $CloneDir -Parent
+    $leaf = Split-Path $CloneDir -Leaf
+    if (-not (Test-Path -LiteralPath $parent)) { return }
+    $setAside = @(Get-ChildItem -LiteralPath $parent -Directory -Filter "$leaf.old*" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTimeUtc -Descending)
+    if (-not (Test-Path -LiteralPath $CloneDir)) {
+        $keep = $setAside | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'Update-IntelliSDLC.ps1') } | Select-Object -First 1
+        if ($keep) { [System.IO.Directory]::Move($keep.FullName, $CloneDir) }
+    }
+    if (-not (Test-Path -LiteralPath $CloneDir)) { return }
+    foreach ($leftover in @($setAside | ForEach-Object FullName) + "$CloneDir.new") {
+        if ($leftover -and (Test-Path -LiteralPath $leftover)) {
+            Remove-Item -LiteralPath $leftover -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 function Sync-DeployedClone {
     <#
         Make $CloneDir an exact copy of the `deployed` branch of $RemoteUrl:
@@ -142,19 +168,24 @@ function Sync-DeployedClone {
     )
     $fresh = {
         $new = "$CloneDir.new"
-        $old = "$CloneDir.old"
-        foreach ($leftover in $new, $old) {
-            if (Test-Path -LiteralPath $leftover) { Remove-Item -LiteralPath $leftover -Recurse -Force }
-        }
+        if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force }
+        # A locked leftover from an earlier swap must not block this one.
+        $old = "$CloneDir.old-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
         New-Item -ItemType Directory -Path (Split-Path $CloneDir -Parent) -Force | Out-Null
         Invoke-Git @('clone', '--quiet', '--branch', $Branch, '--single-branch', $RemoteUrl, $new) | Out-Null
         if (-not (Get-CloneCommit -CloneDir $new)) { throw "The new clone in $new does not work." }
-        # A rename fails as a whole when a file is locked, so the old copy
-        # stays usable until the new one is in place.
-        if (Test-Path -LiteralPath $CloneDir) { Move-Item -LiteralPath $CloneDir -Destination $old }
-        Move-Item -LiteralPath $new -Destination $CloneDir
+        # Directory.Move is a single rename: a locked file makes it fail as a
+        # whole. (Move-Item would fall back to moving file by file and could
+        # leave the updater on the wrong side.)
+        if (Test-Path -LiteralPath $CloneDir) { [System.IO.Directory]::Move($CloneDir, $old) }
+        try { [System.IO.Directory]::Move($new, $CloneDir) }
+        catch {
+            if ((Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $CloneDir)) { [System.IO.Directory]::Move($old, $CloneDir) }
+            throw
+        }
         Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
     }
+    Repair-CloneFolder -CloneDir $CloneDir
     # Never run fetch or reset unless the folder is its own repository: a
     # broken clone inside another repository would reset that one.
     if (-not (Get-CloneCommit -CloneDir $CloneDir)) { & $fresh }
@@ -431,6 +462,7 @@ function Start-UpdateTask {
     #>
     param([Parameter(Mandatory)][pscustomobject]$Paths)
     # The task runs this file; without it, a task that starts is no help.
+    try { Repair-CloneFolder -CloneDir $Paths.CloneDir } catch { }
     $script = Join-Path $Paths.CloneDir 'Update-IntelliSDLC.ps1'
     if (-not (Test-Path -LiteralPath $script)) { return $null }
     if (Test-IsWindows) {
@@ -563,6 +595,7 @@ function Invoke-LsRemote {
         $info.UseShellExecute = $false
         $info.Environment['GIT_TERMINAL_PROMPT'] = '0'
         $info.Environment['GCM_INTERACTIVE'] = 'never'
+        foreach ($name in 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY') { [void]$info.Environment.Remove($name) }
         $process = [System.Diagnostics.Process]::Start($info)
         $process.StandardInput.Close()
         $read = $process.StandardOutput.ReadToEndAsync()

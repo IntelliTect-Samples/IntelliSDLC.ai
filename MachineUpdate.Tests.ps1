@@ -178,6 +178,40 @@ Describe 'Sync-DeployedClone' {
         Test-Path -LiteralPath (Join-Path $clone 'Update-IntelliSDLC.ps1') | Should -BeTrue
     }
 
+    It 'moves a set-aside clone back when a killed run left the clone folder missing' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        Push-Deployed $repo 'one' | Out-Null
+        $clone = Join-Path $dir 'clone'
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
+        Set-Content -LiteralPath (Join-Path $clone 'Update-IntelliSDLC.ps1') -Value '# updater'
+        Rename-Item -LiteralPath $clone -NewName 'clone.old-12345678'
+        New-Item -ItemType Directory -Path "$clone.new" -Force | Out-Null
+
+        $paths = [pscustomobject]@{ CloneDir = $clone; ConfigDir = (Join-Path $dir '.claude') }
+        Mock -ModuleName MachineUpdate Test-IsWindows { $true }
+        Mock -ModuleName MachineUpdate Invoke-Schtasks { [pscustomobject]@{ ExitCode = 0; Output = '' } }
+
+        Start-UpdateTask -Paths $paths | Should -Be 'started the scheduled task'
+        Test-Path -LiteralPath (Join-Path $clone 'Update-IntelliSDLC.ps1') | Should -BeTrue
+        Test-Path -LiteralPath "$clone.old-12345678" | Should -BeFalse
+        Test-Path -LiteralPath "$clone.new" | Should -BeFalse
+    }
+
+    It 'removes leftover set-aside copies on a normal run' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        Push-Deployed $repo 'one' | Out-Null
+        $clone = Join-Path $dir 'clone'
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
+        New-Item -ItemType Directory -Path "$clone.old-aaaaaaaa", "$clone.new" -Force | Out-Null
+
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
+
+        Test-Path -LiteralPath "$clone.old-aaaaaaaa" | Should -BeFalse
+        Test-Path -LiteralPath "$clone.new" | Should -BeFalse
+    }
+
     It 'ignores GIT_DIR from a git hook, and leaves that repository alone' {
         $dir = New-TestDir
         $repo = New-TestRemote $dir
