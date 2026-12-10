@@ -206,9 +206,14 @@ Describe 'Sync-DeployedClone' {
         $clone = Join-Path $dir 'clone'
         Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
         Set-Content -LiteralPath (Join-Path $clone 'Update-IntelliSDLC.ps1') -Value '# updater'
+        # Marks this copy; git's reset and clean never touch .git.
+        Set-Content -LiteralPath (Join-Path $clone '.git/test-marker') -Value 'new'
+        Copy-Item -LiteralPath $clone -Destination "$clone.old-12345678" -Recurse
+        Set-Content -LiteralPath "$clone.old-12345678/.git/test-marker" -Value 'old'
         Rename-Item -LiteralPath $clone -NewName 'clone.new'
 
         Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Should -Be $first
+        Get-Content -LiteralPath (Join-Path $clone '.git/test-marker') | Should -Be 'new'
         Test-Path -LiteralPath "$clone.new" | Should -BeFalse
     }
 
