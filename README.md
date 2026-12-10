@@ -242,16 +242,54 @@ that merged does it too (see `.claude/CLAUDE.md`). The ruleset on `deployed`
 accepts only a commit whose required checks passed, and refuses a force push or
 a deletion. The repository variable `DEPLOY_PAUSED=true` pauses deploys.
 
-**Timing.** Each machine downloads the new `deployed` commit in the background
-during its next Claude Code session, and loads it at the following launch or
-after `/reload-plugins`.
+**Timing.** The machine updater (below) brings each machine to the new
+`deployed` commit at its next run: at logon, every 4 hours, or when a session
+starts on a machine that is behind. A session loads the new plugin at its next
+launch or after `/reload-plugins`.
 
 **Rollback.** Revert the change on `main` through a PR, then deploy the revert.
 `deployed` only moves forward.
 
-**Setting up a machine.** An agent does it in a session; you approve each change
-in the permission prompt. Ask the agent to run the shared-settings sync from
-the installed plugin (or from a clone):
+### The machine updater -- one script per machine
+
+`Update-IntelliSDLC.ps1` owns a machine's IntelliSDLC.ai setup (issue #642).
+It never prompts, so a scheduled task runs it. Each run:
+
+1. makes a dedicated clone of `deployed` current:
+   `%LOCALAPPDATA%\IntelliSDLC.ai` (or `~/.local/share/IntelliSDLC.ai`).
+   Nobody edits this clone; the run discards local changes in it;
+2. applies the shared settings, as `Sync-SharedSettings.ps1` does (below),
+   without a prompt;
+3. updates the plugin at user scope, and every project-scope install whose
+   folder still exists, so no repo or worktree keeps an old copy;
+4. refreshes the Copilot, Codex and Gemini copies of the rules from the
+   dedicated clone (`Install-GlobalSkills.ps1`);
+5. registers the scheduled task `\IntelliSDLC\Update` for your account: at
+   logon and every 4 hours, no window, one run at a time (Windows only);
+6. writes `intellisdlc-stamp.json` (commit, time, each step's result) and
+   appends to `intellisdlc-update.log`, both in `~/.claude`.
+
+When the fetch brings a new commit, the run hands over to that commit's copy
+of the script. It exits 1 when any step failed.
+
+**Install it once per machine**, from any clone, as your normal account:
+
+```powershell
+pwsh -NoProfile -File ./Update-IntelliSDLC.ps1
+```
+
+**Run it now:** `Start-ScheduledTask -TaskPath '\IntelliSDLC\' -TaskName 'Update'`.
+
+**Check a machine.** Every session starts with one line from the plugin, such
+as `IntelliSDLC.ai rules: 174b5b2ff543 (deployed: 174b5b2ff543).` The hook reads
+the deployed commit from GitHub at most once an hour. When the session loaded
+another commit, or the updater has not run for a day, or its last run failed,
+the hook says so and starts the task.
+
+**Setting up a machine by hand.** The updater does this for you. To run only
+the shared-settings sync in a session, ask the agent to run it from the
+installed plugin (or from a clone); you approve each change in the permission
+prompt:
 
 ```powershell
 pwsh -NoProfile -File ./Sync-SharedSettings.ps1
