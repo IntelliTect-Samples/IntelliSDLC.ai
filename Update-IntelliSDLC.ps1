@@ -48,9 +48,7 @@ function Stop-WithFailedStamp([string]$Step, [string]$Message, [string]$Commit) 
 
 $before = ''
 try {
-    if (Test-Path -LiteralPath (Join-Path $paths.CloneDir '.git')) {
-        $before = "$(& git -C $paths.CloneDir rev-parse HEAD 2>$null)".Trim()
-    }
+    $before = "$(Get-CloneCommit -CloneDir $paths.CloneDir)"
     $commit = Sync-DeployedClone -CloneDir $paths.CloneDir
 }
 catch {

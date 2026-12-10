@@ -260,13 +260,14 @@ It never prompts, so a scheduled task runs it. Each run:
    Nobody edits this clone; the run discards local changes in it;
 2. applies the shared settings, as `Sync-SharedSettings.ps1` does (below),
    without a prompt;
-3. updates the plugin at user scope, and every project-scope install whose
-   folder still exists, so no repo or worktree keeps an old copy;
+3. updates the plugin at user scope, and every project- and local-scope
+   install whose folder still exists, so no repo or worktree keeps an old copy;
 4. refreshes the Copilot, Codex and Gemini copies of the rules from the
    dedicated clone (`Install-GlobalSkills.ps1`). The skill links then point
    into the dedicated clone, not into the clone you installed from;
 5. registers the scheduled task `\IntelliSDLC\Update` for your account: at
-   logon and every 4 hours, hidden, one run at a time (Windows only). A
+   logon (after 2 minutes, so the network is up) and every 4 hours, hidden,
+   one run at a time (Windows only). A
    console window can still flash briefly when the task starts;
 6. writes `intellisdlc-stamp.json` (commit, time, each step's result) and
    appends to `intellisdlc-update.log`, both in `~/.claude` (or in
@@ -294,6 +295,11 @@ says so, when the machine is behind `deployed`, the updater has not run for a
 day, or its last run failed. When the machine is current but this session
 loaded an older commit, it only says so: start a new session or run
 `/reload-plugins`.
+
+A teammate who gets the plugin only because a repository enables it, and has
+not installed the updater, sees a line at session start that says the updater
+is not installed. That is on purpose: it tells them how to keep the rules
+current.
 
 **Setting up a machine by hand.** The updater does this for you. To run only
 the shared-settings sync in a session, ask the agent to run it from the
