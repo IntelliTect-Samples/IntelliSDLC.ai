@@ -26,6 +26,7 @@ $script:Marketplace = 'intellisdlc-ai'
 $script:PluginId = 'intellisdlc@intellisdlc-ai'
 $script:TaskFullName = '\IntelliSDLC\Update'
 $script:TaskInterval = 'PT4H'
+$script:GitRepoVariables = @('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY')
 $script:LogonDelay = 'PT2M'   # wait for the network after logon
 $script:DeployedCacheMinutes = 60
 $script:FailedLookupCacheMinutes = 5
@@ -101,7 +102,7 @@ function Invoke-Git {
     $env:GCM_INTERACTIVE = 'never'
     # A run started from a git hook or alias inherits these, and they would
     # point every call at that repository instead of the one named by -C.
-    foreach ($name in 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY') {
+    foreach ($name in $script:GitRepoVariables) {
         Remove-Item -LiteralPath "env:$name" -ErrorAction SilentlyContinue
     }
     $output = $null | & git -c credential.interactive=false @Arguments 2>&1
@@ -126,26 +127,50 @@ function Get-CloneCommit {
     catch { return $null }
 }
 
-function Repair-CloneFolder {
+function Move-Folder {
     <#
-        Finish or undo a swap that a killed run left half done. When the
-        clone folder is missing but a set-aside copy ($CloneDir.old*) still
-        holds the updater, move the newest such copy back. Then delete
-        leftover set-aside and half-made copies, best-effort: a locked one
-        stays for a later run.
+        Rename a folder in one step. Directory.Move fails as a whole when a
+        file inside is locked; Move-Item would fall back to moving file by
+        file and could split the clone. A seam for tests.
     #>
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Destination)
+    [System.IO.Directory]::Move($Path, $Destination)
+}
+
+function Get-SetAsideClones {
+    <# The set-aside copies this module makes ("<leaf>.old-<8 hex>"), newest first. Nothing else matches. #>
     param([Parameter(Mandatory)][string]$CloneDir)
     $parent = Split-Path $CloneDir -Parent
-    $leaf = Split-Path $CloneDir -Leaf
     if (-not (Test-Path -LiteralPath $parent)) { return }
-    $setAside = @(Get-ChildItem -LiteralPath $parent -Directory -Filter "$leaf.old*" -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTimeUtc -Descending)
+    $pattern = '^' + [regex]::Escape((Split-Path $CloneDir -Leaf)) + '\.old-[0-9a-f]{8}$'
+    Get-ChildItem -LiteralPath $parent -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -cmatch $pattern } | Sort-Object LastWriteTimeUtc -Descending
+}
+
+function Repair-CloneFolder {
+    <#
+        Finish or undo a swap that a killed run left half done: when the
+        clone folder is missing, move in the verified new clone
+        ($CloneDir.new), or else the newest set-aside copy that holds the
+        updater. With -Cleanup, also delete leftover set-aside and half-made
+        copies, best-effort: a locked one stays for a later run. Only the
+        updater cleans up; the session hook only restores, so it never
+        deletes a clone that a running updater is still making.
+    #>
+    param([Parameter(Mandatory)][string]$CloneDir, [switch]$Cleanup)
+    $new = "$CloneDir.new"
+    $setAside = @(Get-SetAsideClones -CloneDir $CloneDir)
     if (-not (Test-Path -LiteralPath $CloneDir)) {
-        $keep = $setAside | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'Update-IntelliSDLC.ps1') } | Select-Object -First 1
-        if ($keep) { [System.IO.Directory]::Move($keep.FullName, $CloneDir) }
+        if ((Test-Path -LiteralPath (Join-Path $new 'Update-IntelliSDLC.ps1')) -and (Get-CloneCommit -CloneDir $new)) {
+            Move-Folder -Path $new -Destination $CloneDir
+        }
+        else {
+            $keep = $setAside | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'Update-IntelliSDLC.ps1') } | Select-Object -First 1
+            if ($keep) { Move-Folder -Path $keep.FullName -Destination $CloneDir }
+        }
     }
-    if (-not (Test-Path -LiteralPath $CloneDir)) { return }
-    foreach ($leftover in @($setAside | ForEach-Object FullName) + "$CloneDir.new") {
+    if (-not $Cleanup -or -not (Test-Path -LiteralPath $CloneDir)) { return }
+    foreach ($leftover in @($setAside | ForEach-Object FullName) + $new) {
         if ($leftover -and (Test-Path -LiteralPath $leftover)) {
             Remove-Item -LiteralPath $leftover -Recurse -Force -ErrorAction SilentlyContinue
         }
@@ -174,18 +199,17 @@ function Sync-DeployedClone {
         New-Item -ItemType Directory -Path (Split-Path $CloneDir -Parent) -Force | Out-Null
         Invoke-Git @('clone', '--quiet', '--branch', $Branch, '--single-branch', $RemoteUrl, $new) | Out-Null
         if (-not (Get-CloneCommit -CloneDir $new)) { throw "The new clone in $new does not work." }
-        # Directory.Move is a single rename: a locked file makes it fail as a
-        # whole. (Move-Item would fall back to moving file by file and could
-        # leave the updater on the wrong side.)
-        if (Test-Path -LiteralPath $CloneDir) { [System.IO.Directory]::Move($CloneDir, $old) }
-        try { [System.IO.Directory]::Move($new, $CloneDir) }
+        # Single renames: a locked file fails the first as a whole, and a
+        # failed second one puts the old clone back.
+        if (Test-Path -LiteralPath $CloneDir) { Move-Folder -Path $CloneDir -Destination $old }
+        try { Move-Folder -Path $new -Destination $CloneDir }
         catch {
-            if ((Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $CloneDir)) { [System.IO.Directory]::Move($old, $CloneDir) }
+            if ((Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $CloneDir)) { Move-Folder -Path $old -Destination $CloneDir }
             throw
         }
         Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
     }
-    Repair-CloneFolder -CloneDir $CloneDir
+    Repair-CloneFolder -CloneDir $CloneDir -Cleanup
     # Never run fetch or reset unless the folder is its own repository: a
     # broken clone inside another repository would reset that one.
     if (-not (Get-CloneCommit -CloneDir $CloneDir)) { & $fresh }
@@ -462,7 +486,7 @@ function Start-UpdateTask {
     #>
     param([Parameter(Mandatory)][pscustomobject]$Paths)
     # The task runs this file; without it, a task that starts is no help.
-    try { Repair-CloneFolder -CloneDir $Paths.CloneDir } catch { }
+    try { Repair-CloneFolder -CloneDir $Paths.CloneDir } catch { }  # restore only, never delete
     $script = Join-Path $Paths.CloneDir 'Update-IntelliSDLC.ps1'
     if (-not (Test-Path -LiteralPath $script)) { return $null }
     if (Test-IsWindows) {
@@ -595,7 +619,7 @@ function Invoke-LsRemote {
         $info.UseShellExecute = $false
         $info.Environment['GIT_TERMINAL_PROMPT'] = '0'
         $info.Environment['GCM_INTERACTIVE'] = 'never'
-        foreach ($name in 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY') { [void]$info.Environment.Remove($name) }
+        foreach ($name in $script:GitRepoVariables) { [void]$info.Environment.Remove($name) }
         $process = [System.Diagnostics.Process]::Start($info)
         $process.StandardInput.Close()
         $read = $process.StandardOutput.ReadToEndAsync()
