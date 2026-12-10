@@ -165,6 +165,33 @@ Describe 'Sync-DeployedClone' {
         Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Should -Be $second
     }
 
+    It 'keeps the old clone, and its updater, when a fresh clone fails' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        Push-Deployed $repo 'one' | Out-Null
+        $clone = Join-Path $dir 'clone'
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
+        Set-Content -LiteralPath (Join-Path $clone 'Update-IntelliSDLC.ps1') -Value '# updater'
+        Set-Content -LiteralPath (Join-Path $clone '.git/HEAD') -Value ''
+
+        { Sync-DeployedClone -CloneDir $clone -RemoteUrl (Join-Path $dir 'missing.git') } | Should -Throw
+        Test-Path -LiteralPath (Join-Path $clone 'Update-IntelliSDLC.ps1') | Should -BeTrue
+    }
+
+    It 'ignores GIT_DIR from a git hook, and leaves that repository alone' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        $first = Push-Deployed $repo 'one'
+        $other = New-TestRemote (Join-Path $dir 'other')
+        $otherHead = Push-Deployed $other 'other'
+        $clone = Join-Path $dir 'clone'
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
+        $env:GIT_DIR = Join-Path $other.Work '.git'
+        try { Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Should -Be $first }
+        finally { Remove-Item env:GIT_DIR -ErrorAction SilentlyContinue }
+        ((Invoke-TestGit @('-C', $other.Work, 'rev-parse', 'HEAD')) | Select-Object -Last 1).Trim() | Should -Be $otherHead
+    }
+
     It 'throws, naming git, when the remote cannot be reached' {
         $dir = New-TestDir
         { Sync-DeployedClone -CloneDir (Join-Path $dir 'clone') -RemoteUrl (Join-Path $dir 'missing.git') } | Should -Throw '*git clone*'
@@ -288,6 +315,19 @@ Describe 'Update-PluginInstalls' {
         @($calls | Where-Object { $_ -like '*|plugin update intellisdlc@intellisdlc-ai' }).Count | Should -Be 1
     }
 
+    It 'reports an installed_plugins.json that is not a JSON object' {
+        $dir = New-TestDir
+        $config = Join-Path $dir '.claude'
+        New-Item -ItemType Directory -Path (Join-Path $config 'plugins') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $config 'plugins/installed_plugins.json') -Value '[]'
+        $fake = New-FakeClaude $dir
+
+        $results = @(Update-PluginInstalls -Claude $fake.Path -ConfigDir $config)
+
+        ($results | Where-Object Status -EQ 'Failed').Action | Should -Be 'read installed_plugins.json'
+        @(Get-Content -LiteralPath $fake.Log | Where-Object { $_ -like '*|plugin install *' }).Count | Should -Be 0
+    }
+
     It 'reports a CLI that cannot start as Failed instead of throwing' {
         $dir = New-TestDir
         $results = @(Update-PluginInstalls -Claude (Join-Path $dir 'no-such-claude.ps1') -ConfigDir (Join-Path $dir '.claude'))
@@ -338,6 +378,9 @@ Describe 'The scheduled task' {
         $gone = New-UpdateTaskXml -PwshPath (Join-Path $dir 'removed\pwsh.exe') -ScriptPath $script -UserId 'HOST\user'
         Test-UpdateTaskCurrent -TaskXml $gone -PwshPath (Join-Path $dir 'removed\pwsh.exe') -ScriptPath $script | Should -BeFalse
         Test-UpdateTaskCurrent -TaskXml '' -PwshPath $pwsh -ScriptPath $script | Should -BeFalse
+        # A task registered before the logon delay existed is replaced.
+        $noDelay = $xml -replace '<Delay>[^<]*</Delay>', ''
+        Test-UpdateTaskCurrent -TaskXml $noDelay -PwshPath $pwsh -ScriptPath $script | Should -BeFalse
     }
 
     It 'registers the task when it is missing, and leaves a current task alone' {
@@ -371,8 +414,18 @@ Describe 'Start-UpdateTask' {
         Mock -ModuleName MachineUpdate Test-IsWindows { $true }
         Mock -ModuleName MachineUpdate Invoke-Schtasks { [pscustomobject]@{ ExitCode = 0; Output = '' } }
         Mock -ModuleName MachineUpdate Start-Process { throw 'should not be called' }
+        $paths = New-TestPaths (New-TestDir)
+        New-Item -ItemType File -Path (Join-Path $paths.CloneDir 'Update-IntelliSDLC.ps1') -Force | Out-Null
 
-        Start-UpdateTask -Paths (New-TestPaths (New-TestDir)) | Should -Be 'started the scheduled task'
+        Start-UpdateTask -Paths $paths | Should -Be 'started the scheduled task'
+    }
+
+    It 'returns nothing, and does not start the task, when the clone has lost the updater' {
+        Mock -ModuleName MachineUpdate Test-IsWindows { $true }
+        Mock -ModuleName MachineUpdate Invoke-Schtasks { [pscustomobject]@{ ExitCode = 0; Output = '' } }
+
+        Start-UpdateTask -Paths (New-TestPaths (New-TestDir)) | Should -BeNullOrEmpty
+        Should -Invoke -ModuleName MachineUpdate Invoke-Schtasks -Times 0 -Exactly
     }
 
     It 'returns nothing when there is no task and no dedicated clone' {
@@ -446,6 +499,15 @@ Describe 'Get-LoadedRulesCommit' {
         $repo = New-TestRemote $dir
         $head = Push-Deployed $repo 'one'
         Get-LoadedRulesCommit -PluginRoot $repo.Work | Should -Be $head
+    }
+
+    It 'returns nothing for a plain folder inside another repository' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        Push-Deployed $repo 'one' | Out-Null
+        $plain = Join-Path $repo.Work 'plugin'
+        New-Item -ItemType Directory -Path $plain -Force | Out-Null
+        Get-LoadedRulesCommit -PluginRoot $plain | Should -BeNullOrEmpty
     }
 }
 
@@ -554,6 +616,13 @@ Describe 'Get-RulesVersionReport' {
         $report | Should -Match 'started the scheduled task'
     }
 
+    It 'reports a failed run whose steps are not objects, and starts the updater' {
+        $stamp = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-1)); ok = $false; steps = @('x', 3) }
+        $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $Deployed -Stamp $stamp -Now $Now -StartUpdate { 'started the scheduled task' }
+        $report | Should -Match 'failed: unknown step'
+        $report | Should -Match 'started the scheduled task'
+    }
+
     It 'reads a stamp time that ConvertFrom-Json turned into a DateTime' {
         $path = Join-Path (New-TestDir) 'stamp.json'
         @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-1)); ok = $true; steps = @() } | ConvertTo-Json | Set-Content -LiteralPath $path
@@ -587,6 +656,26 @@ Describe 'Show-RulesVersion.ps1 (SessionStart hook)' {
 
             $LASTEXITCODE | Should -Be 0
             ($output -join "`n") | Should -Be "IntelliSDLC.ai rules: $($head.Substring(0, 12)) (deployed: $($head.Substring(0, 12)))."
+        }
+        finally { foreach ($k in $saved.Keys) { Set-Item -Path "env:$k" -Value $saved[$k] } }
+    }
+
+    It 'treats a stamp that is not a JSON object as missing, and still exits 0' {
+        $dir = New-TestDir
+        $head = ((& git -C $PSScriptRoot rev-parse HEAD) | Select-Object -Last 1).Trim()
+        $saved = @{ HOME = $env:HOME; USERPROFILE = $env:USERPROFILE; LOCALAPPDATA = $env:LOCALAPPDATA; CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR }
+        try {
+            $env:HOME = $dir; $env:USERPROFILE = $dir; $env:LOCALAPPDATA = (Join-Path $dir 'appdata'); $env:CLAUDE_CONFIG_DIR = $null
+            $config = Join-Path $dir '.claude'
+            New-Item -ItemType Directory -Path $config -Force | Out-Null
+            @{ commit = $head; checked = (Get-UtcStamp (Get-Date)) } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $config 'intellisdlc-deployed.json')
+            Set-Content -LiteralPath (Join-Path $config 'intellisdlc-stamp.json') -Value '"x"'
+
+            $output = & pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot '.claude-plugin/hooks/Show-RulesVersion.ps1')
+
+            $LASTEXITCODE | Should -Be 0
+            ($output -join "`n") | Should -Match 'never run'
+            ($output -join "`n") | Should -Not -Match 'check failed'
         }
         finally { foreach ($k in $saved.Keys) { Set-Item -Path "env:$k" -Value $saved[$k] } }
     }

@@ -12,6 +12,7 @@ try {
     $pluginRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
     $stampFile = $paths.StampPath
     $stamp = if (Test-Path -LiteralPath $stampFile) { try { Get-Content -LiteralPath $stampFile -Raw | ConvertFrom-Json -AsHashtable } catch { $null } }
+    if ($stamp -isnot [System.Collections.IDictionary]) { $stamp = $null }  # a corrupt stamp counts as missing
     $report = Get-RulesVersionReport -Loaded (Get-LoadedRulesCommit -PluginRoot $pluginRoot) `
         -Deployed (Get-DeployedCommit -CachePath $paths.DeployedCache) -Stamp $stamp `
         -StartUpdate { Start-UpdateTask -Paths $paths }
