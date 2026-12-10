@@ -185,8 +185,11 @@ Describe 'Sync-DeployedClone' {
         $clone = Join-Path $dir 'clone'
         Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
         Set-Content -LiteralPath (Join-Path $clone 'Update-IntelliSDLC.ps1') -Value '# updater'
+        # A complete .new clone too, as a running updater makes it: the hook must leave it alone.
+        Copy-Item -LiteralPath $clone -Destination "$clone.new" -Recurse
+        Set-Content -LiteralPath "$clone.new/.git/test-marker" -Value 'new'
+        Set-Content -LiteralPath (Join-Path $clone '.git/test-marker') -Value 'old'
         Rename-Item -LiteralPath $clone -NewName 'clone.old-12345678'
-        New-Item -ItemType Directory -Path "$clone.new" -Force | Out-Null
 
         $paths = [pscustomobject]@{ CloneDir = $clone; ConfigDir = (Join-Path $dir '.claude') }
         Mock -ModuleName MachineUpdate Test-IsWindows { $true }
@@ -195,8 +198,9 @@ Describe 'Sync-DeployedClone' {
         Start-UpdateTask -Paths $paths | Should -Be 'started the scheduled task'
         Test-Path -LiteralPath (Join-Path $clone 'Update-IntelliSDLC.ps1') | Should -BeTrue
         Test-Path -LiteralPath "$clone.old-12345678" | Should -BeFalse
-        # The hook only restores; deleting leftovers is the updater's job.
-        Test-Path -LiteralPath "$clone.new" | Should -BeTrue
+        Get-Content -LiteralPath (Join-Path $clone '.git/test-marker') | Should -Be 'old'
+        # The hook only restores a set-aside copy; the .new clone is the updater's.
+        Get-Content -LiteralPath "$clone.new/.git/test-marker" | Should -Be 'new'
     }
 
     It 'moves in a complete new clone when a killed run left the clone folder missing' {
