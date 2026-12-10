@@ -195,7 +195,52 @@ Describe 'Sync-DeployedClone' {
         Start-UpdateTask -Paths $paths | Should -Be 'started the scheduled task'
         Test-Path -LiteralPath (Join-Path $clone 'Update-IntelliSDLC.ps1') | Should -BeTrue
         Test-Path -LiteralPath "$clone.old-12345678" | Should -BeFalse
+        # The hook only restores; deleting leftovers is the updater's job.
+        Test-Path -LiteralPath "$clone.new" | Should -BeTrue
+    }
+
+    It 'moves in a complete new clone when a killed run left the clone folder missing' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        $first = Push-Deployed $repo 'one'
+        $clone = Join-Path $dir 'clone'
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
+        Set-Content -LiteralPath (Join-Path $clone 'Update-IntelliSDLC.ps1') -Value '# updater'
+        Rename-Item -LiteralPath $clone -NewName 'clone.new'
+
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Should -Be $first
         Test-Path -LiteralPath "$clone.new" | Should -BeFalse
+    }
+
+    It 'leaves folders alone that only look like set-aside copies' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        Push-Deployed $repo 'one' | Out-Null
+        $clone = Join-Path $dir 'clone'
+        $others = 'clone.old', 'clone.older-notes', 'clone.old-backup', 'CLONE.old-1234abcd' | ForEach-Object { Join-Path $dir $_ }
+        foreach ($other in $others) {
+            New-Item -ItemType Directory -Path $other -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $other 'Update-IntelliSDLC.ps1') -Value '# not ours'
+        }
+
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
+
+        foreach ($other in $others) { Test-Path -LiteralPath (Join-Path $other 'Update-IntelliSDLC.ps1') | Should -BeTrue }
+    }
+
+    It 'puts the old clone back when the new one cannot be moved in' {
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        Push-Deployed $repo 'one' | Out-Null
+        $clone = Join-Path $dir 'clone'
+        Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote | Out-Null
+        Set-Content -LiteralPath (Join-Path $clone 'Update-IntelliSDLC.ps1') -Value '# updater'
+        Set-Content -LiteralPath (Join-Path $clone '.git/HEAD') -Value ''
+        Mock -ModuleName MachineUpdate Move-Folder { throw 'locked' } -ParameterFilter { $Path -like '*.new' }
+        Mock -ModuleName MachineUpdate Move-Folder { [System.IO.Directory]::Move($Path, $Destination) } -ParameterFilter { $Path -notlike '*.new' }
+
+        { Sync-DeployedClone -CloneDir $clone -RemoteUrl $repo.Remote } | Should -Throw '*locked*'
+        Test-Path -LiteralPath (Join-Path $clone 'Update-IntelliSDLC.ps1') | Should -BeTrue
     }
 
     It 'removes leftover set-aside copies on a normal run' {
