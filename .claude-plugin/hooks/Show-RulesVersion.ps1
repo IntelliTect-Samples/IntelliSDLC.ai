@@ -14,7 +14,7 @@ try {
     $stamp = if (Test-Path -LiteralPath $stampFile) { try { Get-Content -LiteralPath $stampFile -Raw | ConvertFrom-Json -AsHashtable } catch { $null } }
     $report = Get-RulesVersionReport -Loaded (Get-LoadedRulesCommit -PluginRoot $pluginRoot) `
         -Deployed (Get-DeployedCommit -CachePath $paths.DeployedCache) -Stamp $stamp `
-        -StartUpdate { Start-UpdateTask -CloneDir $paths.CloneDir }
+        -StartUpdate { Start-UpdateTask -Paths $paths }
     Write-Output $report
 }
 catch {

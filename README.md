@@ -263,11 +263,17 @@ It never prompts, so a scheduled task runs it. Each run:
 3. updates the plugin at user scope, and every project-scope install whose
    folder still exists, so no repo or worktree keeps an old copy;
 4. refreshes the Copilot, Codex and Gemini copies of the rules from the
-   dedicated clone (`Install-GlobalSkills.ps1`);
+   dedicated clone (`Install-GlobalSkills.ps1`). The skill links then point
+   into the dedicated clone, not into the clone you installed from;
 5. registers the scheduled task `\IntelliSDLC\Update` for your account: at
-   logon and every 4 hours, no window, one run at a time (Windows only);
+   logon and every 4 hours, hidden, one run at a time (Windows only). A
+   console window can still flash briefly when the task starts;
 6. writes `intellisdlc-stamp.json` (commit, time, each step's result) and
-   appends to `intellisdlc-update.log`, both in `~/.claude`.
+   appends to `intellisdlc-update.log`, both in `~/.claude` (or in
+   `CLAUDE_CONFIG_DIR` when it is set).
+
+It needs PowerShell 7.3 or later. Step 2 needs 7.5 or later, as the sync
+does (below); on an older PowerShell that step fails and the others still run.
 
 When the fetch brings a new commit, the run hands over to that commit's copy
 of the script. It exits 1 when any step failed.
@@ -278,13 +284,16 @@ of the script. It exits 1 when any step failed.
 pwsh -NoProfile -File ./Update-IntelliSDLC.ps1
 ```
 
-**Run it now:** `Start-ScheduledTask -TaskPath '\IntelliSDLC\' -TaskName 'Update'`.
+**Run it now:** `Start-ScheduledTask -TaskPath '\IntelliSDLC\' -TaskName 'Update'`,
+or run the script again as above.
 
 **Check a machine.** Every session starts with one line from the plugin, such
 as `IntelliSDLC.ai rules: 174b5b2ff543 (deployed: 174b5b2ff543).` The hook reads
-the deployed commit from GitHub at most once an hour. When the session loaded
-another commit, or the updater has not run for a day, or its last run failed,
-the hook says so and starts the task.
+the deployed commit from GitHub at most once an hour. It starts the task, and
+says so, when the machine is behind `deployed`, the updater has not run for a
+day, or its last run failed. When the machine is current but this session
+loaded an older commit, it only says so: start a new session or run
+`/reload-plugins`.
 
 **Setting up a machine by hand.** The updater does this for you. To run only
 the shared-settings sync in a session, ask the agent to run it from the
@@ -316,7 +325,7 @@ PowerShell 7.5 or later, which keeps date-like values in your settings
 unchanged. If the marketplace cannot be registered again, it says so, exits
 non-zero, and tries again on its next run.
 
-**The plugin's two guards.** A `PreToolUse` hook asks you to approve **every**
+**The plugin's hooks.** A `PreToolUse` hook asks you to approve **every**
 call that writes the user settings -- the sync, a direct edit, a `jq` or shell
 write, a renamed copy of the script -- and the prompt lists the changes. A
 hook's `"ask"` goes to the permission prompt in auto mode too, not to the
@@ -325,8 +334,9 @@ differ from the shared settings, it tells the agent the exact changes and to
 offer the sync. It also reports plugin auto-update turned off by
 `DISABLE_AUTOUPDATER`, `DISABLE_UPDATES` or
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, and copies of the global rules from
-`Install-GlobalSkills.ps1` that differ from the deployed rules. Both hooks run
-`pwsh` (7.3 or later); on a machine without it they report an error and do
+`Install-GlobalSkills.ps1` that differ from the deployed rules. A second
+`SessionStart` hook prints the rules version line and starts the updater (see
+**Check a machine** above). All three hooks run `pwsh` (7.3 or later); on a machine without it they report an error and do
 nothing, so the guard does not protect that machine. The guard starts `pwsh`
 for every Bash, PowerShell, Edit and Write call, which adds well under a second
 to each.
@@ -491,6 +501,7 @@ consumer project, either:
 | `Pull-SDLC.ai.ps1` | Sync this repo into a consumer project; scaffolds templates on first run |
 | `Install-GlobalSkills.ps1` | Link the portable skills and wire `GLOBAL-INSTRUCTIONS.md` into every installed engine on this machine (**upstream-only -- not distributed**) |
 | `GLOBAL-INSTRUCTIONS.md` | The working rules for every repository and folder, used by the global install, the plugin and the Sync Global Rules workflow (**upstream-only -- not distributed** by `Pull-SDLC.ai.ps1`) |
+| `Update-IntelliSDLC.ps1` | The machine updater: keeps a machine's clone, shared settings, plugin installs and rules copies on `deployed`, and registers its scheduled task (issue #642; **upstream-only -- not distributed**) |
 | `Sync-GlobalRules.ps1` | Write `GLOBAL-INSTRUCTIONS.md` to a repository's `.claude/rules/intellisdlc-global.md`, for cloud sessions (issue #638; **upstream-only -- not distributed**) |
 | `.github/workflows/sync-global-rules.yml` | Reusable workflow that runs `Sync-GlobalRules.ps1` in an opted-in repository and commits the result (issue #638; **upstream-only -- called, not distributed**) |
 | `.claude-plugin/*` | The Claude Code plugin marketplace: `marketplace.json`, `plugin.json` (the portable-skill list) and `hooks.json` (**upstream-only -- not distributed**) |

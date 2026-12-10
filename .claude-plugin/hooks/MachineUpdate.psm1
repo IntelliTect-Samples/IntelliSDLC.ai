@@ -5,7 +5,8 @@
 
       1. a dedicated clone of `deployed`, which nobody edits
       2. the shared user settings (allow rules, plugin source)
-      3. the Claude Code plugin, at user scope and every project scope
+      3. the Claude Code plugin: installed at user scope, and every project-
+         or local-scope copy updated
       4. the rules copies for Copilot, Codex and Gemini (Install-GlobalSkills.ps1)
       5. the scheduled task that runs this at logon and every 4 hours (Windows)
       6. a stamp: the commit, the time and each step's result
@@ -14,8 +15,8 @@
     earlier one fails; the stamp records which failed.
 
     The plugin's SessionStart hook (Show-RulesVersion.ps1) reads the stamp,
-    compares the loaded rules with `deployed`, and starts the task when this
-    machine is behind.
+    compares the loaded rules with `deployed`, and starts the updater when
+    this machine has not caught up.
 #>
 Set-StrictMode -Version Latest
 
@@ -26,17 +27,19 @@ $script:PluginId = 'intellisdlc@intellisdlc-ai'
 $script:TaskFullName = '\IntelliSDLC\Update'
 $script:TaskInterval = 'PT4H'
 $script:DeployedCacheMinutes = 60
+$script:FailedLookupCacheMinutes = 5
 $script:LsRemoteTimeoutMs = 3000
 
 # ---------------------------------------------------------------------------
-# Paths
+# Paths and small helpers
 # ---------------------------------------------------------------------------
 
 function Get-MachineUpdatePaths {
     <#
         Where the updater keeps its clone, stamp, log and cache. The clone is
         under LOCALAPPDATA on Windows and ~/.local/share elsewhere. The rest
-        sit in Claude Code's user configuration folder.
+        sit in Claude Code's user configuration folder (CLAUDE_CONFIG_DIR, or
+        ~/.claude).
     #>
     param(
         [string]$HomeDir = $(if ($IsWindows -and $env:USERPROFILE) { $env:USERPROFILE } else { $HOME }),
@@ -61,15 +64,41 @@ function Write-Utf8File {
     [System.IO.File]::WriteAllText($Path, $Text, [System.Text.UTF8Encoding]::new($false))
 }
 
+function Test-SamePath {
+    <# True when two paths name the same file or folder: case-insensitive on Windows and macOS. #>
+    param([string]$A, [string]$B)
+    if (-not $A -or -not $B) { return $false }
+    $a = [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($A))
+    $b = [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($B))
+    $comparison = if ($IsWindows -or $IsMacOS) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
+    return [string]::Equals($a, $b, $comparison)
+}
+
+function Test-IsWindows { return [bool]$IsWindows }
+
+function Format-StepDetail {
+    <# Plain text for the stamp and log, one line per result, never cut to the console width. #>
+    param([AllowNull()][object[]]$Detail)
+    @($Detail | ForEach-Object {
+            if ($_ -is [pscustomobject] -and $_.PSObject.Properties['Status']) {
+                $name = if ($_.PSObject.Properties['Action']) { "$($_.Action): " } else { '' }
+                $more = if ($_.PSObject.Properties['Detail'] -and $_.Detail) { " -- $($_.Detail)" } else { '' }
+                "$name$($_.Status)$more"
+            }
+            elseif ($null -ne $_) { "$_" }
+        }) -join "`n"
+}
+
 # ---------------------------------------------------------------------------
 # Step 1: the dedicated clone
 # ---------------------------------------------------------------------------
 
 function Invoke-Git {
-    <# Run git without any prompt. Throws with git's output when it fails. #>
+    <# Run git with no prompt of any kind. Throws with git's output when it fails. #>
     param([Parameter(Mandatory)][string[]]$Arguments)
     $env:GIT_TERMINAL_PROMPT = '0'
-    $output = & git @Arguments 2>&1
+    $env:GCM_INTERACTIVE = 'never'
+    $output = $null | & git -c credential.interactive=false @Arguments 2>&1
     if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') exited $LASTEXITCODE`: $($output -join ' ')" }
     return $output
 }
@@ -78,7 +107,8 @@ function Sync-DeployedClone {
     <#
         Make $CloneDir an exact copy of the `deployed` branch of $RemoteUrl:
         clone it when missing, otherwise fetch and reset hard. The clone is
-        the updater's own; local changes in it are discarded. Returns the
+        the updater's own; local changes in it are discarded. A clone that a
+        killed run left broken is deleted and cloned again. Returns the
         commit it now holds.
     #>
     param(
@@ -86,14 +116,23 @@ function Sync-DeployedClone {
         [string]$RemoteUrl = "https://github.com/$script:Repo.git",
         [string]$Branch = $script:Branch
     )
-    if (-not (Test-Path -LiteralPath (Join-Path $CloneDir '.git'))) {
+    $fresh = {
+        if (Test-Path -LiteralPath $CloneDir) { Remove-Item -LiteralPath $CloneDir -Recurse -Force }
         New-Item -ItemType Directory -Path (Split-Path $CloneDir -Parent) -Force | Out-Null
         Invoke-Git @('clone', '--quiet', '--branch', $Branch, '--single-branch', $RemoteUrl, $CloneDir) | Out-Null
     }
+    if (-not (Test-Path -LiteralPath (Join-Path $CloneDir '.git'))) { & $fresh }
     else {
-        Invoke-Git @('-C', $CloneDir, 'fetch', '--quiet', 'origin', $Branch) | Out-Null
-        Invoke-Git @('-C', $CloneDir, 'reset', '--quiet', '--hard', 'FETCH_HEAD') | Out-Null
-        Invoke-Git @('-C', $CloneDir, 'clean', '--quiet', '-fd') | Out-Null
+        Invoke-Git @('-C', $CloneDir, 'fetch', '--quiet', $RemoteUrl, $Branch) | Out-Null
+        try {
+            Invoke-Git @('-C', $CloneDir, 'reset', '--quiet', '--hard', 'FETCH_HEAD') | Out-Null
+            Invoke-Git @('-C', $CloneDir, 'clean', '--quiet', '-fd') | Out-Null
+        }
+        catch {
+            # The fetch worked, so the remote is fine and the clone is not:
+            # a lock file or a broken index from a killed run.
+            & $fresh
+        }
     }
     return ((Invoke-Git @('-C', $CloneDir, 'rev-parse', 'HEAD')) | Select-Object -Last 1).Trim()
 }
@@ -123,7 +162,7 @@ function Find-ClaudeCli {
 }
 
 function Invoke-ClaudeCli {
-    <# Run the claude CLI in $WorkingDirectory. Returns its exit code and output. #>
+    <# Run the claude CLI in $WorkingDirectory with no input. Returns its exit code and output. #>
     param(
         [Parameter(Mandatory)][string]$Claude,
         [Parameter(Mandatory)][string[]]$Arguments,
@@ -132,7 +171,7 @@ function Invoke-ClaudeCli {
     $ErrorActionPreference = 'Stop'
     if ($WorkingDirectory) { Push-Location -LiteralPath $WorkingDirectory }
     try {
-        $output = & $Claude @Arguments 2>&1
+        $output = $null | & $Claude @Arguments 2>&1
         $code = $LASTEXITCODE
     }
     catch {
@@ -140,15 +179,16 @@ function Invoke-ClaudeCli {
         $code = -1
     }
     finally { if ($WorkingDirectory) { Pop-Location } }
-    [pscustomobject]@{ ExitCode = $code; Output = ($output | Out-String).Trim() }
+    [pscustomobject]@{ ExitCode = $code; Output = (@($output) -join "`n").Trim() }
 }
 
-function Get-ProjectPluginInstalls {
+function Get-PluginInstalls {
     <#
-        The project-scope installs of the plugin that Claude Code records in
-        installed_plugins.json, each with its project folder. A repo that
-        enables the plugin in its own settings gets one per clone and
-        worktree, pinned to the commit current when it was made.
+        The installs of the plugin that Claude Code records in
+        installed_plugins.json: scope, version and, for project and local
+        scope, the folder. A repo that enables the plugin in its own settings
+        gets one per clone and worktree, pinned to the commit current when it
+        was made.
     #>
     param([Parameter(Mandatory)][string]$ConfigDir, [string]$PluginId = $script:PluginId)
     $path = Join-Path $ConfigDir 'plugins/installed_plugins.json'
@@ -157,36 +197,48 @@ function Get-ProjectPluginInstalls {
     $plugins = if ($registry -is [System.Collections.IDictionary] -and $registry.Contains('plugins')) { $registry['plugins'] } else { $registry }
     if ($plugins -isnot [System.Collections.IDictionary] -or -not $plugins.Contains($PluginId)) { return }
     foreach ($install in @($plugins[$PluginId])) {
-        if ($install -is [System.Collections.IDictionary] -and $install['scope'] -eq 'project' -and $install['projectPath']) {
-            [pscustomobject]@{ ProjectPath = [string]$install['projectPath']; Version = [string]$install['version'] }
+        if ($install -isnot [System.Collections.IDictionary]) { continue }
+        [pscustomobject]@{
+            Scope       = [string]$install['scope']
+            ProjectPath = if ($install.Contains('projectPath')) { [string]$install['projectPath'] } else { '' }
+            Version     = if ($install.Contains('version')) { [string]$install['version'] } else { '' }
         }
     }
 }
 
 function Update-PluginInstalls {
     <#
-        Refresh the marketplace, update the user-scope install, and update
-        every project-scope install whose folder still exists. An update in a
-        project folder changes the cached copy only, not the repo's settings.
-        Returns one result per action.
+        Refresh the marketplace. Install the plugin at user scope when it is
+        not there, or update it. Update every project- and local-scope copy
+        whose folder still exists; that changes the cached copy only, never
+        the repo's settings. Returns one result per action.
     #>
     param(
         [Parameter(Mandatory)][string]$Claude,
         [Parameter(Mandatory)][string]$ConfigDir
     )
+    $installs = @(Get-PluginInstalls -ConfigDir $ConfigDir)
+    $userAction = if ($installs | Where-Object Scope -EQ 'user') {
+        @{ Name = 'plugin update (user)'; Args = @('plugin', 'update', $script:PluginId); Dir = $null }
+    }
+    else {
+        @{ Name = 'plugin install (user)'; Args = @('plugin', 'install', $script:PluginId, '--scope', 'user'); Dir = $null }
+    }
     $actions = @(
         @{ Name = 'marketplace update'; Args = @('plugin', 'marketplace', 'update', $script:Marketplace); Dir = $null }
-        @{ Name = 'plugin update (user)'; Args = @('plugin', 'update', $script:PluginId); Dir = $null }
+        $userAction
     )
     $seen = @{}
-    foreach ($install in Get-ProjectPluginInstalls -ConfigDir $ConfigDir) {
-        if ($seen.ContainsKey($install.ProjectPath)) { continue }
-        $seen[$install.ProjectPath] = $true
+    foreach ($install in $installs | Where-Object { $_.Scope -in 'project', 'local' -and $_.ProjectPath }) {
+        $key = "$($install.Scope)|$($install.ProjectPath)"
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+        $name = "plugin update ($($install.Scope) $($install.ProjectPath))"
         if (-not (Test-Path -LiteralPath $install.ProjectPath -PathType Container)) {
-            [pscustomobject]@{ Action = "plugin update (project $($install.ProjectPath))"; Status = 'Skipped'; Detail = 'folder no longer exists' }
+            [pscustomobject]@{ Action = $name; Status = 'Skipped'; Detail = 'folder no longer exists' }
             continue
         }
-        $actions += @{ Name = "plugin update (project $($install.ProjectPath))"; Args = @('plugin', 'update', $script:PluginId, '--scope', 'project'); Dir = $install.ProjectPath }
+        $actions += @{ Name = $name; Args = @('plugin', 'update', $script:PluginId, '--scope', $install.Scope); Dir = $install.ProjectPath }
     }
     foreach ($action in $actions) {
         $result = Invoke-ClaudeCli -Claude $Claude -Arguments $action.Args -WorkingDirectory $action.Dir
@@ -199,11 +251,33 @@ function Update-PluginInstalls {
 # Step 5: the scheduled task (Windows)
 # ---------------------------------------------------------------------------
 
+function Invoke-Schtasks {
+    <# Run schtasks.exe with no input. Returns its exit code and output. #>
+    param([Parameter(Mandatory)][string[]]$Arguments)
+    $exe = Join-Path $env:SystemRoot 'System32\schtasks.exe'
+    $output = $null | & $exe @Arguments 2>&1
+    [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = (@($output) -join "`n") }
+}
+
+function Get-StablePwshPath {
+    <#
+        The pwsh.exe a task should run. A Store install runs from a versioned
+        folder under WindowsApps that disappears when PowerShell updates; its
+        app alias in %LOCALAPPDATA%\Microsoft\WindowsApps does not.
+    #>
+    param([string]$PwshPath = (Get-Process -Id $PID).Path, [string]$LocalAppData = $env:LOCALAPPDATA)
+    if ($PwshPath -match '\\Program Files\\WindowsApps\\' -and $LocalAppData) {
+        $alias = Join-Path $LocalAppData 'Microsoft\WindowsApps\pwsh.exe'
+        if (Test-Path -LiteralPath $alias) { return $alias }
+    }
+    return $PwshPath
+}
+
 function New-UpdateTaskXml {
     <#
-        The task definition: run the updater as $UserId, without a window or
-        a prompt, at logon and every 4 hours, never two at once, and catch up
-        on a run missed while the machine was off.
+        The task definition: run the updater as $UserId, without a prompt, at
+        logon and every 4 hours, never two at once, and catch up on a run
+        missed while the machine was off.
     #>
     param(
         [Parameter(Mandatory)][string]$PwshPath,
@@ -259,52 +333,69 @@ function New-UpdateTaskXml {
 "@
 }
 
+function Test-UpdateTaskCurrent {
+    <# True when the registered task's XML runs $PwshPath (which exists) on $ScriptPath every 4 hours. #>
+    param([AllowEmptyString()][string]$TaskXml, [Parameter(Mandatory)][string]$PwshPath, [Parameter(Mandatory)][string]$ScriptPath)
+    if (-not $TaskXml) { return $false }
+    try { $xml = [xml]$TaskXml } catch { return $false }
+    $ns = [System.Xml.XmlNamespaceManager]::new($xml.NameTable)
+    $ns.AddNamespace('t', 'http://schemas.microsoft.com/windows/2004/02/mit/task')
+    $command = $xml.SelectSingleNode('//t:Exec/t:Command', $ns)
+    $arguments = $xml.SelectSingleNode('//t:Exec/t:Arguments', $ns)
+    $interval = $xml.SelectSingleNode('//t:TimeTrigger/t:Repetition/t:Interval', $ns)
+    if (-not $command -or -not $arguments -or -not $interval) { return $false }
+    return (Test-SamePath $command.InnerText $PwshPath) -and (Test-Path -LiteralPath $command.InnerText) -and
+        $arguments.InnerText.Contains("-File `"$ScriptPath`"") -and $interval.InnerText -eq $script:TaskInterval
+}
+
 function Register-UpdateTask {
     <#
-        Make sure the scheduled task exists and runs $ScriptPath. Registers it
-        with schtasks.exe for the current user, which needs no elevation.
-        Leaves a task that already runs $ScriptPath every 4 hours alone.
+        Make sure the scheduled task exists and runs $ScriptPath with a pwsh
+        that still exists. Registers it with schtasks.exe for the current
+        user, which needs no elevation.
     #>
     param([Parameter(Mandatory)][string]$ScriptPath)
-    if (-not $IsWindows) { return [pscustomobject]@{ Status = 'Skipped'; Detail = 'scheduled task is Windows only' } }
-    $schtasks = Join-Path $env:SystemRoot 'System32/schtasks.exe'
-    $existing = & $schtasks /Query /TN $script:TaskFullName /XML 2>$null
-    if ($LASTEXITCODE -eq 0) {
-        $text = $existing -join "`n"
-        if ($text.Contains($ScriptPath) -and $text.Contains($script:TaskInterval)) {
-            return [pscustomobject]@{ Status = 'Unchanged'; Detail = $script:TaskFullName }
-        }
+    if (-not (Test-IsWindows)) { return [pscustomobject]@{ Status = 'Skipped'; Detail = 'the scheduled task is Windows only' } }
+    $pwsh = Get-StablePwshPath
+    $existing = Invoke-Schtasks @('/Query', '/TN', $script:TaskFullName, '/XML')
+    if ($existing.ExitCode -eq 0 -and (Test-UpdateTaskCurrent -TaskXml $existing.Output -PwshPath $pwsh -ScriptPath $ScriptPath)) {
+        return [pscustomobject]@{ Status = 'Unchanged'; Detail = $script:TaskFullName }
     }
-    $pwsh = (Get-Process -Id $PID).Path
     $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     $file = Join-Path ([System.IO.Path]::GetTempPath()) "intellisdlc-task-$PID.xml"
     try {
         [System.IO.File]::WriteAllText($file, (New-UpdateTaskXml -PwshPath $pwsh -ScriptPath $ScriptPath -UserId $user), [System.Text.Encoding]::Unicode)
-        $output = & $schtasks /Create /TN $script:TaskFullName /XML $file /F 2>&1
-        if ($LASTEXITCODE -ne 0) { throw "schtasks /Create exited $LASTEXITCODE`: $($output -join ' ')" }
+        $created = Invoke-Schtasks @('/Create', '/TN', $script:TaskFullName, '/XML', $file, '/F')
+        if ($created.ExitCode -ne 0) { throw "schtasks /Create exited $($created.ExitCode): $($created.Output)" }
     }
     finally { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
-    [pscustomobject]@{ Status = 'Registered'; Detail = $script:TaskFullName }
+    [pscustomobject]@{ Status = 'Registered'; Detail = "$script:TaskFullName runs $pwsh" }
 }
 
 function Start-UpdateTask {
     <#
-        Start the updater now, in the background. Uses the scheduled task when
-        it exists, so a run already in progress is not doubled. Otherwise
-        starts the dedicated clone's updater directly. Returns what it did.
+        Start the updater now, in the background, and return what it did, or
+        $null when the updater is not installed. Uses the scheduled task when
+        it exists, so a run in progress is not doubled. Otherwise starts the
+        dedicated clone's updater directly, with its output sent to files so
+        the caller does not wait for it.
     #>
-    param([Parameter(Mandatory)][string]$CloneDir)
-    if ($IsWindows) {
-        $schtasks = Join-Path $env:SystemRoot 'System32/schtasks.exe'
-        & $schtasks /Run /TN $script:TaskFullName *> $null
-        if ($LASTEXITCODE -eq 0) { return 'started the scheduled task' }
+    param([Parameter(Mandatory)][pscustomobject]$Paths)
+    if (Test-IsWindows) {
+        if ((Invoke-Schtasks @('/Run', '/TN', $script:TaskFullName)).ExitCode -eq 0) { return 'started the scheduled task' }
     }
-    $script = Join-Path $CloneDir 'Update-IntelliSDLC.ps1'
+    $script = Join-Path $Paths.CloneDir 'Update-IntelliSDLC.ps1'
     if (-not (Test-Path -LiteralPath $script)) { return $null }
     $pwsh = (Get-Process -Id $PID).Path
-    $arguments = @('-NoProfile', '-NonInteractive', '-File', $script)
-    if ($IsWindows) { Start-Process -FilePath $pwsh -ArgumentList $arguments -WindowStyle Hidden | Out-Null }
-    else { Start-Process -FilePath $pwsh -ArgumentList $arguments | Out-Null }
+    New-Item -ItemType Directory -Path $Paths.ConfigDir -Force | Out-Null
+    $start = @{
+        FilePath               = $pwsh
+        ArgumentList           = @('-NoProfile', '-NonInteractive', '-File', "`"$script`"")
+        RedirectStandardOutput = Join-Path $Paths.ConfigDir 'intellisdlc-update.out'
+        RedirectStandardError  = Join-Path $Paths.ConfigDir 'intellisdlc-update.err'
+    }
+    if (Test-IsWindows) { $start['WindowStyle'] = 'Hidden' }
+    Start-Process @start | Out-Null
     return 'started the updater'
 }
 
@@ -315,13 +406,14 @@ function Start-UpdateTask {
 function Invoke-UpdateStep {
     <# Run one step; record OK, Skipped or Failed, and never let it stop the run. #>
     param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][scriptblock]$Body)
+    $ErrorActionPreference = 'Stop'
     try {
-        $detail = & $Body
+        $detail = @(& $Body)
+        $results = @($detail | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties['Status'] })
         $status = 'OK'
-        if ($detail -is [pscustomobject] -and $detail.PSObject.Properties['Status'] -and $detail.Status -eq 'Skipped') { $status = 'Skipped' }
-        $failed = @($detail | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties['Status'] -and $_.Status -eq 'Failed' })
-        if ($failed) { $status = 'Failed' }
-        [pscustomobject]@{ Step = $Name; Status = $status; Detail = ($detail | Out-String).Trim() }
+        if ($results.Count -eq 1 -and $detail.Count -eq 1 -and $results[0].Status -eq 'Skipped') { $status = 'Skipped' }
+        if ($results | Where-Object Status -EQ 'Failed') { $status = 'Failed' }
+        [pscustomobject]@{ Step = $Name; Status = $status; Detail = (Format-StepDetail $detail) }
     }
     catch {
         [pscustomobject]@{ Step = $Name; Status = 'Failed'; Detail = $_.Exception.Message }
@@ -349,15 +441,22 @@ function Write-UpdateStamp {
     return [pscustomobject]$stamp
 }
 
+function Write-DeployedCache {
+    param([Parameter(Mandatory)][string]$CachePath, [AllowEmptyString()][string]$Commit, [datetime]$Now = (Get-Date).ToUniversalTime())
+    try { Write-Utf8File -Path $CachePath -Text (@{ commit = $Commit; checked = $Now.ToString('yyyy-MM-ddTHH:mm:ssZ') } | ConvertTo-Json) } catch { }
+}
+
 function Invoke-MachineUpdate {
     <#
         Steps 2 to 6, from the dedicated clone at $Paths.CloneDir, which step 1
-        (Update-IntelliSDLC.ps1) has already brought to `deployed`. Returns
-        the stamp it wrote.
+        (Update-IntelliSDLC.ps1) has already brought to `deployed` at $Commit.
+        Returns the stamp it wrote.
     #>
     param([Parameter(Mandatory)][pscustomobject]$Paths, [Parameter(Mandatory)][string]$Commit)
     $clone = $Paths.CloneDir
-    $steps = @()
+    # The clone now holds deployed: tell the SessionStart check, so a session
+    # that loads this commit is not called behind by an older cached answer.
+    Write-DeployedCache -CachePath $Paths.DeployedCache -Commit $Commit
 
     $claude = Find-ClaudeCli -HomeDir $Paths.HomeDir
     if ($claude) {
@@ -368,6 +467,7 @@ function Invoke-MachineUpdate {
         }
     }
 
+    $steps = @()
     $steps += Invoke-UpdateStep 'shared settings' {
         Import-Module (Join-Path $clone '.claude-plugin/hooks/SharedSettings.psm1') -Force
         Invoke-SharedSettingsSync -PluginRoot $clone -HomeDir $Paths.HomeDir
@@ -378,9 +478,9 @@ function Invoke-MachineUpdate {
     }
     $steps += Invoke-UpdateStep 'rules copies' {
         $pwsh = (Get-Process -Id $PID).Path
-        $output = & $pwsh -NoProfile -NonInteractive -File (Join-Path $clone 'Install-GlobalSkills.ps1') *>&1
+        $output = $null | & $pwsh -NoProfile -NonInteractive -File (Join-Path $clone 'Install-GlobalSkills.ps1') *>&1
         if ($LASTEXITCODE -ne 0) { throw "Install-GlobalSkills.ps1 exited $LASTEXITCODE`: $($output -join ' ')" }
-        $output
+        $output | ForEach-Object { "$_" }
     }
     $steps += Invoke-UpdateStep 'scheduled task' {
         Register-UpdateTask -ScriptPath (Join-Path $clone 'Update-IntelliSDLC.ps1')
@@ -392,11 +492,11 @@ function Invoke-MachineUpdate {
 # The SessionStart check
 # ---------------------------------------------------------------------------
 
-function Read-JsonOrNull {
-    param([string]$Path)
-    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return $null }
-    try { return Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable }
-    catch { return $null }
+function ConvertTo-UtcTime {
+    <# A stamp time: a string from JSON, or the DateTime ConvertFrom-Json makes of it. #>
+    param($Value)
+    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+    return [datetime]::Parse([string]$Value, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal)
 }
 
 function Invoke-LsRemote {
@@ -404,13 +504,17 @@ function Invoke-LsRemote {
     param([string]$RemoteUrl = "https://github.com/$script:Repo.git", [int]$TimeoutMs = $script:LsRemoteTimeoutMs)
     try {
         $info = [System.Diagnostics.ProcessStartInfo]::new('git')
-        foreach ($a in @('ls-remote', $RemoteUrl, "refs/heads/$script:Branch")) { $info.ArgumentList.Add($a) }
+        foreach ($a in @('-c', 'credential.interactive=false', 'ls-remote', $RemoteUrl, "refs/heads/$script:Branch")) { $info.ArgumentList.Add($a) }
         $info.RedirectStandardOutput = $true
         $info.RedirectStandardError = $true
+        $info.RedirectStandardInput = $true
         $info.UseShellExecute = $false
         $info.Environment['GIT_TERMINAL_PROMPT'] = '0'
+        $info.Environment['GCM_INTERACTIVE'] = 'never'
         $process = [System.Diagnostics.Process]::Start($info)
+        $process.StandardInput.Close()
         $read = $process.StandardOutput.ReadToEndAsync()
+        $null = $process.StandardError.ReadToEndAsync()
         if (-not $process.WaitForExit($TimeoutMs)) { $process.Kill($true); return $null }
         if ($process.ExitCode -ne 0) { return $null }
         $line = $read.Result.Trim()
@@ -421,17 +525,21 @@ function Invoke-LsRemote {
 }
 
 function Get-DeployedCommit {
-    <# The deployed commit, from a cache younger than an hour, or else from GitHub (cached again). #>
+    <#
+        The deployed commit: from a cache younger than an hour, or else from
+        GitHub, cached again. A failed lookup is cached for 5 minutes, so an
+        offline machine does not wait at every session start.
+    #>
     param([Parameter(Mandatory)][string]$CachePath, [datetime]$Now = (Get-Date).ToUniversalTime())
-    $cache = Read-JsonOrNull $CachePath
-    if ($cache -and $cache['commit'] -and $cache['checked']) {
-        $checked = [datetime]::Parse($cache['checked'], [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal)
-        if (($Now - $checked).TotalMinutes -lt $script:DeployedCacheMinutes) { return [string]$cache['commit'] }
+    $cache = $null
+    if (Test-Path -LiteralPath $CachePath) { try { $cache = Get-Content -LiteralPath $CachePath -Raw | ConvertFrom-Json -AsHashtable } catch { } }
+    if ($cache -is [System.Collections.IDictionary] -and $cache['checked']) {
+        $age = ($Now - (ConvertTo-UtcTime $cache['checked'])).TotalMinutes
+        if ($cache['commit'] -and $age -lt $script:DeployedCacheMinutes) { return [string]$cache['commit'] }
+        if (-not $cache['commit'] -and $age -lt $script:FailedLookupCacheMinutes) { return $null }
     }
     $commit = Invoke-LsRemote
-    if ($commit) {
-        try { Write-Utf8File -Path $CachePath -Text (@{ commit = $commit; checked = $Now.ToString('yyyy-MM-ddTHH:mm:ssZ') } | ConvertTo-Json) } catch { }
-    }
+    Write-DeployedCache -CachePath $CachePath -Commit "$commit" -Now $Now
     return $commit
 }
 
@@ -449,11 +557,21 @@ function Get-LoadedRulesCommit {
     return $null
 }
 
+function Test-SameCommit {
+    param([string]$A, [string]$B)
+    if (-not $A -or -not $B) { return $false }
+    $n = [Math]::Min($A.Length, $B.Length)
+    return [string]::Equals($A.Substring(0, $n), $B.Substring(0, $n), [System.StringComparison]::OrdinalIgnoreCase)
+}
+
 function Get-RulesVersionReport {
     <#
-        The SessionStart line: which rules commit this session loaded and
-        which is deployed. When the session is behind, or the stamp is missing
-        or older than a day, it says so and starts the updater ($StartUpdate).
+        The SessionStart text: which rules commit this session loaded and
+        which is deployed. It starts the updater ($StartUpdate) only when the
+        machine itself has not caught up: its stamp is missing, older than a
+        day, failed, or holds another commit than deployed. A session that
+        loaded another commit, such as one run from a development clone, is
+        only reported: the updater cannot change that.
     #>
     param(
         [AllowEmptyString()][string]$Loaded,
@@ -464,22 +582,26 @@ function Get-RulesVersionReport {
     )
     $short = { param($c) if ($c) { $c.Substring(0, [Math]::Min(12, $c.Length)) } else { 'unknown' } }
     $lines = @("IntelliSDLC.ai rules: $(& $short $Loaded) (deployed: $(& $short $Deployed)).")
-    $behind = $Loaded -and $Deployed -and -not $Deployed.StartsWith($Loaded, [System.StringComparison]::OrdinalIgnoreCase)
+    if ($Loaded -and $Deployed -and -not (Test-SameCommit $Loaded $Deployed)) {
+        $lines += 'This session loaded rules from a different commit than the deployed one.'
+    }
 
-    $stale = $null
-    if (-not $Stamp -or -not $Stamp['updated']) { $stale = 'The machine updater has never run on this machine.' }
+    $reason = $null
+    if (-not $Stamp -or -not $Stamp['updated']) { $reason = 'The machine updater has never run on this machine.' }
     else {
-        $updated = [datetime]::Parse($Stamp['updated'], [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal)
-        if (($Now - $updated).TotalHours -gt 24) { $stale = "The machine updater last ran $($updated.ToString('yyyy-MM-dd HH:mm')) UTC." }
+        $updated = ConvertTo-UtcTime $Stamp['updated']
+        if (($Now - $updated).TotalHours -gt 24) { $reason = "The machine updater last ran $($updated.ToString('yyyy-MM-dd HH:mm')) UTC." }
         elseif ($Stamp['ok'] -eq $false) {
             $failed = @($Stamp['steps'] | Where-Object { $_['status'] -eq 'Failed' } | ForEach-Object { $_['step'] }) -join ', '
-            $stale = "The machine updater's last run failed: $failed. See intellisdlc-update.log in the Claude configuration folder."
+            $reason = "The machine updater's last run failed: $failed. See intellisdlc-update.log in the Claude configuration folder."
+        }
+        elseif ($Deployed -and -not (Test-SameCommit ([string]$Stamp['commit']) $Deployed)) {
+            $reason = 'This machine has not caught up with the deployed commit yet.'
         }
     }
 
-    if ($behind) { $lines += 'This session loaded rules from a different commit than the deployed one.' }
-    if ($stale) { $lines += $stale }
-    if ($behind -or $stale) {
+    if ($reason) {
+        $lines += $reason
         $started = & $StartUpdate
         if ($started) { $lines += "It $started in the background; new rules load at the next launch. Tell the user." }
         else { $lines += 'The machine updater is not installed. Tell the user to run Update-IntelliSDLC.ps1 from a clone of IntelliSDLC.ai once.' }
@@ -487,6 +609,7 @@ function Get-RulesVersionReport {
     return $lines -join "`n"
 }
 
-Export-ModuleMember -Function Get-MachineUpdatePaths, Sync-DeployedClone, Find-ClaudeCli, Get-ProjectPluginInstalls,
-    Update-PluginInstalls, New-UpdateTaskXml, Register-UpdateTask, Start-UpdateTask, Invoke-UpdateStep,
-    Write-UpdateStamp, Invoke-MachineUpdate, Get-DeployedCommit, Get-LoadedRulesCommit, Get-RulesVersionReport
+Export-ModuleMember -Function Get-MachineUpdatePaths, Sync-DeployedClone, Find-ClaudeCli, Get-PluginInstalls,
+    Update-PluginInstalls, Get-StablePwshPath, New-UpdateTaskXml, Test-UpdateTaskCurrent, Register-UpdateTask,
+    Start-UpdateTask, Invoke-UpdateStep, Write-UpdateStamp, Invoke-MachineUpdate, Get-DeployedCommit,
+    Get-LoadedRulesCommit, Get-RulesVersionReport
