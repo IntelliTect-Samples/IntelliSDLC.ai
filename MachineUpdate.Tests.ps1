@@ -692,6 +692,19 @@ Describe 'Get-RulesVersionReport' {
         $report | Should -Match 'Update-IntelliSDLC\.ps1'
     }
 
+    # Issue #646: the drift check no longer warns about plugin auto-update, so
+    # this hook is the one place that reports a machine nothing keeps current.
+    It 'reports a <Name> run and tells the user once to run Update-IntelliSDLC.ps1 when the updater is gone' -ForEach @(
+        @{ Name = 'stale'; HoursAgo = 30; Ok = $true; Expected = 'last ran' }
+        @{ Name = 'failed'; HoursAgo = 1; Ok = $false; Expected = 'last run failed: plugin' }
+    ) {
+        $stamp = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-$HoursAgo)); ok = $Ok; steps = @(@{ step = 'plugin'; status = $(if ($Ok) { 'OK' } else { 'Failed' }) }) }
+        $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $Deployed -Stamp $stamp -Now $Now -StartUpdate { $null }
+        $report | Should -Match $Expected
+        $report | Should -Match 'not installed'
+        [regex]::Matches($report, 'Update-IntelliSDLC\.ps1').Count | Should -Be 1
+    }
+
     It 'shows unknown, and starts nothing, when GitHub cannot be reached' {
         $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed '' -Stamp $CurrentStamp -Now $Now -StartUpdate { throw 'should not start' }
         $report | Should -Be 'IntelliSDLC.ai rules: 174b5b2ff543 (deployed: unknown).'

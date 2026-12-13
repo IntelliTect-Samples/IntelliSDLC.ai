@@ -30,8 +30,7 @@ $script:ManifestName = 'intellisdlc-shared-settings.json'
 $script:DeployBranch = 'deployed'
 $script:BlockBegin = '<!-- BEGIN IntelliSDLC.ai global instructions -- managed by Install-GlobalSkills.ps1; edits inside this block are overwritten -->'
 $script:BlockEnd = '<!-- END IntelliSDLC.ai global instructions -->'
-$script:AutoUpdateOffVars = @('DISABLE_AUTOUPDATER', 'DISABLE_UPDATES', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC')
-$script:EnvNames = @('HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'FORCE_AUTOUPDATE_PLUGINS') + $script:AutoUpdateOffVars
+$script:EnvNames = @('HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR')
 
 # Commands that only read. A call that names the user settings is allowed
 # through silently only when every command in it is one of these and nothing
@@ -595,9 +594,11 @@ function Get-SharedSettingsDrift {
     <#
         SessionStart: context for the agent when this machine has drifted from
         the shared settings -- the exact changes the sync would make, and an
-        instruction to offer it. Also reports plugin auto-update turned off and
-        Install-GlobalSkills.ps1 copies of the rules that differ. Returns
-        $null when there is nothing to report.
+        instruction to offer it. Also reports Install-GlobalSkills.ps1 copies
+        of the rules that differ. Returns $null when there is nothing to
+        report. Plugin auto-update is not checked: the machine updater keeps
+        the machine current, and the rules-version hook reports an updater
+        that is missing, stale or failed (issue #646).
     #>
     param(
         [Parameter(Mandatory)][string]$PluginRoot,
@@ -615,14 +616,6 @@ function Get-SharedSettingsDrift {
                 "Offer the user to run the sync now, naming these changes. If they agree, run: pwsh -NoProfile -File `"$script`"",
                 'A hook then asks the user to approve it in a permission prompt. Do not change the user settings any other way.'
             )) -join "`n"
-    }
-
-    if (-not $Environment['FORCE_AUTOUPDATE_PLUGINS']) {
-        foreach ($name in $script:AutoUpdateOffVars) {
-            if ($Environment[$name]) {
-                $sections += "Plugin auto-update is off on this machine because $name is set, so it does not receive deploys of the shared rules. Tell the user: unset $name, or also set FORCE_AUTOUPDATE_PLUGINS=1."
-            }
-        }
     }
 
     $copies = @(Get-InstalledCopyDrift -PluginRoot $PluginRoot -HomeDir $HomeDir -ConfigDir $configDir)

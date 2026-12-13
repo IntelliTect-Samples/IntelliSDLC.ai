@@ -349,10 +349,13 @@ Describe 'Get-SharedSettingsDrift' {
         $text | Should -Match 'Offer'
     }
 
-    It 'reports plugin auto-update turned off by <_>' -ForEach @('DISABLE_AUTOUPDATER', 'DISABLE_UPDATES', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC') {
+    # Issue #646: the machine updater, not plugin auto-update, keeps a machine
+    # current, and the rules-version hook reports an updater that is missing,
+    # stale or failed. So a variable that turns plugin auto-update off (the
+    # desktop app sets DISABLE_AUTOUPDATER) is no reason to warn here.
+    It 'adds nothing when <_> turns plugin auto-update off' -ForEach @('DISABLE_AUTOUPDATER', 'DISABLE_UPDATES', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC') {
         Set-InSync
-        $text = Get-SharedSettingsDrift -PluginRoot $Root -HomeDir $H -Environment @{ $_ = '1' }
-        $text | Should -Match $_
+        Get-SharedSettingsDrift -PluginRoot $Root -HomeDir $H -Environment @{ $_ = '1' } | Should -BeNullOrEmpty
     }
 
     It 'reports an inlined copy of the global rules that differs from the deployed rules' {
