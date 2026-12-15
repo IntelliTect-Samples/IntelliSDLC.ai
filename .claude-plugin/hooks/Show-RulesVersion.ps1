@@ -2,7 +2,7 @@
 <#
     SessionStart hook (issue #642): prints which IntelliSDLC.ai rules commit
     this session loaded and which is deployed. When this machine is behind,
-    or its updater has not run for a day or failed, it says so and starts the
+    or its updater has not run for two days or failed, it says so and starts the
     machine updater in the background.
 #>
 $ErrorActionPreference = 'Stop'
