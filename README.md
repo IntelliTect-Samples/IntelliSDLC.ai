@@ -269,7 +269,8 @@ It never prompts, so a scheduled task runs it. Each run:
    logon (after 2 minutes, so the network is up) and once a day, one run at a
    time (Windows only). The task starts PowerShell through
    `conhost.exe --headless`, so no console window opens, not even briefly
-   (issue #649);
+   (issue #649). When the task's 30-minute limit, or a person, ends a run,
+   Task Scheduler stops that console host and the updater exits with it;
 6. writes `intellisdlc-stamp.json` (commit, time, each step's result) and
    appends to `intellisdlc-update.log`, both in `~/.claude` (or in
    `CLAUDE_CONFIG_DIR` when it is set).
