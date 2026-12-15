@@ -29,6 +29,7 @@ $script:TaskFullName = '\IntelliSDLC\Update'
 $script:TaskDaysInterval = 1   # run once a day, plus at logon
 $script:GitRepoVariables = @('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY')
 $script:LogonDelay = 'PT2M'   # wait for the network after logon
+$script:StaleAfterHours = 48   # past this, the daily task has missed a run
 $script:DeployedCacheMinutes = 60
 $script:FailedLookupCacheMinutes = 5
 $script:LsRemoteTimeoutMs = 3000
@@ -729,10 +730,11 @@ function Get-RulesVersionReport {
     <#
         The SessionStart text: which rules commit this session loaded and
         which is deployed. It starts the updater ($StartUpdate) only when the
-        machine itself has not caught up: its stamp is missing, older than a
-        day, failed, or holds another commit than deployed. A session that
-        loaded another commit, such as one run from a development clone, is
-        only reported: the updater cannot change that.
+        machine itself has not caught up: its stamp is missing, more than two
+        days old (the daily task missed a run), failed, or holds another
+        commit than deployed. A session that loaded another commit, such as
+        one run from a development clone, is only reported: the updater
+        cannot change that.
     #>
     param(
         [AllowEmptyString()][string]$Loaded,
@@ -751,7 +753,7 @@ function Get-RulesVersionReport {
     $updated = if ($Stamp) { ConvertTo-UtcTime $Stamp['updated'] }
     if (-not $updated) { $reason = 'The machine updater has never run on this machine.' }
     else {
-        if (($Now - $updated).TotalHours -gt 24) { $reason = "The machine updater last ran $($updated.ToString('yyyy-MM-dd HH:mm')) UTC." }
+        if (($Now - $updated).TotalHours -gt $script:StaleAfterHours) { $reason = "The machine updater last ran $($updated.ToString('yyyy-MM-dd HH:mm')) UTC." }
         elseif ($Stamp['ok'] -eq $false) {
             $failed = @($Stamp['steps'] | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['status'] -eq 'Failed' } | ForEach-Object { $_['step'] }) -join ', '
             if (-not $failed) { $failed = 'unknown step' }

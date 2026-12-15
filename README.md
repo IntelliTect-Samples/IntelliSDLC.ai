@@ -308,8 +308,8 @@ pwsh -NoProfile -File "$env:LOCALAPPDATA\IntelliSDLC.ai\Update-IntelliSDLC.ps1"
 **Check a machine.** Every session starts with one line from the plugin, such
 as `IntelliSDLC.ai rules: 174b5b2ff543 (deployed: 174b5b2ff543).` The hook reads
 the deployed commit from GitHub at most once an hour. It starts the task, and
-says so, when the machine is behind `deployed`, the updater has not run for a
-day, or its last run failed. When the machine is current but this session
+says so, when the machine is behind `deployed`, the updater has not run for two
+days (so it missed a daily run), or its last run failed. When the machine is current but this session
 loaded an older commit, it only says so: start a new session or run
 `/reload-plugins`.
 
@@ -359,7 +359,7 @@ offer the sync. It also reports copies of the global rules from
 check whether plugin auto-update is on: the machine updater keeps the machine
 current, so variables such as `DISABLE_AUTOUPDATER` need no change. A second
 `SessionStart` hook prints the rules version line and starts the updater, and
-reports an updater that is not installed, has not run for a day, or failed (see
+reports an updater that is not installed, has not run for two days, or failed (see
 **Check a machine** above). All three hooks run `pwsh` (7.3 or later); on a machine without it they report an error and do
 nothing, so the guard does not protect that machine. The guard starts `pwsh`
 for every Bash, PowerShell, Edit and Write call, which adds well under a second

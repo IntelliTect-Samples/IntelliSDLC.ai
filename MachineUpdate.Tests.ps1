@@ -807,11 +807,19 @@ Describe 'Get-RulesVersionReport' {
         $report | Should -Match 'different commit than the deployed one'
     }
 
-    It 'starts the updater when its last run is more than a day old' {
-        $old = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-30)); ok = $true; steps = @() }
+    It 'starts the updater when its last run is more than two days old' {
+        $old = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-49)); ok = $true; steps = @() }
         $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $Deployed -Stamp $old -Now $Now -StartUpdate { 'started the scheduled task' }
         $report | Should -Match 'last ran'
         $report | Should -Match 'started the scheduled task'
+    }
+
+    # Issue #649: the task runs once a day, so a run a little over a day old is
+    # on schedule, not stale. Only a missed daily run should start the updater.
+    It 'starts nothing when the last run is a day and a few hours old, as a daily task leaves it' {
+        $daily = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-30)); ok = $true; steps = @() }
+        $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $Deployed -Stamp $daily -Now $Now -StartUpdate { throw 'should not start' }
+        $report | Should -Be 'IntelliSDLC.ai rules: 174b5b2ff543 (deployed: 174b5b2ff543).'
     }
 
     It 'names the failed step when the last run failed' {
@@ -829,7 +837,7 @@ Describe 'Get-RulesVersionReport' {
     # Issue #646: the drift check no longer warns about plugin auto-update, so
     # this hook is the one place that reports a machine nothing keeps current.
     It 'reports a <Name> run and tells the user once to run Update-IntelliSDLC.ps1 when the updater is gone' -ForEach @(
-        @{ Name = 'stale'; HoursAgo = 30; Ok = $true; Expected = 'last ran' }
+        @{ Name = 'stale'; HoursAgo = 49; Ok = $true; Expected = 'last ran' }
         @{ Name = 'failed'; HoursAgo = 1; Ok = $false; Expected = 'last run failed: plugin' }
     ) {
         $stamp = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-$HoursAgo)); ok = $Ok; steps = @(@{ step = 'plugin'; status = $(if ($Ok) { 'OK' } else { 'Failed' }) }) }
