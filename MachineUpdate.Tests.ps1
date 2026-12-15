@@ -578,6 +578,25 @@ Describe 'Start-TaskHostWatch' {
         Start-TaskHostWatch | Should -BeNullOrEmpty
     }
 
+    It 'lets a run that finishes exit while the watch waits on conhost' -Skip:(-not $IsWindows) {
+        # conhost waits for pwsh, and the watch waits for conhost. If the
+        # watch kept pwsh alive, every scheduled run would hang until the
+        # time limit.
+        $dir = New-TestDir
+        $pwsh = (Get-Process -Id $PID).Path
+        $script = Join-Path $dir 'run.ps1'
+        Set-Content -LiteralPath $script -Value "Import-Module '$ModulePath' -Force; `$watched = Start-TaskHostWatch; `"`$PID `$watched`" | Set-Content '$dir\run.txt'; exit 3"
+        $conhost = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\conhost.exe') -PassThru `
+            -ArgumentList "--headless `"$pwsh`" -NoProfile -NonInteractive -File `"$script`""
+        try {
+            $conhost.WaitForExit(180000) | Should -BeTrue
+            $line = (Get-Content (Join-Path $dir 'run.txt')) -split ' '
+            $line[1] | Should -Be "$($conhost.Id)"
+            Get-Process -Id ([int]$line[0]) -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+        }
+        finally { Stop-Process -Id $conhost.Id -Force -ErrorAction SilentlyContinue }
+    }
+
     It 'ends the run and its handed-over run when the task stops their windowless conhost' -Skip:(-not $IsWindows) {
         # Task Scheduler ends a run that passes its time limit by stopping the
         # process it started: conhost, not the pwsh below it. Without the
