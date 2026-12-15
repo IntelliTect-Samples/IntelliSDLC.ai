@@ -298,20 +298,25 @@ Start-ScheduledTask -TaskPath '\IntelliSDLC\' -TaskName 'Update'
 ```
 
 Read the result in `intellisdlc-update.log`. To watch a run in your own
-window instead, or on macOS and Linux, run the dedicated clone's script
-(`~/.local/share/IntelliSDLC.ai/Update-IntelliSDLC.ps1` off Windows):
+window, run the dedicated clone's script yourself:
 
 ```powershell
 pwsh -NoProfile -File "$env:LOCALAPPDATA\IntelliSDLC.ai\Update-IntelliSDLC.ps1"
+```
+
+macOS and Linux have no scheduled task, so this is how to run it now there:
+
+```powershell
+pwsh -NoProfile -File ~/.local/share/IntelliSDLC.ai/Update-IntelliSDLC.ps1
 ```
 
 **Check a machine.** Every session starts with one line from the plugin, such
 as `IntelliSDLC.ai rules: 174b5b2ff543 (deployed: 174b5b2ff543).` The hook reads
 the deployed commit from GitHub at most once an hour. It starts the task, and
 says so, when the machine is behind `deployed`, the updater has not run for two
-days (so it missed a daily run), or its last run failed. When the machine is current but this session
-loaded an older commit, it only says so: start a new session or run
-`/reload-plugins`.
+days (so it missed a daily run), or its last run failed. When the machine is
+current but this session loaded an older commit, it only says so: start a new
+session or run `/reload-plugins`.
 
 A teammate who gets the plugin only because a repository enables it, and has
 not installed the updater, sees a line at session start that says the updater
