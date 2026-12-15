@@ -601,19 +601,26 @@ Describe 'Start-TaskHostWatch' {
     It 'lets a run that finishes exit while the watch waits on conhost' -Skip:(-not $IsWindows) {
         # conhost waits for pwsh, and the watch waits for conhost. If the
         # watch kept pwsh alive, every scheduled run would hang until the
-        # time limit.
+        # time limit. The run sleeps first, so the watch is already waiting
+        # when it exits: a script that exits at once can finish before the
+        # watch starts, and hides a watch that blocks the exit.
         $dir = New-TestDir
         $script = Join-Path $dir 'run.ps1'
         $out = Join-Path $dir 'run.txt'
-        Set-Content -LiteralPath $script -Value "Import-Module $(ConvertTo-QuotedLiteral $ModulePath) -Force; `$watched = Start-TaskHostWatch; `"`$PID `$watched`" | Set-Content -LiteralPath $(ConvertTo-QuotedLiteral $out); exit 3"
+        Set-Content -LiteralPath $script -Value "Import-Module $(ConvertTo-QuotedLiteral $ModulePath) -Force; `$watched = Start-TaskHostWatch; Start-Sleep -Seconds 3; `"`$PID `$watched`" | Set-Content -LiteralPath $(ConvertTo-QuotedLiteral $out); exit 3"
         $conhost = Start-HeadlessPwsh $script
+        $ids = @()
         try {
-            $conhost.WaitForExit(180000) | Should -BeTrue -Because 'the run exits on its own while the watch waits'
+            Wait-Until { Test-Path -LiteralPath $out } 180 | Should -BeTrue -Because 'the run starts within 3 minutes'
             $line = (Get-Content -LiteralPath $out) -split ' '
+            $ids = @([int]$line[0])
             $line[1] | Should -Be "$($conhost.Id)"
-            Get-LiveProcessId ([int]$line[0]) | Should -BeNullOrEmpty
+            $conhost.WaitForExit(30000) | Should -BeTrue -Because 'the run exits on its own while the watch waits'
+            Get-LiveProcessId $ids | Should -BeNullOrEmpty
         }
-        finally { Stop-Process -Id $conhost.Id -Force -ErrorAction SilentlyContinue }
+        finally {
+            @($ids) + @($conhost.Id) | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+        }
     }
 
     It 'ends the run and its handed-over run when the task stops their windowless conhost' -Skip:(-not $IsWindows) {
@@ -1036,6 +1043,30 @@ Describe 'Update-IntelliSDLC.ps1' {
             Stop-Process -Id $conhost.Id -Force
             Wait-Until { -not (Get-LiveProcessId $updater) } 60 | Out-Null
             Get-LiveProcessId $updater | Should -BeNullOrEmpty
+        }
+        finally {
+            @($ids) + @($conhost.Id) | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    It 'exits, with conhost, when its handed-over run finishes under the scheduled task' -Skip:(-not $IsWindows) {
+        # The normal scheduled run: the updater starts its watch, fetches,
+        # and hands over. When the handed-over run finishes, the updater and
+        # its conhost must exit, or the task stays Running until its limit.
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        $out = Join-Path $dir 'handed-over.txt'
+        Set-Content -LiteralPath (Join-Path $repo.Work 'Update-IntelliSDLC.ps1') -Value "`"`$PID `$((Get-Process -Id `$PID).Parent.Id)`" | Set-Content -LiteralPath $(ConvertTo-QuotedLiteral $out); exit 7"
+        Push-Deployed $repo 'finishing updater' | Out-Null
+        $conhost = Use-UpdaterEnvironment $dir $repo.Remote { Start-HeadlessPwsh $Updater }
+        $ids = @()
+        try {
+            Wait-Until { Test-Path -LiteralPath $out } 180 | Should -BeTrue -Because 'the updater hands over within 3 minutes'
+            $line = (Get-Content -LiteralPath $out) -split ' '
+            $ids = @([int]$line[0], [int]$line[1])
+
+            $conhost.WaitForExit(30000) | Should -BeTrue -Because 'the updater exits when the handed-over run finishes'
+            Get-LiveProcessId $ids | Should -BeNullOrEmpty
         }
         finally {
             @($ids) + @($conhost.Id) | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }

@@ -479,7 +479,10 @@ function Start-TaskHostWatch {
     if (-not $node) { return $null }
     $taskHost = Get-Process -Id $parent.ProcessId -ErrorAction SilentlyContinue
     if (-not $taskHost) { return $null }
-    Start-ThreadJob -ScriptBlock { param($p) $p.WaitForExit(); [Environment]::Exit(1) } -ArgumentList $taskHost | Out-Null
+    # Wait in short steps, never in one blocking WaitForExit(): pwsh stops
+    # every job before it exits, and a job blocked in that call cannot be
+    # stopped, so a run that finished normally would never exit.
+    Start-ThreadJob -ScriptBlock { param($p) while (-not $p.WaitForExit(1000)) { }; [Environment]::Exit(1) } -ArgumentList $taskHost | Out-Null
     return $taskHost.Id
 }
 
