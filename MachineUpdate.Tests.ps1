@@ -71,6 +71,26 @@ exit $ExitCode
     }
 
     function Get-UtcStamp([datetime]$When) { $When.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+
+    # A single-quoted PowerShell literal, for paths written into test scripts.
+    function ConvertTo-QuotedLiteral([string]$Text) { "'" + $Text.Replace("'", "''") + "'" }
+
+    # Run a script the way the scheduled task does (issue #649): pwsh under a
+    # windowless conhost. Returns the conhost process.
+    function Start-HeadlessPwsh([string]$Script) {
+        $pwsh = (Get-Process -Id $PID).Path
+        Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\conhost.exe') -PassThru `
+            -ArgumentList "--headless `"$pwsh`" -NoProfile -NonInteractive -File `"$Script`""
+    }
+
+    # Poll until $Condition is true or $Seconds pass. Returns the last result.
+    function Wait-Until([scriptblock]$Condition, [int]$Seconds) {
+        $deadline = (Get-Date).AddSeconds($Seconds)
+        while (-not (& $Condition) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+        [bool](& $Condition)
+    }
+
+    function Get-LiveProcessId([int[]]$Ids) { @($Ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }) }
 }
 
 Describe 'Get-MachineUpdatePaths' {
@@ -583,16 +603,15 @@ Describe 'Start-TaskHostWatch' {
         # watch kept pwsh alive, every scheduled run would hang until the
         # time limit.
         $dir = New-TestDir
-        $pwsh = (Get-Process -Id $PID).Path
         $script = Join-Path $dir 'run.ps1'
-        Set-Content -LiteralPath $script -Value "Import-Module '$ModulePath' -Force; `$watched = Start-TaskHostWatch; `"`$PID `$watched`" | Set-Content '$dir\run.txt'; exit 3"
-        $conhost = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\conhost.exe') -PassThru `
-            -ArgumentList "--headless `"$pwsh`" -NoProfile -NonInteractive -File `"$script`""
+        $out = Join-Path $dir 'run.txt'
+        Set-Content -LiteralPath $script -Value "Import-Module $(ConvertTo-QuotedLiteral $ModulePath) -Force; `$watched = Start-TaskHostWatch; `"`$PID `$watched`" | Set-Content -LiteralPath $(ConvertTo-QuotedLiteral $out); exit 3"
+        $conhost = Start-HeadlessPwsh $script
         try {
-            $conhost.WaitForExit(180000) | Should -BeTrue
-            $line = (Get-Content (Join-Path $dir 'run.txt')) -split ' '
+            $conhost.WaitForExit(180000) | Should -BeTrue -Because 'the run exits on its own while the watch waits'
+            $line = (Get-Content -LiteralPath $out) -split ' '
             $line[1] | Should -Be "$($conhost.Id)"
-            Get-Process -Id ([int]$line[0]) -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+            Get-LiveProcessId ([int]$line[0]) | Should -BeNullOrEmpty
         }
         finally { Stop-Process -Id $conhost.Id -Force -ErrorAction SilentlyContinue }
     }
@@ -605,25 +624,24 @@ Describe 'Start-TaskHostWatch' {
         $pwsh = (Get-Process -Id $PID).Path
         $top = Join-Path $dir 'top.ps1'
         $child = Join-Path $dir 'child.ps1'
-        $watch = "Import-Module '$ModulePath' -Force; `$watched = Start-TaskHostWatch"
-        Set-Content -LiteralPath $child -Value "$watch; `"`$PID `$watched`" | Set-Content '$dir\child.txt'; Start-Sleep -Seconds 300"
-        Set-Content -LiteralPath $top -Value "$watch; `"`$PID `$watched`" | Set-Content '$dir\top.txt'; `$null | & '$pwsh' -NoProfile -NonInteractive -File '$child'"
-        $conhost = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\conhost.exe') -PassThru `
-            -ArgumentList "--headless `"$pwsh`" -NoProfile -NonInteractive -File `"$top`""
+        $topOut = Join-Path $dir 'top.txt'
+        $childOut = Join-Path $dir 'child.txt'
+        $watch = "Import-Module $(ConvertTo-QuotedLiteral $ModulePath) -Force; `$watched = Start-TaskHostWatch"
+        Set-Content -LiteralPath $child -Value "$watch; `"`$PID `$watched`" | Set-Content -LiteralPath $(ConvertTo-QuotedLiteral $childOut); Start-Sleep -Seconds 300"
+        Set-Content -LiteralPath $top -Value "$watch; `"`$PID `$watched`" | Set-Content -LiteralPath $(ConvertTo-QuotedLiteral $topOut); `$null | & $(ConvertTo-QuotedLiteral $pwsh) -NoProfile -NonInteractive -File $(ConvertTo-QuotedLiteral $child)"
+        $conhost = Start-HeadlessPwsh $top
         $ids = @()
         try {
-            $deadline = (Get-Date).AddMinutes(3)
-            while (-not (Test-Path (Join-Path $dir 'child.txt')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
-            $topLine = (Get-Content (Join-Path $dir 'top.txt')) -split ' '
-            $childLine = (Get-Content (Join-Path $dir 'child.txt')) -split ' '
+            Wait-Until { Test-Path -LiteralPath $childOut } 180 | Should -BeTrue -Because 'the handed-over run starts within 3 minutes'
+            $topLine = (Get-Content -LiteralPath $topOut) -split ' '
+            $childLine = (Get-Content -LiteralPath $childOut) -split ' '
             $ids = @([int]$topLine[0], [int]$childLine[0])
             $topLine[1] | Should -Be "$($conhost.Id)"
             $childLine[1] | Should -Be "$($conhost.Id)"
 
             Stop-Process -Id $conhost.Id -Force
-            $deadline = (Get-Date).AddMinutes(1)
-            while (@($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }).Count -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
-            @($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }) | Should -BeNullOrEmpty
+            Wait-Until { -not (Get-LiveProcessId $ids) } 60 | Out-Null
+            Get-LiveProcessId $ids | Should -BeNullOrEmpty
         }
         finally {
             @($ids) + @($conhost.Id) | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
@@ -928,9 +946,10 @@ Describe 'Update-IntelliSDLC.ps1' {
     BeforeAll {
         $script:Updater = Join-Path $PSScriptRoot 'Update-IntelliSDLC.ps1'
 
-        # Run the updater with a temp home, its clone under a temp LOCALAPPDATA,
-        # and the GitHub URL redirected to a local bare remote.
-        function Invoke-Updater([string]$Dir, [string]$Remote, [string]$Script = $Updater) {
+        # Run $Action with a temp home, the clone under a temp LOCALAPPDATA,
+        # and the GitHub URL redirected to a local bare remote. Processes it
+        # starts inherit that environment.
+        function Use-UpdaterEnvironment([string]$Dir, [string]$Remote, [scriptblock]$Action) {
             $gitConfig = Join-Path $Dir 'gitconfig'
             $remoteUrl = ($Remote -replace '\\', '/')
             Set-Content -LiteralPath $gitConfig -Value "[url `"$remoteUrl`"]`n`tinsteadOf = https://github.com/IntelliTect-Samples/IntelliSDLC.ai.git"
@@ -940,10 +959,16 @@ Describe 'Update-IntelliSDLC.ps1' {
                 $env:HOME = Join-Path $Dir 'home'; $env:USERPROFILE = $env:HOME
                 $env:LOCALAPPDATA = Join-Path $Dir 'appdata'; $env:CLAUDE_CONFIG_DIR = $null
                 $env:GIT_CONFIG_GLOBAL = $gitConfig
+                & $Action
+            }
+            finally { foreach ($n in $names) { Set-Item -Path "env:$n" -Value $saved[$n] } }
+        }
+
+        function Invoke-Updater([string]$Dir, [string]$Remote, [string]$Script = $Updater) {
+            Use-UpdaterEnvironment $Dir $Remote {
                 $output = $null | & pwsh -NoProfile -NonInteractive -File $Script 2>&1
                 [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($output | ForEach-Object { "$_" }) -join "`n" }
             }
-            finally { foreach ($n in $names) { Set-Item -Path "env:$n" -Value $saved[$n] } }
         }
 
         # A deployed commit whose Update-IntelliSDLC.ps1 only records that it
@@ -986,6 +1011,35 @@ Describe 'Update-IntelliSDLC.ps1' {
 
         $r.ExitCode | Should -Be 7
         @(Get-Content -LiteralPath $marker).Count | Should -Be 1
+    }
+
+    It 'exits when the scheduled task stops its windowless conhost during a run' -Skip:(-not $IsWindows) {
+        # Issue #649: Task Scheduler ends a run that passes its time limit by
+        # stopping conhost, the process it started. Without the watch, the
+        # updater keeps waiting on its handed-over run with no console.
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        $out = Join-Path $dir 'handed-over.txt'
+        # The deployed copy records itself and the updater that handed over
+        # to it, then hangs as a stalled run would.
+        Set-Content -LiteralPath (Join-Path $repo.Work 'Update-IntelliSDLC.ps1') -Value "`"`$PID `$((Get-Process -Id `$PID).Parent.Id)`" | Set-Content -LiteralPath $(ConvertTo-QuotedLiteral $out); Start-Sleep -Seconds 300"
+        Push-Deployed $repo 'hanging updater' | Out-Null
+        $conhost = Use-UpdaterEnvironment $dir $repo.Remote { Start-HeadlessPwsh $Updater }
+        $ids = @()
+        try {
+            Wait-Until { Test-Path -LiteralPath $out } 180 | Should -BeTrue -Because 'the updater hands over within 3 minutes'
+            $line = (Get-Content -LiteralPath $out) -split ' '
+            $handedOver = [int]$line[0]; $updater = [int]$line[1]
+            $ids = @($handedOver, $updater)
+            (Get-Process -Id $updater).Parent.Id | Should -Be $conhost.Id
+
+            Stop-Process -Id $conhost.Id -Force
+            Wait-Until { -not (Get-LiveProcessId $updater) } 60 | Out-Null
+            Get-LiveProcessId $updater | Should -BeNullOrEmpty
+        }
+        finally {
+            @($ids) + @($conhost.Id) | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+        }
     }
 
     It 'writes a failed clone stamp and exits 1 when the remote cannot be reached' {
