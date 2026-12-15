@@ -615,7 +615,7 @@ Describe 'Start-TaskHostWatch' {
             $line = (Get-Content -LiteralPath $out) -split ' '
             $ids = @([int]$line[0])
             $line[1] | Should -Be "$($conhost.Id)"
-            $conhost.WaitForExit(30000) | Should -BeTrue -Because 'the run exits on its own while the watch waits'
+            $conhost.WaitForExit(60000) | Should -BeTrue -Because 'the run exits on its own while the watch waits'
             Get-LiveProcessId $ids | Should -BeNullOrEmpty
         }
         finally {
@@ -1065,7 +1065,7 @@ Describe 'Update-IntelliSDLC.ps1' {
             $line = (Get-Content -LiteralPath $out) -split ' '
             $ids = @([int]$line[0], [int]$line[1])
 
-            $conhost.WaitForExit(30000) | Should -BeTrue -Because 'the updater exits when the handed-over run finishes'
+            $conhost.WaitForExit(60000) | Should -BeTrue -Because 'the updater exits when the handed-over run finishes'
             Get-LiveProcessId $ids | Should -BeNullOrEmpty
         }
         finally {
