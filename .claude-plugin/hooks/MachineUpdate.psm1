@@ -453,6 +453,35 @@ function New-UpdateTaskXml {
 "@
 }
 
+function Start-TaskHostWatch {
+    <#
+        Under the scheduled task, conhost.exe --headless starts pwsh. When the
+        task's time limit ends a run, or someone ends the task, Task Scheduler
+        stops conhost but not pwsh, which would keep running with no console
+        (issue #649). This makes the process exit when that conhost exits.
+        It finds the conhost through parents that are pwsh, so a handed-over
+        run exits too. Off the task (a terminal, the SessionStart hook) no
+        parent is conhost, and it does nothing. Returns the conhost's process
+        id, or $null.
+    #>
+    param([int]$ProcessId = $PID)
+    if (-not (Test-IsWindows)) { return $null }
+    $node = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcessId"
+    while ($node) {
+        $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($node.ParentProcessId)"
+        # Gone, or its id now belongs to a newer process.
+        if (-not $parent -or $parent.CreationDate -gt $node.CreationDate) { return $null }
+        if ($parent.Name -eq 'conhost.exe') { break }
+        if ($parent.Name -ne 'pwsh.exe') { return $null }
+        $node = $parent
+    }
+    if (-not $node) { return $null }
+    $taskHost = Get-Process -Id $parent.ProcessId -ErrorAction SilentlyContinue
+    if (-not $taskHost) { return $null }
+    Start-ThreadJob -ScriptBlock { param($p) $p.WaitForExit(); [Environment]::Exit(1) } -ArgumentList $taskHost | Out-Null
+    return $taskHost.Id
+}
+
 function Test-UpdateTaskCurrent {
     <#
         True when the registered task's XML runs $ScriptPath with $PwshPath
@@ -743,6 +772,6 @@ function Get-RulesVersionReport {
 }
 
 Export-ModuleMember -Function Get-MachineUpdatePaths, Get-CloneCommit, Sync-DeployedClone, Find-ClaudeCli, Get-PluginInstalls,
-    Update-PluginInstalls, Get-StablePwshPath, New-UpdateTaskXml, Test-UpdateTaskCurrent, Register-UpdateTask,
+    Update-PluginInstalls, Get-StablePwshPath, New-UpdateTaskXml, Start-TaskHostWatch, Test-UpdateTaskCurrent, Register-UpdateTask,
     Start-UpdateTask, Invoke-UpdateStep, Write-UpdateStamp, Invoke-MachineUpdate, Get-DeployedCommit,
     Get-LoadedRulesCommit, Get-RulesVersionReport
