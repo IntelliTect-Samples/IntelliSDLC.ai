@@ -16,12 +16,13 @@
       4. refreshes the rules copies for Copilot, Codex and Gemini
          (Install-GlobalSkills.ps1, from the dedicated clone);
       5. registers the scheduled task \IntelliSDLC\Update, which runs this
-         at logon and every 4 hours (Windows only);
+         at logon and once a day, with no window (Windows only);
       6. writes intellisdlc-stamp.json and appends to intellisdlc-update.log
          in the Claude configuration folder.
 
     Run it once from any clone to install it. After that the scheduled task
-    runs the dedicated clone's copy. To run it now:
+    runs the dedicated clone's copy. To run it now, in the background with
+    no window:
       Start-ScheduledTask -TaskPath '\IntelliSDLC\' -TaskName 'Update'
 
     When the clone moves to a new commit, the run hands over to the new

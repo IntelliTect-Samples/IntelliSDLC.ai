@@ -424,18 +424,51 @@ Describe 'Update-PluginInstalls' {
 }
 
 Describe 'The scheduled task' {
-    It 'runs the updater without a window or a prompt, at logon and every 4 hours, one at a time' {
+    BeforeAll {
+        # The task as the updater registered it before issue #649: pwsh itself
+        # as the command, so its console window flashed, and a 4-hour repeat.
+        function New-OldShapeTaskXml([string]$PwshPath, [string]$ScriptPath) {
+            $esc = { param($s) [System.Security.SecurityElement]::Escape($s) }
+            @"
+<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers>
+    <LogonTrigger><Enabled>true</Enabled><UserId>HOST\user</UserId><Delay>PT2M</Delay></LogonTrigger>
+    <TimeTrigger>
+      <Repetition><Interval>PT4H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>
+      <StartBoundary>2026-12-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
+  <Actions Context="Author">
+    <Exec>
+      <Command>$(& $esc $PwshPath)</Command>
+      <Arguments>$(& $esc "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$ScriptPath`"")</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"@
+        }
+    }
+
+    It 'runs the updater through a windowless console host, without a prompt, at logon and once a day, one at a time' {
         $xml = [xml](New-UpdateTaskXml -PwshPath 'C:\pwsh\pwsh.exe' -ScriptPath 'C:\Data\IntelliSDLC.ai\Update-IntelliSDLC.ps1' -UserId 'HOST\user')
 
-        $xml.Task.Actions.Exec.Command | Should -Be 'C:\pwsh\pwsh.exe'
+        # A task that starts pwsh.exe directly shows a console window (a
+        # Windows Terminal window when that is the default terminal) before
+        # -WindowStyle Hidden can hide it. conhost.exe --headless gives pwsh a
+        # console that never has a window.
+        $xml.Task.Actions.Exec.Command | Should -Be (Join-Path $env:SystemRoot 'System32\conhost.exe')
+        $xml.Task.Actions.Exec.Arguments | Should -Match ('^--headless ' + [regex]::Escape('"C:\pwsh\pwsh.exe" '))
         $xml.Task.Actions.Exec.Arguments | Should -Match '-NonInteractive'
-        $xml.Task.Actions.Exec.Arguments | Should -Match '-WindowStyle Hidden'
         $xml.Task.Actions.Exec.Arguments | Should -Match ([regex]::Escape('-File "C:\Data\IntelliSDLC.ai\Update-IntelliSDLC.ps1"'))
         $xml.Task.Triggers.LogonTrigger.UserId | Should -Be 'HOST\user'
         $xml.Task.Triggers.LogonTrigger.Delay | Should -Be 'PT2M'
-        $xml.Task.Triggers.TimeTrigger.Repetition.Interval | Should -Be 'PT4H'
+        $xml.Task.Triggers.CalendarTrigger.ScheduleByDay.DaysInterval | Should -Be '1'
+        $xml.Task.Triggers.SelectNodes('*[local-name()="TimeTrigger"]').Count | Should -Be 0
         $xml.Task.Settings.MultipleInstancesPolicy | Should -Be 'IgnoreNew'
         $xml.Task.Settings.StartWhenAvailable | Should -Be 'true'
+        $xml.Task.Principals.Principal.LogonType | Should -Be 'InteractiveToken'
         $xml.Task.Principals.Principal.RunLevel | Should -Be 'LeastPrivilege'
     }
 
@@ -454,7 +487,7 @@ Describe 'The scheduled task' {
         Get-StablePwshPath -PwshPath 'C:\Program Files\PowerShell\7\pwsh.exe' -LocalAppData $dir | Should -Be 'C:\Program Files\PowerShell\7\pwsh.exe'
     }
 
-    It 'counts a task as current only when its pwsh exists and it runs this script every 4 hours' {
+    It 'counts a task as current only when its pwsh exists and it runs this script with no window once a day' {
         $dir = New-TestDir
         $pwsh = Join-Path $dir 'pwsh.exe'
         New-Item -ItemType File -Path $pwsh -Force | Out-Null
@@ -463,12 +496,27 @@ Describe 'The scheduled task' {
 
         Test-UpdateTaskCurrent -TaskXml $xml -PwshPath $pwsh -ScriptPath $script | Should -BeTrue
         Test-UpdateTaskCurrent -TaskXml $xml -PwshPath $pwsh -ScriptPath (Join-Path $dir 'other.ps1') | Should -BeFalse
+        Test-UpdateTaskCurrent -TaskXml $xml -PwshPath (Join-Path $dir 'other\pwsh.exe') -ScriptPath $script | Should -BeFalse
         $gone = New-UpdateTaskXml -PwshPath (Join-Path $dir 'removed\pwsh.exe') -ScriptPath $script -UserId 'HOST\user'
         Test-UpdateTaskCurrent -TaskXml $gone -PwshPath (Join-Path $dir 'removed\pwsh.exe') -ScriptPath $script | Should -BeFalse
         Test-UpdateTaskCurrent -TaskXml '' -PwshPath $pwsh -ScriptPath $script | Should -BeFalse
         # A task registered before the logon delay existed is replaced.
         $noDelay = $xml -replace '<Delay>[^<]*</Delay>', ''
         Test-UpdateTaskCurrent -TaskXml $noDelay -PwshPath $pwsh -ScriptPath $script | Should -BeFalse
+        # So is one that runs less often than once a day.
+        $everyTwoDays = $xml -replace '<DaysInterval>1</DaysInterval>', '<DaysInterval>2</DaysInterval>'
+        Test-UpdateTaskCurrent -TaskXml $everyTwoDays -PwshPath $pwsh -ScriptPath $script | Should -BeFalse
+    }
+
+    It 'replaces the task registered before issue #649, which flashed a window every 4 hours' {
+        # Every machine has this task today. Unless it reads as out of date,
+        # the updater keeps it, and its window keeps flashing.
+        $dir = New-TestDir
+        $pwsh = Join-Path $dir 'pwsh.exe'
+        New-Item -ItemType File -Path $pwsh -Force | Out-Null
+        $script = Join-Path $dir 'Update-IntelliSDLC.ps1'
+
+        Test-UpdateTaskCurrent -TaskXml (New-OldShapeTaskXml $pwsh $script) -PwshPath $pwsh -ScriptPath $script | Should -BeFalse
     }
 
     It 'registers the task when it is missing, and leaves a current task alone' {
@@ -488,6 +536,26 @@ Describe 'The scheduled task' {
         Mock -ModuleName MachineUpdate Invoke-Schtasks { [pscustomobject]@{ ExitCode = 0; Output = $current } } -ParameterFilter { $Arguments[0] -eq '/Query' }
         (Register-UpdateTask -ScriptPath $script).Status | Should -Be 'Unchanged'
         Should -Invoke -ModuleName MachineUpdate Invoke-Schtasks -Times 1 -Exactly -ParameterFilter { $Arguments[0] -eq '/Create' }
+    }
+
+    It 're-registers the task that flashed a window, with the windowless one' {
+        $dir = New-TestDir
+        $pwsh = Join-Path $dir 'pwsh.exe'
+        New-Item -ItemType File -Path $pwsh -Force | Out-Null
+        $script = Join-Path $dir 'Update-IntelliSDLC.ps1'
+        $old = New-OldShapeTaskXml $pwsh $script
+        $script:registeredXml = $null
+        Mock -ModuleName MachineUpdate Test-IsWindows { $true }
+        Mock -ModuleName MachineUpdate Get-StablePwshPath { $pwsh }
+        Mock -ModuleName MachineUpdate Invoke-Schtasks { [pscustomobject]@{ ExitCode = 0; Output = $old } } -ParameterFilter { $Arguments[0] -eq '/Query' }
+        Mock -ModuleName MachineUpdate Invoke-Schtasks {
+            $script:registeredXml = [System.IO.File]::ReadAllText($Arguments[4])
+            [pscustomobject]@{ ExitCode = 0; Output = 'SUCCESS' }
+        } -ParameterFilter { $Arguments[0] -eq '/Create' }
+
+        (Register-UpdateTask -ScriptPath $script).Status | Should -Be 'Registered'
+        ([xml]$script:registeredXml).Task.Actions.Exec.Command | Should -Be (Join-Path $env:SystemRoot 'System32\conhost.exe')
+        Test-UpdateTaskCurrent -TaskXml $script:registeredXml -PwshPath $pwsh -ScriptPath $script | Should -BeTrue
     }
 
     It 'is skipped off Windows' {
