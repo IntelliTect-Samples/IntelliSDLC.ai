@@ -565,6 +565,53 @@ Describe 'The scheduled task' {
     }
 }
 
+Describe 'Start-TaskHostWatch' {
+    It 'does nothing when this process was not started by conhost' {
+        $jobs = @(Get-Job).Count
+        Start-TaskHostWatch | Should -BeNullOrEmpty
+        @(Get-Job).Count | Should -Be $jobs
+    }
+
+    It 'is skipped off Windows' {
+        Mock -ModuleName MachineUpdate Test-IsWindows { $false }
+        Mock -ModuleName MachineUpdate Get-CimInstance { throw 'should not be called' }
+        Start-TaskHostWatch | Should -BeNullOrEmpty
+    }
+
+    It 'ends the run and its handed-over run when the task stops their windowless conhost' -Skip:(-not $IsWindows) {
+        # Task Scheduler ends a run that passes its time limit by stopping the
+        # process it started: conhost, not the pwsh below it. Without the
+        # watch, both pwsh processes here keep running with no console.
+        $dir = New-TestDir
+        $pwsh = (Get-Process -Id $PID).Path
+        $top = Join-Path $dir 'top.ps1'
+        $child = Join-Path $dir 'child.ps1'
+        $watch = "Import-Module '$ModulePath' -Force; `$watched = Start-TaskHostWatch"
+        Set-Content -LiteralPath $child -Value "$watch; `"`$PID `$watched`" | Set-Content '$dir\child.txt'; Start-Sleep -Seconds 300"
+        Set-Content -LiteralPath $top -Value "$watch; `"`$PID `$watched`" | Set-Content '$dir\top.txt'; `$null | & '$pwsh' -NoProfile -NonInteractive -File '$child'"
+        $conhost = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\conhost.exe') -PassThru `
+            -ArgumentList "--headless `"$pwsh`" -NoProfile -NonInteractive -File `"$top`""
+        $ids = @()
+        try {
+            $deadline = (Get-Date).AddMinutes(3)
+            while (-not (Test-Path (Join-Path $dir 'child.txt')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+            $topLine = (Get-Content (Join-Path $dir 'top.txt')) -split ' '
+            $childLine = (Get-Content (Join-Path $dir 'child.txt')) -split ' '
+            $ids = @([int]$topLine[0], [int]$childLine[0])
+            $topLine[1] | Should -Be "$($conhost.Id)"
+            $childLine[1] | Should -Be "$($conhost.Id)"
+
+            Stop-Process -Id $conhost.Id -Force
+            $deadline = (Get-Date).AddMinutes(1)
+            while (@($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }).Count -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+            @($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }) | Should -BeNullOrEmpty
+        }
+        finally {
+            @($ids) + @($conhost.Id) | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+        }
+    }
+}
+
 Describe 'Start-UpdateTask' {
     It 'starts the scheduled task when it exists' {
         Mock -ModuleName MachineUpdate Test-IsWindows { $true }

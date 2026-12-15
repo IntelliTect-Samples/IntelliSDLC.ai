@@ -41,6 +41,12 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '.claude-plugin/hooks/MachineUpdate.psm1') -Force
 $paths = Get-MachineUpdatePaths
 
+# Under the scheduled task, exit when the task's windowless conhost is
+# stopped (its time limit, or someone ending it), as pwsh would if the task
+# ran it directly. A failure here only loses that safety net.
+try { Start-TaskHostWatch | Out-Null }
+catch { Write-Warning "Could not watch the scheduled task's console host: $($_.Exception.Message)" }
+
 function Stop-WithFailedStamp([string]$Step, [string]$Message, [string]$Commit) {
     Write-UpdateStamp -Paths $paths -Commit $Commit -Steps @([pscustomobject]@{ Step = $Step; Status = 'Failed'; Detail = $Message }) | Out-Null
     Write-Error $Message -ErrorAction Continue
