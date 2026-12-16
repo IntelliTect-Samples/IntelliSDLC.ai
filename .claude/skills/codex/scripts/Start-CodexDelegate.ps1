@@ -98,9 +98,9 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Get-ProcessDescendant {
-    # Every process id descended from $ParentId, used to kill only this run's
-    # codex/node tree on timeout.
-    param([int] $ParentId)
+    # Every process id descended from $ParentId. A process listed in $Skip is
+    # left out, with everything below it.
+    param([int] $ParentId, [int[]] $Skip = @())
     $all = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue
     $byParent = @{}
     foreach ($p in $all) {
@@ -113,7 +113,9 @@ function Get-ProcessDescendant {
     $queue.Enqueue($ParentId)
     while ($queue.Count) {
         $cur = $queue.Dequeue()
-        foreach ($c in (($byParent[$cur]) ?? @())) { $result += $c; $queue.Enqueue($c) }
+        foreach ($c in (($byParent[$cur]) ?? @())) {
+            if ($c -notin $Skip) { $result += $c; $queue.Enqueue($c) }
+        }
     }
     $result
 }
@@ -327,10 +329,10 @@ Write-Result 'last_message' $lastMsgFile
 # THIS process and feed the prompt by pipe (proven to work headlessly), with a
 # hard timeout so a stuck run cannot hang forever. stdout (the JSONL events) and
 # stderr (warnings) go to separate files so events.jsonl stays valid JSON. The
-# node child descends from this process, so a timeout kills only this run's new
-# descendants -- node processes that already existed are left alone.
-$preexisting = @((Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -in @('node.exe', 'codex.exe') }).ProcessId)
+# run's processes descend from this one, so a timeout kills only descendants
+# that did not exist before the launch: what this shell had already started, and
+# whatever that starts later, is left alone.
+$preexisting = @(Get-ProcessDescendant -ParentId $PID)
 
 $exitCode = 0
 $timedOut = $false
@@ -348,10 +350,8 @@ try {
     }
     else {
         $timedOut = $true
-        foreach ($cid in (Get-ProcessDescendant -ParentId $PID)) {
-            if ($cid -notin $preexisting) {
-                Stop-Process -Id $cid -Force -ErrorAction SilentlyContinue
-            }
+        foreach ($cid in (Get-ProcessDescendant -ParentId $PID -Skip $preexisting)) {
+            Stop-Process -Id $cid -Force -ErrorAction SilentlyContinue
         }
         Stop-Job $job -ErrorAction SilentlyContinue
         $exitCode = 124
