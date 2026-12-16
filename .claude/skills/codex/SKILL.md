@@ -1,14 +1,20 @@
 ---
 name: codex
-description: Delegate a development task to OpenAI Codex, running non-interactively in an isolated git worktree. Use when the user says "/codex", "have codex do this", "delegate this to codex", "hand this off to codex", or asks to run a coding task with Codex in a given directory. You supply the task prompt and the working directory; Codex does the work in a workspace and reports back for you to review.
+description: Delegate a development task to OpenAI Codex, running non-interactively, normally in a new git worktree (Windows only). Use when the user says "/codex", "have codex do this", "delegate this to codex", "hand this off to codex", or asks to run a coding task with Codex in a given directory. You supply the task prompt and the working directory; Codex does the work in a workspace and reports back for you to review.
 ---
 
 # Delegate development to Codex
 
-Hand a self-contained coding task to the OpenAI Codex CLI. Codex works in an
-**isolated git worktree** (its "workspace"), so it never touches the user's
-checked-out branch. You keep ownership: you decide the task and directory,
+Hand a self-contained coding task to the OpenAI Codex CLI. Codex normally works
+in a new git worktree (its "workspace"), so the checked-out branch stays as it
+is. It edits the target folder in place when that folder is already in a linked
+worktree, when you pass `-NoWorktree`, or when it is not in a git repository.
+You keep ownership: you decide the task and directory,
 Codex does the edits, and **you review and verify before reporting**.
+
+This skill is Windows only and needs PowerShell 7, because the helper reads and
+stops processes through Windows. On macOS or Linux, do not run the helper: do
+the task yourself, or tell the user that delegation is not available.
 
 The helper script does the mechanical setup (resolve Codex, create the worktree,
 inject guardrails, launch, remember the model). Your job is the judgement around
@@ -57,7 +63,8 @@ git -C $repo worktree add -b codex/<name> $wt HEAD
 ```
 
 Then pass that worktree as `-Directory $wt` in step 3. The helper detects it is
-already a worktree and works in place (it does not nest another).
+already a worktree and works in place (it does not nest another). It reports
+`created_worktree=False`, but you made this worktree, so its cleanup is yours.
 
 ### 3. Launch Codex in the background
 
@@ -83,13 +90,15 @@ must not do: it does **not** start its own verifier, open issues/PRs, push, or
 commit. It leaves its changes **uncommitted** in the worktree for you.
 
 The script prints `RESULT key=…` lines: `workdir` (Codex's `-C` root),
-`worktree_root` (the worktree to clean up, when one was made), `branch`,
-`created_worktree`, `model`, `model_source`, `log`, `stderr`, `last_message`,
-`status`, `exit_code`.
+`worktree_root` (the new worktree, when the helper made one), `branch`,
+`created_worktree`, `note`, `model`, `model_source`, `log`, `stderr`,
+`last_message`, `status`, and `exit_code`, `timeout_sec` or `error`.
 
 **Note:** the worktree is cut from the target's current `HEAD`, so uncommitted
 changes in the user's checkout are **not** included. If the task must build on
-uncommitted work, commit it first (or use `-NoWorktree`).
+uncommitted work, commit it first (or use `-NoWorktree`). When the target folder
+itself is not committed, the helper starts Codex at the worktree root and prints
+a `note` line. Tell the user, because Codex did not see that folder.
 
 **Remembered model:** an explicit `-Model` is saved to
 `~/.codex-delegate/last-model.txt` and reused next time. A pure-default run does
@@ -99,7 +108,20 @@ file.
 
 ### 4. Review — do not trust Codex's own summary
 
-When the run finishes, Codex's last message (`last_message` file) is a **claim,
+Read the `status` line first. If it is not `ok`, tell the user that the run
+failed, and do not report the work as done:
+
+- `error`, or no `status` line: the helper failed. Fix the cause that the output
+  names, then run it again.
+- `timeout`: Codex ran longer than `timeout_sec`. Its edits may be partial.
+  Check the diff, then raise `-TimeoutSec` or split the task.
+- `nonzero-exit`: Codex failed. Read the `stderr` log to find why. Its edits may
+  be partial.
+
+A failed run can leave a new worktree behind. If the output has `worktree_root`,
+follow Cleaning up.
+
+When `status` is `ok`, Codex's last message (`last_message` file) is a **claim,
 not proof**. Before reporting:
 
 1. Read the diff: `git -C "<workdir>" diff` (and `git -C "<workdir>" status` for
@@ -114,10 +136,18 @@ when it tells Codex not to start its own.
 
 ### 5. Report
 
-Tell the user: what Codex changed, where the work is (worktree path and branch),
-the result of the checks **you** ran, and the event-log path. The change sits on
-its own branch in a worktree — not on the user's current branch. Ask whether to
-merge/commit it; do not merge on your own.
+Tell the user: what Codex changed, where the work is (path and branch), the
+result of the checks **you** ran, and the event-log path. Then say which case
+applies:
+
+- `created_worktree=True`, or you made the worktree in step 2: the change is on
+  its own branch in that worktree, not on the user's branch.
+- `created_worktree=False` otherwise: Codex worked in `workdir` in place, on
+  whatever branch was already there. Do not offer to delete that branch or
+  worktree, because they existed before this run.
+
+After a `-ReadOnly` run, report what Codex found; nothing changed. Otherwise ask
+whether to commit or merge the change; do not merge on your own.
 
 ## Resuming a Codex session
 
@@ -136,9 +166,17 @@ Or `codex exec resume --last …` to resume the most recent session.
 
 ## Cleaning up
 
+Remove only a worktree and branch that this run made, because any other one is
+the user's and may hold their work.
+
+- `created_worktree=True`: remove `worktree_root` and `branch` from the output.
+- You made the worktree in step 2: remove the path and branch that you made.
+- Otherwise (an existing worktree, `-NoWorktree`, `-ReadOnly`, or not a git
+  repository): remove nothing. The printed `branch` is the user's.
+
+In the first two cases, wait until the user has merged or discarded the work.
 Codex leaves its changes uncommitted, so a plain `git worktree remove` is
-refused. Once the user has merged or discarded the work, force-remove the
-worktree and delete its branch:
+refused. Force-remove the worktree and delete its branch:
 
 ```powershell
 git -C "<repo-root>" worktree remove --force "<worktree_root>"

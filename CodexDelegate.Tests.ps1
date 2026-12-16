@@ -25,7 +25,7 @@ BeforeAll {
         Set-Content -LiteralPath (Join-Path $root 'repo/sub/file.txt') -Value 'x'
         $repo = Join-Path $root 'repo'
         git init -q $repo
-        git -C $repo add -A
+        git -C $repo -c core.autocrlf=false add -A
         git -C $repo -c user.email=t@e -c user.name=t -c commit.gpgsign=false commit -q -m init
 
         # The fake Codex: records its arguments and stdin, then optionally
@@ -130,5 +130,84 @@ Describe 'Start-CodexDelegate.ps1' -Skip:$NotWindows {
         $r.ExitCode | Should -Be 124
         Get-PingCount 47 | Should -Be 0 -Because "the run's own processes must stop"
         $r.Text | Should -Match 'BYSTANDER alive=True'
+    }
+
+    It 'starts at the worktree root, and says so, when the named subfolder is not committed' {
+        $new = Join-Path $repo 'newdir'
+        New-Item -ItemType Directory -Path $new | Out-Null
+        Set-Content -LiteralPath (Join-Path $new 'draft.txt') -Value 'x'
+
+        $r = Invoke-Delegate -Root $root -Directory $new
+
+        $r.Result['status'] | Should -Be 'ok' -Because $r.Text
+        $r.Result['workdir'] | Should -Be $r.Result['worktree_root']
+        $r.Result['workdir'] | Should -Exist
+        $r.Result['note'] | Should -Match 'newdir.*not committed'
+        Get-Content -Raw (Join-Path $root 'stdin.txt') | Should -Match "'newdir' is not committed"
+    }
+
+    It 'keeps the subfolder inside the worktree when the repository is reached through a junction' {
+        New-Item -ItemType Junction -Path (Join-Path $root 'link') -Target $repo | Out-Null
+
+        $r = Invoke-Delegate -Root $root -Directory (Join-Path $root 'link/sub')
+
+        $r.Result['status'] | Should -Be 'ok' -Because $r.Text
+        $r.Result['workdir'] | Should -Be (Join-Path $r.Result['worktree_root'] 'sub')
+        $r.Result['workdir'] | Should -Exist
+    }
+
+    It 'reports an existing worktree as one it did not create, on the branch already there' {
+        $mine = Join-Path $root 'mine'
+        git -C $repo worktree add -q $mine -b feat/mine 2>$null
+
+        $r = Invoke-Delegate -Root $root -Directory $mine
+
+        $r.Result['created_worktree'] | Should -Be 'False' -Because $r.Text
+        $r.Result.ContainsKey('worktree_root') | Should -BeFalse
+        $r.Result['branch'] | Should -Be 'feat/mine'
+    }
+}
+
+Describe 'the /codex instructions' {
+    BeforeAll {
+        $script:Body = Get-Content -Raw (Join-Path $SkillDir 'SKILL.md')
+
+        function Get-Section([string]$Heading) {
+            [regex]::Match($Body, "(?ms)^#{2,3} $Heading.*?(?=^#{2,3} |\z)").Value
+        }
+    }
+
+    It 'removes a worktree or branch only when this run made it' {
+        $section = Get-Section 'Cleaning up'
+
+        $section | Should -Match 'created_worktree=True'
+        $section | Should -Match 'made the worktree in step 2'
+        $section | Should -Match 'remove\s+nothing'
+        $section.IndexOf('created_worktree=True') | Should -BeLessThan $section.IndexOf('worktree remove --force')
+    }
+
+    It 'does not let the report offer to delete a branch that was there before' {
+        $section = Get-Section '5\. Report'
+
+        $section | Should -Match 'created_worktree=False'
+        $section | Should -Match 'Do\s+not\s+offer\s+to\s+delete'
+    }
+
+    It 'says what to do when the run did not succeed' {
+        $section = Get-Section '4\. Review'
+
+        foreach ($status in 'error', 'timeout', 'nonzero-exit') { $section | Should -Match "``$status``" }
+        $section | Should -Match 'do\s+not\s+report\s+the\s+work\s+as\s+done'
+    }
+
+    It 'says it is Windows only, and what to do elsewhere' {
+        $Body | Should -Match 'On\s+macOS\s+or\s+Linux'
+        $Body | Should -Match 'Windows\s+only'
+    }
+
+    It 'says up front when Codex edits the checkout in place' {
+        $intro = [regex]::Match($Body, '(?ms)^# Delegate.*?(?=^## )').Value
+
+        $intro | Should -Match 'in\s+place'
     }
 }
