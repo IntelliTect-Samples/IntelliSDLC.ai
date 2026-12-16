@@ -34,7 +34,7 @@ BeforeAll {
 @echo off
 >"%CODEX_STUB_DIR%\args.txt" echo %*
 findstr "^" >"%CODEX_STUB_DIR%\stdin.txt"
-if defined CODEX_STUB_SLEEP ping -n %CODEX_STUB_SLEEP% 127.0.0.1 >nul
+if defined CODEX_STUB_TAG ping -n 45 -w %CODEX_STUB_TAG% 127.0.0.1 >nul
 if defined CODEX_STUB_EXIT exit /b %CODEX_STUB_EXIT%
 exit /b 0
 '@
@@ -74,13 +74,13 @@ exit $code
             [int]$TimeoutSec = 60,
             [switch]$HideNode,
             [int]$BystanderPings,
-            [int]$StubPings
+            [int]$StubTag
         )
         $git = Split-Path (Get-Command git -CommandType Application | Select-Object -First 1).Source
         $path = @((Join-Path $Root 'bin'), $git, $PSHOME, (Join-Path $env:SystemRoot 'System32')) -join ';'
         $vars = @{
             PATH = $path; HOME = (Join-Path $Root 'home'); USERPROFILE = (Join-Path $Root 'home')
-            CODEX_STUB_DIR = $Root; CODEX_STUB_SLEEP = $(if ($StubPings) { "$StubPings" }); CODEX_STUB_EXIT = $null
+            CODEX_STUB_DIR = $Root; CODEX_STUB_TAG = $(if ($StubTag) { "$StubTag" }); CODEX_STUB_EXIT = $null
         }
         $saved = @{}
         try {
@@ -102,8 +102,10 @@ exit $code
         [pscustomobject]@{ ExitCode = $code; Result = $result; Text = (($output | ForEach-Object { "$_" }) -join "`n") }
     }
 
-    function Get-PingCount([int]$Count) {
-        @(Get-CimInstance Win32_Process -Filter "Name = 'PING.EXE'" | Where-Object CommandLine -Match "-n\s+$Count\s").Count
+    # The fake Codex tags its ping with a -w value of its own, so a second test
+    # run at the same time is not counted.
+    function Get-PingCount([int]$Tag) {
+        @(Get-CimInstance Win32_Process -Filter "Name = 'PING.EXE'" | Where-Object CommandLine -Match "-w\s+$Tag\s").Count
     }
 }
 
@@ -124,11 +126,12 @@ Describe 'Start-CodexDelegate.ps1' -Skip:$NotWindows {
     }
 
     It 'on a timeout stops what the run started and nothing the caller started' {
-        $r = Invoke-Delegate -Root $root -Directory $repo -TimeoutSec 8 -StubPings 47 -BystanderPings 53
+        $tag = Get-Random -Minimum 10000 -Maximum 60000
+        $r = Invoke-Delegate -Root $root -Directory $repo -TimeoutSec 8 -StubTag $tag -BystanderPings 53
 
         $r.Result['status'] | Should -Be 'timeout' -Because $r.Text
         $r.ExitCode | Should -Be 124
-        Get-PingCount 47 | Should -Be 0 -Because "the run's own processes must stop"
+        Get-PingCount $tag | Should -Be 0 -Because "the run's own processes must stop"
         $r.Text | Should -Match 'BYSTANDER alive=True'
     }
 
