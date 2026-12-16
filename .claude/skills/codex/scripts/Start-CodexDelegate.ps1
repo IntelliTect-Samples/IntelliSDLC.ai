@@ -186,6 +186,7 @@ $branch = $null
 $createdWorktree = $false
 $alreadyWorktree = $false
 $liveCheckout = $false     # editing a live branch directly (NoWorktree on a main checkout)
+$missingFolder = $null     # the named subfolder, when the new worktree lacks it
 
 if ($isGit) {
     # A linked worktree has git-dir != git-common-dir (both absolute here).
@@ -216,11 +217,16 @@ if ($isGit) {
             $null = New-Item -ItemType Directory -Force -Path $wtParent
             $worktreeRoot = Join-Path $wtParent "codex-delegate-$runToken"
 
-            # Point Codex at the same subdirectory the caller named, mapped into
-            # the worktree, so a subfolder target keeps its scope.
-            $rel = [System.IO.Path]::GetRelativePath($repoRoot, $Directory)
-            $workDir = if ($rel -eq '.' -or [string]::IsNullOrEmpty($rel)) { $worktreeRoot }
-            else { Join-Path $worktreeRoot $rel }
+            # Point Codex at the same subfolder the caller named, mapped into the
+            # worktree. Ask git for it, so a path through a junction still maps
+            # inside the worktree. A folder HEAD does not hold would not exist
+            # there, so start at the worktree root and say so.
+            $rel = "$(& git rev-parse --show-prefix)".TrimEnd('/')
+            if ($rel -and -not (& git -C $repoRoot ls-tree -d --name-only HEAD -- $rel)) {
+                $missingFolder = $rel
+                $rel = ''
+            }
+            $workDir = if ($rel) { Join-Path $worktreeRoot $rel } else { $worktreeRoot }
 
             # Keep .worktrees out of the tree without touching a tracked .gitignore,
             # creating info/exclude and a clean line break as needed.
@@ -260,6 +266,9 @@ $gitGuidance =
     else {
         "- The working directory is a fresh isolated git worktree $branchLine, created for this task. Do NOT create another worktree.`n$noCommit"
     }
+if ($missingFolder) {
+    $gitGuidance += "`n- The folder '$missingFolder' is not committed, so this worktree does not have it. If you need its files, say so."
+}
 
 $preamble = @"
 You are running as a DELEGATED SUB-AGENT launched by another AI coding agent, not as a top-level session. The following guardrails apply to THIS run and override your global working rules wherever they conflict:
@@ -319,6 +328,9 @@ Write-Result 'workdir' $workDir
 if ($worktreeRoot) { Write-Result 'worktree_root' $worktreeRoot }
 if ($branch) { Write-Result 'branch' $branch }
 Write-Result 'created_worktree' $createdWorktree
+if ($missingFolder) {
+    Write-Result 'note' "'$missingFolder' is not committed, so the new worktree does not have it; Codex starts at the worktree root."
+}
 Write-Result 'model' $modelDisplay
 Write-Result 'model_source' $modelSource
 Write-Result 'log' $logFile
