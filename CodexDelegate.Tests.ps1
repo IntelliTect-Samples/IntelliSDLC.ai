@@ -34,12 +34,12 @@ BeforeAll {
 @echo off
 >"%CODEX_STUB_DIR%\args.txt" echo %*
 findstr "^" >"%CODEX_STUB_DIR%\stdin.txt"
-if defined CODEX_STUB_TAG ping -n 45 -w %CODEX_STUB_TAG% 127.0.0.1 >nul
+if defined CODEX_STUB_TAG ping -n 90 -w %CODEX_STUB_TAG% 127.0.0.1 >nul
 if defined CODEX_STUB_EXIT exit /b %CODEX_STUB_EXIT%
 exit /b 0
 '@
         Set-Content -LiteralPath (Join-Path $root 'run.ps1') -Value @'
-param([string]$Helper, [string]$Directory, [int]$TimeoutSec, [switch]$HideNode, [int]$BystanderPings)
+param([string]$Helper, [string]$Directory, [int]$TimeoutSec, [switch]$HideNode, [int]$BystanderPings, [switch]$OemConsole)
 if ($HideNode) {
     # The helper's process queries go through this, so it sees no node or codex.
     function Get-CimInstance { CimCmdlets\Get-CimInstance @args | Where-Object Name -notin 'node.exe', 'codex.exe' }
@@ -50,10 +50,17 @@ $bystander = $null
 if ($BystanderPings) {
     $bystander = Start-Process cmd.exe -PassThru -NoNewWindow -ArgumentList '/d', '/c', "ping -n 5 127.0.0.1 >nul & ping -n $BystanderPings 127.0.0.1 >nul"
 }
-& $Helper -Prompt 'do nothing' -Directory $Directory -TimeoutSec $TimeoutSec
-$code = $LASTEXITCODE
+# The console is shared with the test run, so put its code page back.
+$encoding = [Console]::OutputEncoding
+try {
+    if ($OemConsole) { [Console]::OutputEncoding = [Text.Encoding]::GetEncoding(437) }
+    & $Helper -Prompt 'do nothing' -Directory $Directory -TimeoutSec $TimeoutSec
+    $code = $LASTEXITCODE
+}
+finally { [Console]::OutputEncoding = $encoding }
 if ($bystander) {
-    "BYSTANDER alive=$(-not $bystander.HasExited)"
+    $later = @(CimCmdlets\Get-CimInstance Win32_Process -Filter "ParentProcessId = $($bystander.Id) AND Name = 'PING.EXE'")
+    "BYSTANDER alive=$(-not $bystander.HasExited) children=$($later.Count)"
     if (-not $bystander.HasExited) { $bystander.Kill($true) }
 }
 exit $code
@@ -74,7 +81,8 @@ exit $code
             [int]$TimeoutSec = 60,
             [switch]$HideNode,
             [int]$BystanderPings,
-            [int]$StubTag
+            [int]$StubTag,
+            [switch]$OemConsole
         )
         $git = Split-Path (Get-Command git -CommandType Application | Select-Object -First 1).Source
         $path = @((Join-Path $Root 'bin'), $git, $PSHOME, (Join-Path $env:SystemRoot 'System32')) -join ';'
@@ -89,7 +97,7 @@ exit $code
                 [Environment]::SetEnvironmentVariable($name, $vars[$name])
             }
             $output = & $Pwsh -NoProfile -NonInteractive -File (Join-Path $Root 'run.ps1') -Helper $Helper `
-                -Directory $Directory -TimeoutSec $TimeoutSec -HideNode:$HideNode -BystanderPings $BystanderPings 2>&1
+                -Directory $Directory -TimeoutSec $TimeoutSec -HideNode:$HideNode -BystanderPings $BystanderPings -OemConsole:$OemConsole 2>&1
             $code = $LASTEXITCODE
         }
         finally {
@@ -127,12 +135,12 @@ Describe 'Start-CodexDelegate.ps1' -Skip:$NotWindows {
 
     It 'on a timeout stops what the run started and nothing the caller started' {
         $tag = Get-Random -Minimum 10000 -Maximum 60000
-        $r = Invoke-Delegate -Root $root -Directory $repo -TimeoutSec 8 -StubTag $tag -BystanderPings 53
+        $r = Invoke-Delegate -Root $root -Directory $repo -TimeoutSec 8 -StubTag $tag -BystanderPings 120
 
         $r.Result['status'] | Should -Be 'timeout' -Because $r.Text
         $r.ExitCode | Should -Be 124
         Get-PingCount $tag | Should -Be 0 -Because "the run's own processes must stop"
-        $r.Text | Should -Match 'BYSTANDER alive=True'
+        $r.Text | Should -Match 'BYSTANDER alive=True children=1'
     }
 
     It 'starts at the worktree root, and says so, when the named subfolder is not committed' {
@@ -147,6 +155,22 @@ Describe 'Start-CodexDelegate.ps1' -Skip:$NotWindows {
         $r.Result['workdir'] | Should -Exist
         $r.Result['note'] | Should -Match 'newdir.*not committed'
         Get-Content -Raw (Join-Path $root 'stdin.txt') | Should -Match "'newdir' is not committed"
+    }
+
+    It 'keeps a committed folder with a non-ASCII name in scope on an OEM console' {
+        $name = "caf$([char]0xE9)"
+        $folder = Join-Path $repo $name
+        New-Item -ItemType Directory -Path $folder | Out-Null
+        Set-Content -LiteralPath (Join-Path $folder 'file.txt') -Value 'x'
+        git -C $repo -c core.autocrlf=false add -A
+        git -C $repo -c user.email=t@e -c user.name=t -c commit.gpgsign=false commit -q -m folder
+
+        $r = Invoke-Delegate -Root $root -Directory $folder -OemConsole
+
+        $r.Result['status'] | Should -Be 'ok' -Because $r.Text
+        $r.Result.ContainsKey('note') | Should -BeFalse -Because $r.Text
+        # Compared by length: the name itself is re-encoded on the way back here.
+        $r.Result['workdir'].Length | Should -BeGreaterThan $r.Result['worktree_root'].Length
     }
 
     It 'keeps the subfolder inside the worktree when the repository is reached through a junction' {
@@ -201,6 +225,18 @@ Describe 'the /codex instructions' {
 
         foreach ($status in 'error', 'timeout', 'nonzero-exit') { $section | Should -Match "``$status``" }
         $section | Should -Match 'do\s+not\s+report\s+the\s+work\s+as\s+done'
+    }
+
+    It 'tells the user about a note line' {
+        (Get-Section '3\. Launch') | Should -Match 'a\s+`note`\s+line\.\s+Tell\s+the\s+user'
+    }
+
+    It 'sends a failed run that left a worktree to Cleaning up' {
+        (Get-Section '4\. Review') | Should -Match '`worktree_root`,\s+follow\s+Cleaning\s+up'
+    }
+
+    It 'reports findings, not changes, after a read-only run' {
+        (Get-Section '5\. Report') | Should -Match 'After\s+a\s+`-ReadOnly`\s+run,\s+report\s+what\s+Codex\s+found'
     }
 
     It 'says it is Windows only, and what to do elsewhere' {

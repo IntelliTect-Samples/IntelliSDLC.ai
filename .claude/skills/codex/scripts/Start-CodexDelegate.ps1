@@ -120,6 +120,21 @@ function Get-ProcessDescendant {
     $result
 }
 
+function Get-GitPrefix {
+    # The folder's path inside its repository, per git. Read as UTF-8 here:
+    # through the pipeline it is decoded with the console code page, which
+    # garbles a non-ASCII folder name.
+    param([string] $Path)
+    $psi = [System.Diagnostics.ProcessStartInfo]::new('git')
+    foreach ($a in 'rev-parse', '--show-prefix') { $psi.ArgumentList.Add($a) }
+    $psi.WorkingDirectory = $Path
+    $psi.RedirectStandardOutput = $true
+    $psi.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $p.StandardOutput.ReadToEnd().TrimEnd("`r", "`n", '/')
+    $p.WaitForExit()
+}
+
 function Write-Result {
     param([string] $Key, [string] $Value)
     Write-Output ("RESULT {0}={1}" -f $Key, $Value)
@@ -221,7 +236,7 @@ if ($isGit) {
             # worktree. Ask git for it, so a path through a junction still maps
             # inside the worktree. A folder HEAD does not hold would not exist
             # there, so start at the worktree root and say so.
-            $rel = "$(& git rev-parse --show-prefix)".TrimEnd('/')
+            $rel = Get-GitPrefix $Directory
             if ($rel -and -not (& git -C $repoRoot ls-tree -d --name-only HEAD -- $rel)) {
                 $missingFolder = $rel
                 $rel = ''

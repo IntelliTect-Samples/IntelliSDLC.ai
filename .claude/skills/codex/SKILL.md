@@ -13,8 +13,8 @@ You keep ownership: you decide the task and directory,
 Codex does the edits, and **you review and verify before reporting**.
 
 This skill is Windows only and needs PowerShell 7, because the helper reads and
-stops processes through Windows. On macOS or Linux, do not run the helper: do
-the task yourself, or tell the user that delegation is not available.
+stops processes through Windows. On macOS or Linux, do not run the helper. Do
+the task yourself, and tell the user that delegation needs Windows.
 
 The helper script does the mechanical setup (resolve Codex, create the worktree,
 inject guardrails, launch, remember the model). Your job is the judgement around
