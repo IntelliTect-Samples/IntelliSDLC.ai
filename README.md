@@ -505,6 +505,7 @@ consumer project, either:
 | `.claude/hooks/session-start.sh` | Claude Code session initialization (**upstream-only -- not distributed**) |
 | `.claude/skills/next-issue/SKILL.md` | `/next-issue` -- claim the highest-priority unblocked issue and dispatch it to a dev-loop session (issue #498). **Upstream-managed** |
 | `.claude/skills/wrap-up/SKILL.md` | `/wrap-up` -- merge finished work, park the rest with a hand-off, file loose ends, then report (issue #500). **Upstream-managed** |
+| `.claude/skills/codex/` | `/codex` -- delegate a task to the OpenAI Codex CLI in an isolated git worktree; needs PowerShell 7 on Windows (issue #651). Ships through the plugin and the global install (**not distributed** by `Pull-SDLC.ai.ps1`) |
 | `Pull-SDLC.ai.ps1` | Sync this repo into a consumer project; scaffolds templates on first run |
 | `Install-GlobalSkills.ps1` | Link the portable skills and wire `GLOBAL-INSTRUCTIONS.md` into every installed engine on this machine (**upstream-only -- not distributed**) |
 | `GLOBAL-INSTRUCTIONS.md` | The working rules for every repository and folder, used by the global install, the plugin and the Sync Global Rules workflow (**upstream-only -- not distributed** by `Pull-SDLC.ai.ps1`) |
