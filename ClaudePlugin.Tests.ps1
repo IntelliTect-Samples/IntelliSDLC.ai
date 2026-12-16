@@ -116,6 +116,13 @@ Describe 'Skills' {
             Join-Path $full 'SKILL.md' | Should -Exist
         }
     }
+
+    It 'ships /codex with the helper script its SKILL.md runs (issue #651)' {
+        $Manifest.skills | Should -Contain './.claude/skills/codex'
+        $skill = Join-Path $PSScriptRoot '.claude/skills/codex'
+        Join-Path $skill 'SKILL.md' | Should -Exist
+        Join-Path $skill 'scripts/Start-CodexDelegate.ps1' | Should -Exist
+    }
 }
 
 Describe 'SessionStart hook' {
