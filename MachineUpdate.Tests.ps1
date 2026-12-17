@@ -71,6 +71,26 @@ exit $ExitCode
     }
 
     function Get-UtcStamp([datetime]$When) { $When.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+
+    # A single-quoted PowerShell literal, for paths written into test scripts.
+    function ConvertTo-QuotedLiteral([string]$Text) { "'" + $Text.Replace("'", "''") + "'" }
+
+    # Run a script the way the scheduled task does (issue #649): pwsh under a
+    # windowless conhost. Returns the conhost process.
+    function Start-HeadlessPwsh([string]$Script) {
+        $pwsh = (Get-Process -Id $PID).Path
+        Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\conhost.exe') -PassThru `
+            -ArgumentList "--headless `"$pwsh`" -NoProfile -NonInteractive -File `"$Script`""
+    }
+
+    # Poll until $Condition is true or $Seconds pass. Returns the last result.
+    function Wait-Until([scriptblock]$Condition, [int]$Seconds) {
+        $deadline = (Get-Date).AddSeconds($Seconds)
+        while (-not (& $Condition) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
+        [bool](& $Condition)
+    }
+
+    function Get-LiveProcessId([int[]]$Ids) { @($Ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }) }
 }
 
 Describe 'Get-MachineUpdatePaths' {
@@ -424,18 +444,51 @@ Describe 'Update-PluginInstalls' {
 }
 
 Describe 'The scheduled task' {
-    It 'runs the updater without a window or a prompt, at logon and every 4 hours, one at a time' {
+    BeforeAll {
+        # The task as the updater registered it before issue #649: pwsh itself
+        # as the command, so its console window flashed, and a 4-hour repeat.
+        function New-OldShapeTaskXml([string]$PwshPath, [string]$ScriptPath) {
+            $esc = { param($s) [System.Security.SecurityElement]::Escape($s) }
+            @"
+<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers>
+    <LogonTrigger><Enabled>true</Enabled><UserId>HOST\user</UserId><Delay>PT2M</Delay></LogonTrigger>
+    <TimeTrigger>
+      <Repetition><Interval>PT4H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>
+      <StartBoundary>2026-12-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
+  <Actions Context="Author">
+    <Exec>
+      <Command>$(& $esc $PwshPath)</Command>
+      <Arguments>$(& $esc "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$ScriptPath`"")</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"@
+        }
+    }
+
+    It 'runs the updater through a windowless console host, without a prompt, at logon and once a day, one at a time' {
         $xml = [xml](New-UpdateTaskXml -PwshPath 'C:\pwsh\pwsh.exe' -ScriptPath 'C:\Data\IntelliSDLC.ai\Update-IntelliSDLC.ps1' -UserId 'HOST\user')
 
-        $xml.Task.Actions.Exec.Command | Should -Be 'C:\pwsh\pwsh.exe'
+        # A task that starts pwsh.exe directly shows a console window (a
+        # Windows Terminal window when that is the default terminal) before
+        # -WindowStyle Hidden can hide it. conhost.exe --headless gives pwsh a
+        # console that never has a window.
+        $xml.Task.Actions.Exec.Command | Should -Be (Join-Path $env:SystemRoot 'System32\conhost.exe')
+        $xml.Task.Actions.Exec.Arguments | Should -Match ('^--headless ' + [regex]::Escape('"C:\pwsh\pwsh.exe" '))
         $xml.Task.Actions.Exec.Arguments | Should -Match '-NonInteractive'
-        $xml.Task.Actions.Exec.Arguments | Should -Match '-WindowStyle Hidden'
         $xml.Task.Actions.Exec.Arguments | Should -Match ([regex]::Escape('-File "C:\Data\IntelliSDLC.ai\Update-IntelliSDLC.ps1"'))
         $xml.Task.Triggers.LogonTrigger.UserId | Should -Be 'HOST\user'
         $xml.Task.Triggers.LogonTrigger.Delay | Should -Be 'PT2M'
-        $xml.Task.Triggers.TimeTrigger.Repetition.Interval | Should -Be 'PT4H'
+        $xml.Task.Triggers.CalendarTrigger.ScheduleByDay.DaysInterval | Should -Be '1'
+        $xml.Task.Triggers.SelectNodes('*[local-name()="TimeTrigger"]').Count | Should -Be 0
         $xml.Task.Settings.MultipleInstancesPolicy | Should -Be 'IgnoreNew'
         $xml.Task.Settings.StartWhenAvailable | Should -Be 'true'
+        $xml.Task.Principals.Principal.LogonType | Should -Be 'InteractiveToken'
         $xml.Task.Principals.Principal.RunLevel | Should -Be 'LeastPrivilege'
     }
 
@@ -454,7 +507,7 @@ Describe 'The scheduled task' {
         Get-StablePwshPath -PwshPath 'C:\Program Files\PowerShell\7\pwsh.exe' -LocalAppData $dir | Should -Be 'C:\Program Files\PowerShell\7\pwsh.exe'
     }
 
-    It 'counts a task as current only when its pwsh exists and it runs this script every 4 hours' {
+    It 'counts a task as current only when its pwsh exists and it runs this script with no window once a day' {
         $dir = New-TestDir
         $pwsh = Join-Path $dir 'pwsh.exe'
         New-Item -ItemType File -Path $pwsh -Force | Out-Null
@@ -463,12 +516,27 @@ Describe 'The scheduled task' {
 
         Test-UpdateTaskCurrent -TaskXml $xml -PwshPath $pwsh -ScriptPath $script | Should -BeTrue
         Test-UpdateTaskCurrent -TaskXml $xml -PwshPath $pwsh -ScriptPath (Join-Path $dir 'other.ps1') | Should -BeFalse
+        Test-UpdateTaskCurrent -TaskXml $xml -PwshPath (Join-Path $dir 'other\pwsh.exe') -ScriptPath $script | Should -BeFalse
         $gone = New-UpdateTaskXml -PwshPath (Join-Path $dir 'removed\pwsh.exe') -ScriptPath $script -UserId 'HOST\user'
         Test-UpdateTaskCurrent -TaskXml $gone -PwshPath (Join-Path $dir 'removed\pwsh.exe') -ScriptPath $script | Should -BeFalse
         Test-UpdateTaskCurrent -TaskXml '' -PwshPath $pwsh -ScriptPath $script | Should -BeFalse
         # A task registered before the logon delay existed is replaced.
         $noDelay = $xml -replace '<Delay>[^<]*</Delay>', ''
         Test-UpdateTaskCurrent -TaskXml $noDelay -PwshPath $pwsh -ScriptPath $script | Should -BeFalse
+        # So is one that runs less often than once a day.
+        $everyTwoDays = $xml -replace '<DaysInterval>1</DaysInterval>', '<DaysInterval>2</DaysInterval>'
+        Test-UpdateTaskCurrent -TaskXml $everyTwoDays -PwshPath $pwsh -ScriptPath $script | Should -BeFalse
+    }
+
+    It 'replaces the task registered before issue #649, which flashed a window every 4 hours' {
+        # Every machine has this task today. Unless it reads as out of date,
+        # the updater keeps it, and its window keeps flashing.
+        $dir = New-TestDir
+        $pwsh = Join-Path $dir 'pwsh.exe'
+        New-Item -ItemType File -Path $pwsh -Force | Out-Null
+        $script = Join-Path $dir 'Update-IntelliSDLC.ps1'
+
+        Test-UpdateTaskCurrent -TaskXml (New-OldShapeTaskXml $pwsh $script) -PwshPath $pwsh -ScriptPath $script | Should -BeFalse
     }
 
     It 'registers the task when it is missing, and leaves a current task alone' {
@@ -490,10 +558,101 @@ Describe 'The scheduled task' {
         Should -Invoke -ModuleName MachineUpdate Invoke-Schtasks -Times 1 -Exactly -ParameterFilter { $Arguments[0] -eq '/Create' }
     }
 
+    It 're-registers the task that flashed a window, with the windowless one' {
+        $dir = New-TestDir
+        $pwsh = Join-Path $dir 'pwsh.exe'
+        New-Item -ItemType File -Path $pwsh -Force | Out-Null
+        $script = Join-Path $dir 'Update-IntelliSDLC.ps1'
+        $old = New-OldShapeTaskXml $pwsh $script
+        $script:registeredXml = $null
+        Mock -ModuleName MachineUpdate Test-IsWindows { $true }
+        Mock -ModuleName MachineUpdate Get-StablePwshPath { $pwsh }
+        Mock -ModuleName MachineUpdate Invoke-Schtasks { [pscustomobject]@{ ExitCode = 0; Output = $old } } -ParameterFilter { $Arguments[0] -eq '/Query' }
+        Mock -ModuleName MachineUpdate Invoke-Schtasks {
+            $script:registeredXml = [System.IO.File]::ReadAllText($Arguments[4])
+            [pscustomobject]@{ ExitCode = 0; Output = 'SUCCESS' }
+        } -ParameterFilter { $Arguments[0] -eq '/Create' }
+
+        (Register-UpdateTask -ScriptPath $script).Status | Should -Be 'Registered'
+        ([xml]$script:registeredXml).Task.Actions.Exec.Command | Should -Be (Join-Path $env:SystemRoot 'System32\conhost.exe')
+        Test-UpdateTaskCurrent -TaskXml $script:registeredXml -PwshPath $pwsh -ScriptPath $script | Should -BeTrue
+    }
+
     It 'is skipped off Windows' {
         Mock -ModuleName MachineUpdate Test-IsWindows { $false }
         Mock -ModuleName MachineUpdate Invoke-Schtasks { throw 'should not be called' }
         (Register-UpdateTask -ScriptPath 'x').Status | Should -Be 'Skipped'
+    }
+}
+
+Describe 'Start-TaskHostWatch' {
+    It 'does nothing when this process was not started by conhost' {
+        $jobs = @(Get-Job).Count
+        Start-TaskHostWatch | Should -BeNullOrEmpty
+        @(Get-Job).Count | Should -Be $jobs
+    }
+
+    It 'is skipped off Windows' {
+        Mock -ModuleName MachineUpdate Test-IsWindows { $false }
+        Mock -ModuleName MachineUpdate Get-CimInstance { throw 'should not be called' }
+        Start-TaskHostWatch | Should -BeNullOrEmpty
+    }
+
+    It 'lets a run that finishes exit while the watch waits on conhost' -Skip:(-not $IsWindows) {
+        # conhost waits for pwsh, and the watch waits for conhost. If the
+        # watch kept pwsh alive, every scheduled run would hang until the
+        # time limit. The run sleeps first, so the watch is already waiting
+        # when it exits: a script that exits at once can finish before the
+        # watch starts, and hides a watch that blocks the exit.
+        $dir = New-TestDir
+        $script = Join-Path $dir 'run.ps1'
+        $out = Join-Path $dir 'run.txt'
+        Set-Content -LiteralPath $script -Value "Import-Module $(ConvertTo-QuotedLiteral $ModulePath) -Force; `$watched = Start-TaskHostWatch; Start-Sleep -Seconds 3; `"`$PID `$watched`" | Set-Content -LiteralPath $(ConvertTo-QuotedLiteral $out); exit 3"
+        $conhost = Start-HeadlessPwsh $script
+        $ids = @()
+        try {
+            Wait-Until { Test-Path -LiteralPath $out } 180 | Should -BeTrue -Because 'the run starts within 3 minutes'
+            $line = (Get-Content -LiteralPath $out) -split ' '
+            $ids = @([int]$line[0])
+            $line[1] | Should -Be "$($conhost.Id)"
+            $conhost.WaitForExit(60000) | Should -BeTrue -Because 'the run exits on its own while the watch waits'
+            Get-LiveProcessId $ids | Should -BeNullOrEmpty
+        }
+        finally {
+            @($ids) + @($conhost.Id) | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    It 'ends the run and its handed-over run when the task stops their windowless conhost' -Skip:(-not $IsWindows) {
+        # Task Scheduler ends a run that passes its time limit by stopping the
+        # process it started: conhost, not the pwsh below it. Without the
+        # watch, both pwsh processes here keep running with no console.
+        $dir = New-TestDir
+        $pwsh = (Get-Process -Id $PID).Path
+        $top = Join-Path $dir 'top.ps1'
+        $child = Join-Path $dir 'child.ps1'
+        $topOut = Join-Path $dir 'top.txt'
+        $childOut = Join-Path $dir 'child.txt'
+        $watch = "Import-Module $(ConvertTo-QuotedLiteral $ModulePath) -Force; `$watched = Start-TaskHostWatch"
+        Set-Content -LiteralPath $child -Value "$watch; `"`$PID `$watched`" | Set-Content -LiteralPath $(ConvertTo-QuotedLiteral $childOut); Start-Sleep -Seconds 300"
+        Set-Content -LiteralPath $top -Value "$watch; `"`$PID `$watched`" | Set-Content -LiteralPath $(ConvertTo-QuotedLiteral $topOut); `$null | & $(ConvertTo-QuotedLiteral $pwsh) -NoProfile -NonInteractive -File $(ConvertTo-QuotedLiteral $child)"
+        $conhost = Start-HeadlessPwsh $top
+        $ids = @()
+        try {
+            Wait-Until { Test-Path -LiteralPath $childOut } 180 | Should -BeTrue -Because 'the handed-over run starts within 3 minutes'
+            $topLine = (Get-Content -LiteralPath $topOut) -split ' '
+            $childLine = (Get-Content -LiteralPath $childOut) -split ' '
+            $ids = @([int]$topLine[0], [int]$childLine[0])
+            $topLine[1] | Should -Be "$($conhost.Id)"
+            $childLine[1] | Should -Be "$($conhost.Id)"
+
+            Stop-Process -Id $conhost.Id -Force
+            Wait-Until { -not (Get-LiveProcessId $ids) } 60 | Out-Null
+            Get-LiveProcessId $ids | Should -BeNullOrEmpty
+        }
+        finally {
+            @($ids) + @($conhost.Id) | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+        }
     }
 }
 
@@ -673,11 +832,19 @@ Describe 'Get-RulesVersionReport' {
         $report | Should -Match 'different commit than the deployed one'
     }
 
-    It 'starts the updater when its last run is more than a day old' {
-        $old = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-30)); ok = $true; steps = @() }
+    It 'starts the updater when its last run is more than two days old' {
+        $old = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-49)); ok = $true; steps = @() }
         $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $Deployed -Stamp $old -Now $Now -StartUpdate { 'started the scheduled task' }
         $report | Should -Match 'last ran'
         $report | Should -Match 'started the scheduled task'
+    }
+
+    # Issue #649: the task runs once a day, so a run a little over a day old is
+    # on schedule, not stale. Only a missed daily run should start the updater.
+    It 'starts nothing when the last run is a day and a few hours old, as a daily task leaves it' {
+        $daily = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-30)); ok = $true; steps = @() }
+        $report = Get-RulesVersionReport -Loaded '174b5b2ff543' -Deployed $Deployed -Stamp $daily -Now $Now -StartUpdate { throw 'should not start' }
+        $report | Should -Be 'IntelliSDLC.ai rules: 174b5b2ff543 (deployed: 174b5b2ff543).'
     }
 
     It 'names the failed step when the last run failed' {
@@ -695,7 +862,7 @@ Describe 'Get-RulesVersionReport' {
     # Issue #646: the drift check no longer warns about plugin auto-update, so
     # this hook is the one place that reports a machine nothing keeps current.
     It 'reports a <Name> run and tells the user once to run Update-IntelliSDLC.ps1 when the updater is gone' -ForEach @(
-        @{ Name = 'stale'; HoursAgo = 30; Ok = $true; Expected = 'last ran' }
+        @{ Name = 'stale'; HoursAgo = 49; Ok = $true; Expected = 'last ran' }
         @{ Name = 'failed'; HoursAgo = 1; Ok = $false; Expected = 'last run failed: plugin' }
     ) {
         $stamp = @{ commit = $Deployed; updated = (Get-UtcStamp $Now.AddHours(-$HoursAgo)); ok = $Ok; steps = @(@{ step = 'plugin'; status = $(if ($Ok) { 'OK' } else { 'Failed' }) }) }
@@ -786,9 +953,10 @@ Describe 'Update-IntelliSDLC.ps1' {
     BeforeAll {
         $script:Updater = Join-Path $PSScriptRoot 'Update-IntelliSDLC.ps1'
 
-        # Run the updater with a temp home, its clone under a temp LOCALAPPDATA,
-        # and the GitHub URL redirected to a local bare remote.
-        function Invoke-Updater([string]$Dir, [string]$Remote, [string]$Script = $Updater) {
+        # Run $Action with a temp home, the clone under a temp LOCALAPPDATA,
+        # and the GitHub URL redirected to a local bare remote. Processes it
+        # starts inherit that environment.
+        function Use-UpdaterEnvironment([string]$Dir, [string]$Remote, [scriptblock]$Action) {
             $gitConfig = Join-Path $Dir 'gitconfig'
             $remoteUrl = ($Remote -replace '\\', '/')
             Set-Content -LiteralPath $gitConfig -Value "[url `"$remoteUrl`"]`n`tinsteadOf = https://github.com/IntelliTect-Samples/IntelliSDLC.ai.git"
@@ -798,10 +966,16 @@ Describe 'Update-IntelliSDLC.ps1' {
                 $env:HOME = Join-Path $Dir 'home'; $env:USERPROFILE = $env:HOME
                 $env:LOCALAPPDATA = Join-Path $Dir 'appdata'; $env:CLAUDE_CONFIG_DIR = $null
                 $env:GIT_CONFIG_GLOBAL = $gitConfig
+                & $Action
+            }
+            finally { foreach ($n in $names) { Set-Item -Path "env:$n" -Value $saved[$n] } }
+        }
+
+        function Invoke-Updater([string]$Dir, [string]$Remote, [string]$Script = $Updater) {
+            Use-UpdaterEnvironment $Dir $Remote {
                 $output = $null | & pwsh -NoProfile -NonInteractive -File $Script 2>&1
                 [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($output | ForEach-Object { "$_" }) -join "`n" }
             }
-            finally { foreach ($n in $names) { Set-Item -Path "env:$n" -Value $saved[$n] } }
         }
 
         # A deployed commit whose Update-IntelliSDLC.ps1 only records that it
@@ -844,6 +1018,59 @@ Describe 'Update-IntelliSDLC.ps1' {
 
         $r.ExitCode | Should -Be 7
         @(Get-Content -LiteralPath $marker).Count | Should -Be 1
+    }
+
+    It 'exits when the scheduled task stops its windowless conhost during a run' -Skip:(-not $IsWindows) {
+        # Issue #649: Task Scheduler ends a run that passes its time limit by
+        # stopping conhost, the process it started. Without the watch, the
+        # updater keeps waiting on its handed-over run with no console.
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        $out = Join-Path $dir 'handed-over.txt'
+        # The deployed copy records itself and the updater that handed over
+        # to it, then hangs as a stalled run would.
+        Set-Content -LiteralPath (Join-Path $repo.Work 'Update-IntelliSDLC.ps1') -Value "`"`$PID `$((Get-Process -Id `$PID).Parent.Id)`" | Set-Content -LiteralPath $(ConvertTo-QuotedLiteral $out); Start-Sleep -Seconds 300"
+        Push-Deployed $repo 'hanging updater' | Out-Null
+        $conhost = Use-UpdaterEnvironment $dir $repo.Remote { Start-HeadlessPwsh $Updater }
+        $ids = @()
+        try {
+            Wait-Until { Test-Path -LiteralPath $out } 180 | Should -BeTrue -Because 'the updater hands over within 3 minutes'
+            $line = (Get-Content -LiteralPath $out) -split ' '
+            $handedOver = [int]$line[0]; $updater = [int]$line[1]
+            $ids = @($handedOver, $updater)
+            (Get-Process -Id $updater).Parent.Id | Should -Be $conhost.Id
+
+            Stop-Process -Id $conhost.Id -Force
+            Wait-Until { -not (Get-LiveProcessId $updater) } 60 | Out-Null
+            Get-LiveProcessId $updater | Should -BeNullOrEmpty
+        }
+        finally {
+            @($ids) + @($conhost.Id) | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    It 'exits, with conhost, when its handed-over run finishes under the scheduled task' -Skip:(-not $IsWindows) {
+        # The normal scheduled run: the updater starts its watch, fetches,
+        # and hands over. When the handed-over run finishes, the updater and
+        # its conhost must exit, or the task stays Running until its limit.
+        $dir = New-TestDir
+        $repo = New-TestRemote $dir
+        $out = Join-Path $dir 'handed-over.txt'
+        Set-Content -LiteralPath (Join-Path $repo.Work 'Update-IntelliSDLC.ps1') -Value "`"`$PID `$((Get-Process -Id `$PID).Parent.Id)`" | Set-Content -LiteralPath $(ConvertTo-QuotedLiteral $out); exit 7"
+        Push-Deployed $repo 'finishing updater' | Out-Null
+        $conhost = Use-UpdaterEnvironment $dir $repo.Remote { Start-HeadlessPwsh $Updater }
+        $ids = @()
+        try {
+            Wait-Until { Test-Path -LiteralPath $out } 180 | Should -BeTrue -Because 'the updater hands over within 3 minutes'
+            $line = (Get-Content -LiteralPath $out) -split ' '
+            $ids = @([int]$line[0], [int]$line[1])
+
+            $conhost.WaitForExit(60000) | Should -BeTrue -Because 'the updater exits when the handed-over run finishes'
+            Get-LiveProcessId $ids | Should -BeNullOrEmpty
+        }
+        finally {
+            @($ids) + @($conhost.Id) | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+        }
     }
 
     It 'writes a failed clone stamp and exits 1 when the remote cannot be reached' {

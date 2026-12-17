@@ -8,7 +8,8 @@
       3. the Claude Code plugin: installed at user scope, and every project-
          or local-scope copy updated
       4. the rules copies for Copilot, Codex and Gemini (Install-GlobalSkills.ps1)
-      5. the scheduled task that runs this at logon and every 4 hours (Windows)
+      5. the scheduled task that runs this at logon and once a day, with no
+         window (Windows)
       6. a stamp: the commit, the time and each step's result
 
     Nothing here prompts or waits for input. Every step runs even when an
@@ -25,9 +26,10 @@ $script:Branch = 'deployed'
 $script:Marketplace = 'intellisdlc-ai'
 $script:PluginId = 'intellisdlc@intellisdlc-ai'
 $script:TaskFullName = '\IntelliSDLC\Update'
-$script:TaskInterval = 'PT4H'
+$script:TaskDaysInterval = 1   # run once a day, plus at logon
 $script:GitRepoVariables = @('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY')
 $script:LogonDelay = 'PT2M'   # wait for the network after logon
+$script:StaleAfterHours = 48   # past this, the daily task has missed a run
 $script:DeployedCacheMinutes = 60
 $script:FailedLookupCacheMinutes = 5
 $script:LsRemoteTimeoutMs = 3000
@@ -374,11 +376,29 @@ function Get-StablePwshPath {
     return $PwshPath
 }
 
+function Get-UpdateTaskAction {
+    <#
+        The program the task starts, and its arguments. A task that starts
+        pwsh.exe directly gets a console window before -WindowStyle Hidden can
+        hide it; with Windows Terminal as the default terminal, that window is
+        a Terminal window. conhost.exe --headless starts pwsh with a console
+        that never has a window (issue #649). -WindowStyle Hidden stays as a
+        fallback. conhost does not pass on pwsh's exit code, so the task's
+        last result reads 0 even after a failed run: read the stamp instead.
+    #>
+    param([Parameter(Mandatory)][string]$PwshPath, [Parameter(Mandatory)][string]$ScriptPath)
+    $systemRoot = if ($env:SystemRoot) { $env:SystemRoot } else { 'C:\Windows' }
+    [pscustomobject]@{
+        Command   = Join-Path $systemRoot 'System32\conhost.exe'
+        Arguments = "--headless `"$PwshPath`" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$ScriptPath`""
+    }
+}
+
 function New-UpdateTaskXml {
     <#
-        The task definition: run the updater as $UserId, without a prompt, at
-        logon and every 4 hours, never two at once, and catch up on a run
-        missed while the machine was off.
+        The task definition: run the updater as $UserId, with no window and
+        without a prompt, at logon and once a day, never two at once, and
+        catch up on a run missed while the machine was off.
     #>
     param(
         [Parameter(Mandatory)][string]$PwshPath,
@@ -387,7 +407,7 @@ function New-UpdateTaskXml {
         [datetime]$Start = (Get-Date).Date
     )
     $esc = { param($s) [System.Security.SecurityElement]::Escape($s) }
-    $arguments = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$ScriptPath`""
+    $action = Get-UpdateTaskAction -PwshPath $PwshPath -ScriptPath $ScriptPath
     @"
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -400,14 +420,13 @@ function New-UpdateTaskXml {
       <UserId>$(& $esc $UserId)</UserId>
       <Delay>$script:LogonDelay</Delay>
     </LogonTrigger>
-    <TimeTrigger>
-      <Repetition>
-        <Interval>$script:TaskInterval</Interval>
-        <StopAtDurationEnd>false</StopAtDurationEnd>
-      </Repetition>
+    <CalendarTrigger>
       <StartBoundary>$($Start.ToString('yyyy-MM-ddTHH:mm:ss'))</StartBoundary>
       <Enabled>true</Enabled>
-    </TimeTrigger>
+      <ScheduleByDay>
+        <DaysInterval>$script:TaskDaysInterval</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>
   </Triggers>
   <Principals>
     <Principal id="Author">
@@ -427,16 +446,53 @@ function New-UpdateTaskXml {
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>$(& $esc $PwshPath)</Command>
-      <Arguments>$(& $esc $arguments)</Arguments>
+      <Command>$(& $esc $action.Command)</Command>
+      <Arguments>$(& $esc $action.Arguments)</Arguments>
     </Exec>
   </Actions>
 </Task>
 "@
 }
 
+function Start-TaskHostWatch {
+    <#
+        Under the scheduled task, conhost.exe --headless starts pwsh. When the
+        task's time limit ends a run, or someone ends the task, Task Scheduler
+        stops conhost but not pwsh, which would keep running with no console
+        (issue #649). This makes the process exit when that conhost exits.
+        It finds the conhost through parents that are pwsh, so a handed-over
+        run exits too. Off the task (a terminal, the SessionStart hook) no
+        parent is conhost, and it does nothing. Returns the conhost's process
+        id, or $null.
+    #>
+    param([int]$ProcessId = $PID)
+    if (-not (Test-IsWindows)) { return $null }
+    $node = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcessId"
+    while ($node) {
+        $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($node.ParentProcessId)"
+        # Gone, or its id now belongs to a newer process.
+        if (-not $parent -or $parent.CreationDate -gt $node.CreationDate) { return $null }
+        if ($parent.Name -eq 'conhost.exe') { break }
+        if ($parent.Name -ne 'pwsh.exe') { return $null }
+        $node = $parent
+    }
+    if (-not $node) { return $null }
+    $taskHost = Get-Process -Id $parent.ProcessId -ErrorAction SilentlyContinue
+    if (-not $taskHost) { return $null }
+    # Wait in short steps, never in one blocking WaitForExit(): pwsh stops
+    # every job before it exits, and a job blocked in that call cannot be
+    # stopped, so a run that finished normally would never exit.
+    Start-ThreadJob -ScriptBlock { param($p) while (-not $p.WaitForExit(1000)) { }; [Environment]::Exit(1) } -ArgumentList $taskHost | Out-Null
+    return $taskHost.Id
+}
+
 function Test-UpdateTaskCurrent {
-    <# True when the registered task's XML runs $PwshPath (which exists) on $ScriptPath every 4 hours. #>
+    <#
+        True when the registered task's XML runs $ScriptPath with $PwshPath
+        (which exists) through the windowless console host, once a day and
+        after the logon delay. A task from before issue #649 starts pwsh
+        directly every 4 hours, so it reads as out of date and is replaced.
+    #>
     param([AllowEmptyString()][string]$TaskXml, [Parameter(Mandatory)][string]$PwshPath, [Parameter(Mandatory)][string]$ScriptPath)
     if (-not $TaskXml) { return $false }
     try { $xml = [xml]$TaskXml } catch { return $false }
@@ -444,11 +500,12 @@ function Test-UpdateTaskCurrent {
     $ns.AddNamespace('t', 'http://schemas.microsoft.com/windows/2004/02/mit/task')
     $command = $xml.SelectSingleNode('//t:Exec/t:Command', $ns)
     $arguments = $xml.SelectSingleNode('//t:Exec/t:Arguments', $ns)
-    $interval = $xml.SelectSingleNode('//t:TimeTrigger/t:Repetition/t:Interval', $ns)
+    $days = $xml.SelectSingleNode('//t:CalendarTrigger/t:ScheduleByDay/t:DaysInterval', $ns)
     $delay = $xml.SelectSingleNode('//t:LogonTrigger/t:Delay', $ns)
-    if (-not $command -or -not $arguments -or -not $interval -or -not $delay) { return $false }
-    return (Test-SamePath $command.InnerText $PwshPath) -and (Test-Path -LiteralPath $command.InnerText) -and
-        $arguments.InnerText.Contains("-File `"$ScriptPath`"") -and $interval.InnerText -eq $script:TaskInterval -and
+    if (-not $command -or -not $arguments -or -not $days -or -not $delay) { return $false }
+    $expected = Get-UpdateTaskAction -PwshPath $PwshPath -ScriptPath $ScriptPath
+    return (Test-SamePath $command.InnerText $expected.Command) -and (Test-Path -LiteralPath $PwshPath) -and
+        $arguments.InnerText -eq $expected.Arguments -and $days.InnerText -eq "$script:TaskDaysInterval" -and
         $delay.InnerText -eq $script:LogonDelay
 }
 
@@ -676,10 +733,11 @@ function Get-RulesVersionReport {
     <#
         The SessionStart text: which rules commit this session loaded and
         which is deployed. It starts the updater ($StartUpdate) only when the
-        machine itself has not caught up: its stamp is missing, older than a
-        day, failed, or holds another commit than deployed. A session that
-        loaded another commit, such as one run from a development clone, is
-        only reported: the updater cannot change that.
+        machine itself has not caught up: its stamp is missing, more than two
+        days old (the daily task missed a run), failed, or holds another
+        commit than deployed. A session that loaded another commit, such as
+        one run from a development clone, is only reported: the updater
+        cannot change that.
     #>
     param(
         [AllowEmptyString()][string]$Loaded,
@@ -698,7 +756,7 @@ function Get-RulesVersionReport {
     $updated = if ($Stamp) { ConvertTo-UtcTime $Stamp['updated'] }
     if (-not $updated) { $reason = 'The machine updater has never run on this machine.' }
     else {
-        if (($Now - $updated).TotalHours -gt 24) { $reason = "The machine updater last ran $($updated.ToString('yyyy-MM-dd HH:mm')) UTC." }
+        if (($Now - $updated).TotalHours -gt $script:StaleAfterHours) { $reason = "The machine updater last ran $($updated.ToString('yyyy-MM-dd HH:mm')) UTC." }
         elseif ($Stamp['ok'] -eq $false) {
             $failed = @($Stamp['steps'] | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['status'] -eq 'Failed' } | ForEach-Object { $_['step'] }) -join ', '
             if (-not $failed) { $failed = 'unknown step' }
@@ -719,6 +777,6 @@ function Get-RulesVersionReport {
 }
 
 Export-ModuleMember -Function Get-MachineUpdatePaths, Get-CloneCommit, Sync-DeployedClone, Find-ClaudeCli, Get-PluginInstalls,
-    Update-PluginInstalls, Get-StablePwshPath, New-UpdateTaskXml, Test-UpdateTaskCurrent, Register-UpdateTask,
+    Update-PluginInstalls, Get-StablePwshPath, New-UpdateTaskXml, Start-TaskHostWatch, Test-UpdateTaskCurrent, Register-UpdateTask,
     Start-UpdateTask, Invoke-UpdateStep, Write-UpdateStamp, Invoke-MachineUpdate, Get-DeployedCommit,
     Get-LoadedRulesCommit, Get-RulesVersionReport

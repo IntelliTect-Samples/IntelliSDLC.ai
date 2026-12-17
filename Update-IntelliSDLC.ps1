@@ -16,12 +16,13 @@
       4. refreshes the rules copies for Copilot, Codex and Gemini
          (Install-GlobalSkills.ps1, from the dedicated clone);
       5. registers the scheduled task \IntelliSDLC\Update, which runs this
-         at logon and every 4 hours (Windows only);
+         at logon and once a day, with no window (Windows only);
       6. writes intellisdlc-stamp.json and appends to intellisdlc-update.log
          in the Claude configuration folder.
 
     Run it once from any clone to install it. After that the scheduled task
-    runs the dedicated clone's copy. To run it now:
+    runs the dedicated clone's copy. To run it now, in the background with
+    no window:
       Start-ScheduledTask -TaskPath '\IntelliSDLC\' -TaskName 'Update'
 
     When the clone moves to a new commit, the run hands over to the new
@@ -39,6 +40,12 @@ $ErrorActionPreference = 'Stop'
 
 Import-Module (Join-Path $PSScriptRoot '.claude-plugin/hooks/MachineUpdate.psm1') -Force
 $paths = Get-MachineUpdatePaths
+
+# Under the scheduled task, exit when the task's windowless conhost is
+# stopped (its time limit, or someone ending it), as pwsh would if the task
+# ran it directly. A failure here only loses that safety net.
+try { Start-TaskHostWatch | Out-Null }
+catch { Write-Warning "Could not watch the scheduled task's console host: $($_.Exception.Message)" }
 
 function Stop-WithFailedStamp([string]$Step, [string]$Message, [string]$Commit) {
     Write-UpdateStamp -Paths $paths -Commit $Commit -Steps @([pscustomobject]@{ Step = $Step; Status = 'Failed'; Detail = $Message }) | Out-Null

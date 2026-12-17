@@ -243,7 +243,7 @@ accepts only a commit whose required checks passed, and refuses a force push or
 a deletion. The repository variable `DEPLOY_PAUSED=true` pauses deploys.
 
 **Timing.** The machine updater (below) brings each machine to the new
-`deployed` commit at its next run: at logon, every 4 hours, or when a session
+`deployed` commit at its next run: at logon, once a day, or when a session
 starts on a machine that is behind. A session loads the new plugin at its next
 launch or after `/reload-plugins`.
 
@@ -266,9 +266,11 @@ It never prompts, so a scheduled task runs it. Each run:
    dedicated clone (`Install-GlobalSkills.ps1`). The skill links then point
    into the dedicated clone, not into the clone you installed from;
 5. registers the scheduled task `\IntelliSDLC\Update` for your account: at
-   logon (after 2 minutes, so the network is up) and every 4 hours, hidden,
-   one run at a time (Windows only). A
-   console window can still flash briefly when the task starts;
+   logon (after 2 minutes, so the network is up) and once a day, one run at a
+   time (Windows only). The task starts PowerShell through
+   `conhost.exe --headless`, so no console window opens, not even briefly
+   (issue #649). When the task's 30-minute limit, or a person, ends a run,
+   Task Scheduler stops that console host and the updater exits with it;
 6. writes `intellisdlc-stamp.json` (commit, time, each step's result) and
    appends to `intellisdlc-update.log`, both in `~/.claude` (or in
    `CLAUDE_CONFIG_DIR` when it is set).
@@ -277,7 +279,9 @@ It needs PowerShell 7.3 or later. Step 2 needs 7.5 or later, as the sync
 does (below); on an older PowerShell that step fails and the others still run.
 
 When the fetch brings a new commit, the run hands over to that commit's copy
-of the script. It exits 1 when any step failed.
+of the script. It exits 1 when any step failed. Task Scheduler does not see
+that exit code: the windowless console host does not pass it on, so the task's
+last result reads 0. The stamp and the log record each failed step.
 
 **Install it once per machine**, from any clone, as your normal account:
 
@@ -285,16 +289,34 @@ of the script. It exits 1 when any step failed.
 pwsh -NoProfile -File ./Update-IntelliSDLC.ps1
 ```
 
-**Run it now:** `Start-ScheduledTask -TaskPath '\IntelliSDLC\' -TaskName 'Update'`,
-or run the script again as above.
+**Run it now.** On Windows, start the scheduled task. It runs in the
+background with no window, as the daily run does, and does not start a second
+run while one is in progress:
+
+```powershell
+Start-ScheduledTask -TaskPath '\IntelliSDLC\' -TaskName 'Update'
+```
+
+Read the result in `intellisdlc-update.log`. To watch a run in your own
+window, run the dedicated clone's script yourself:
+
+```powershell
+pwsh -NoProfile -File "$env:LOCALAPPDATA\IntelliSDLC.ai\Update-IntelliSDLC.ps1"
+```
+
+macOS and Linux have no scheduled task, so this is how to run it now there:
+
+```powershell
+pwsh -NoProfile -File ~/.local/share/IntelliSDLC.ai/Update-IntelliSDLC.ps1
+```
 
 **Check a machine.** Every session starts with one line from the plugin, such
 as `IntelliSDLC.ai rules: 174b5b2ff543 (deployed: 174b5b2ff543).` The hook reads
 the deployed commit from GitHub at most once an hour. It starts the task, and
-says so, when the machine is behind `deployed`, the updater has not run for a
-day, or its last run failed. When the machine is current but this session
-loaded an older commit, it only says so: start a new session or run
-`/reload-plugins`.
+says so, when the machine is behind `deployed`, the updater has not run for two
+days (so it missed a daily run), or its last run failed. When the machine is
+current but this session loaded an older commit, it only says so: start a new
+session or run `/reload-plugins`.
 
 A teammate who gets the plugin only because a repository enables it, and has
 not installed the updater, sees a line at session start that says the updater
@@ -342,7 +364,7 @@ offer the sync. It also reports copies of the global rules from
 check whether plugin auto-update is on: the machine updater keeps the machine
 current, so variables such as `DISABLE_AUTOUPDATER` need no change. A second
 `SessionStart` hook prints the rules version line and starts the updater, and
-reports an updater that is not installed, has not run for a day, or failed (see
+reports an updater that is not installed, has not run for two days, or failed (see
 **Check a machine** above). All three hooks run `pwsh` (7.3 or later); on a machine without it they report an error and do
 nothing, so the guard does not protect that machine. The guard starts `pwsh`
 for every Bash, PowerShell, Edit and Write call, which adds well under a second
