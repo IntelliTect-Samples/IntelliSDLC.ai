@@ -85,7 +85,7 @@ run happens** in CLAUDE.md. Leave the list empty to have sessions stop and
 ask instead.
 
 1. <first machine> -- <how to reach it, the command that runs the checks>
-2. <second machine> -- report-on-use
+2. <second machine> -- <how to reach it, the command that runs the checks> -- report-on-use
 -->
 
 ## Run / Debug

@@ -169,20 +169,37 @@ Describe 'the hosted-CI exception names where the local run happens (issue #653)
         $text = $script:Sections[$Name]
         $text | Should -Match '(?i)fallback\s+machines'
         $text | Should -Match '(?i)Local\s+CI\s+Fallback'
-        $text | Should -Match '(?i)(in\s+the\s+listed\s+order|listed\s+order)'
+        $text | Should -Match '(?i)listed\s+order'
+        $text | Should -Match '(?i)finishes\s+with\s+failures\s+is\s+a\s+failed\s+check'
         $text | Should -Match '(?i)report-on-use'
         $text | Should -Match '(?i)name\s+the\s+machine'
-        $text | Should -Match '(?i)(no\s+(fallback\s+)?machine\s+is\s+listed|lists\s+no\s+fallback\s+machine)'
+        $text | Should -Match '(?i)(no\s+machine\s+is\s+listed|lists\s+no\s+fallback\s+machine)'
+        $text | Should -Match '(?i)no\s+developer\s+comment\s+names\s+where\s+to\s+run'
+        $text | Should -Match '(?i)(all\s+are|every\s+listed\s+machine\s+is)\s+blocked'
         $text | Should -Match '(?i)do\s+not\s+merge'
+        $text | Should -Match '(?i)Needs\s+you'
     }
 
-    It 'CLAUDE.md makes the committed list the standing confirmation and asks for the hosted-CI evidence' {
+    It '<Name> points at the canonical rule in CLAUDE.md' -ForEach @(
+        @{ Name = 'copilot-instructions.md Merge Step' }
+        @{ Name = 'dev-loop.agent.md Phase 8' }
+    ) {
+        $script:Sections[$Name] | Should -Match '(?i)Where\s+the\s+local\s+run\s+happens\*\*\s+in\s+`CLAUDE\.md`'
+    }
+
+    It 'CLAUDE.md states every clause of the canonical rule' {
         $text = $script:Sections['CLAUDE.md merge section']
         $text | Should -Match '(?i)standing\s+confirmation'
+        $text | Should -Match '(?i)developer\s+confirms\s+the\s+switch\s+once'
         $text | Should -Match '(?i)project\.instructions\.md'
-        $text | Should -Match '(?i)blocked\s+or\s+unreachable,\s+try\s+the\s+next'
-        $text | Should -Match '(?i)evidence\s+that\s+hosted\s+CI\s+could\s+not\s+run'
-        $text | Should -Match '(?i)Needs\s+you'
+        $text | Should -Match '(?i)blocked\s+when\s+the\s+run\s+cannot\s+start\s+or\s+cannot\s+finish'
+        $text | Should -Match '(?i)do\s+not\s+try\s+the\s+next\s+machine'
+        $text | Should -Match '(?i)evidence\s+that\s+hosted\s+CI\s+could\s+not\s+run\s+for\s+this\s+PR''s\s+head\s+commit'
+        $text | Should -Match '(?i)pass\s+or\s+fail'
+        $text | Should -Match '(?i)numbered\s+Results\s+item'
+        $text | Should -Match '(?i)end-of-turn\s+report'
+        $text | Should -Match '(?i)each\s+time'
+        $text | Should -Match '(?i)what\s+blocked\s+each\s+machine'
     }
 
     It 'GLOBAL-INSTRUCTIONS.md carries the fallback-machine rule for repositories without the full rules' {
@@ -191,15 +208,25 @@ Describe 'the hosted-CI exception names where the local run happens (issue #653)
         $text | Should -Match '(?i)hosted\s+CI\s+cannot\s+run\s+at\s+all'
         $text | Should -Match '(?i)fallback\s+machines'
         $text | Should -Match '(?i)listed\s+order'
-        $text | Should -Match '(?i)report-on-use'
+        $text | Should -Match '(?i)merge\s+on\s+a\s+passing\s+run'
+        $text | Should -Match '(?i)try\s+the\s+next\s+machine\s+only\s+when\s+one\s+is\s+blocked'
+        $text | Should -Match '(?i)failed\s+check'
+        $text | Should -Match '(?i)name\s+the\s+machine'
         $text | Should -Match '(?i)real\s+counts'
+        $text | Should -Match '(?i)cite\s+the\s+error\s+GitHub\s+showed'
+        $text | Should -Match '(?i)report-on-use'
+        $text | Should -Match '(?i)no\s+machine\s+is\s+listed'
         $text | Should -Match '(?i)do\s+not\s+merge'
+        $text | Should -Match '(?i)Needs\s+you'
+        $text | Should -Match '(?i)ran\s+and\s+failed\s+is\s+still\s+a\s+stop'
     }
 
     It 'the project.instructions.md template has a Local CI Fallback section for the machine list' {
         $text = Get-Section -Path (Join-Path $script:RepoRoot '.github/instructions/project.instructions.md.template') -HeadingPattern 'Local\s+CI\s+Fallback'
         $text | Should -Not -BeNullOrEmpty
-        $text | Should -Match '(?i)order'
+        $text | Should -Match '(?i)order\s+to\s+try'
         $text | Should -Match '(?i)report-on-use'
+        $text | Should -Match '(?i)standing\s+developer\s+confirmation'
+        $text | Should -Match '(?i)leave\s+the\s+list\s+empty'
     }
 }
