@@ -670,16 +670,17 @@ developer-confirmed and recorded and the PR carries the runner's output with
 real counts. The confirmation must be verifiable by any session or reviewer -- a
 linked, timestamped developer comment cited in the PR, or the repository's own
 committed instructions or config; a personal or session-local memory note does
-not count. While on local CI, hosted CI is rechecked daily and the repository
+not count. When hosted CI cannot run, run the checks on the **fallback machines** that
+`project.instructions.md` lists under **Local CI Fallback**. Try them in the
+listed order; a run that finishes with failures is a failed check, not a
+blocked machine. Name the machine in the PR. Report each use of a machine
+marked report-on-use. If no machine is listed and no developer comment names
+where to run, or all are blocked: do not merge, and list the PR under **Needs
+you**. See **Where the local run happens** in `CLAUDE.md`. While on local CI, hosted CI is rechecked daily and the repository
 switches back as soon as it works -- the shared local-CI runner's job, not
 implemented by hand. If hosted CI ran and failed, that is a hard stop unless the
 identical failure is shown, with evidence in the PR, to be pre-existing on
-`main`. Run the local checks on the **fallback machines** that the
-repository's `project.instructions.md` lists (**Local CI Fallback**), in the
-listed order; name the machine in the PR, and report each use of a machine
-marked report-on-use. If no machine is listed, or all are blocked, do not
-merge: list the PR under **Needs you**. See **Where the local run happens** in
-`CLAUDE.md`. If any post-merge check fails, route back to Phase 3 (TDD) on a
+`main`. If any post-merge check fails, route back to Phase 3 (TDD) on a
 new branch.
 
 **Stop and ask only when** the PR or its issue carries the `hold` label; the

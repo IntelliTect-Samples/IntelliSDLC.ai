@@ -171,6 +171,18 @@ zero tests for three months.
 The root-level `*.Tests.ps1` are not covered by the CI job and must be run by
 hand: `Invoke-Pester -Path (Resolve-Path .\Pull-SDLC.ai.Tests.ps1).Path`.
 
+## Local CI Fallback
+
+When hosted CI cannot run at all (billing block, quota, outage), run the
+checks above on these machines, in this order. The owner set this list
+(issue #653); it is the standing confirmation that **Where the local run
+happens** in `CLAUDE.md` needs.
+
+1. xr12 (`xr12-claude`) -- run `pwsh -File .github/ci/Invoke-PesterSuite.ps1 -Path ./.github`
+   in a clean checkout of the PR's head commit.
+2. Dakar -- the same command -- report-on-use. Use it only when xr12 is
+   blocked. The owner expects this to be rare and wants to hear each time.
+
 ## Key Conventions
 
 - **CI gate logic gets extracted and unit-tested.** Inline YAML cannot be

@@ -178,8 +178,8 @@ not optional.
 (billing block, quota, outage), a recorded local run of the same checks
 satisfies the CI gate -- provided the repository's switch to local CI is
 developer-confirmed and recorded, and the PR carries the local runner's output
-with real counts pasted in. Whether hosted CI is unavailable is not a judgement a
-session makes on its own: the developer's confirmation must be verifiable by any
+with real counts pasted in. The developer confirms the switch once; a session does not
+decide it on its own. The confirmation must be verifiable by any
 session or reviewer -- a linked, timestamped developer comment cited in the PR,
 or the repository's own committed instructions or config. A personal or
 session-local memory note does not count. While a repository is on local CI,
@@ -195,17 +195,21 @@ its fallback machines, in order, in the **Local CI Fallback** section of its
 developer's standing confirmation, so a session does not ask again each time
 hosted CI cannot run. When hosted CI cannot run at all:
 
-1. Run the same checks on the first listed machine. If it is blocked or
-   unreachable, try the next one, in the listed order.
-2. Name the machine that ran the checks in the PR, next to the runner's output,
-   and cite the evidence that hosted CI could not run (the error or annotation
-   GitHub showed). Any reviewer can then check both.
-3. If the passing run came from a machine the list marks as report-on-use, say
-   so in the end-of-turn report each time, because the owner wants to know
-   when the last-resort machine was used.
-4. If the repository lists no fallback machine, or every listed machine is
-   blocked: do not merge. List the PR under **Needs you** with what blocked
-   each machine.
+1. Run the same checks on the first listed machine. If it is blocked, try the
+   next one, in the listed order. A machine is blocked when the run cannot
+   start or cannot finish there. A run that finishes with failures is a failed
+   check, not a blocked machine: do not try the next machine, fix the failure.
+2. Name the machine that ran the checks in the PR, next to the runner's output.
+   Cite the evidence that hosted CI could not run for this PR's head commit,
+   such as the error or annotation GitHub showed. Any reviewer can then check
+   both.
+3. If a run used a machine that the list marks as report-on-use, pass or fail,
+   say so each time. Put it in a numbered Results item of the end-of-turn
+   report, and in the PR next to that run's output. The owner asked to hear
+   about each use of such a machine.
+4. If the repository lists no fallback machine and no developer comment names
+   where to run, or every listed machine is blocked: do not merge. List the PR
+   under **Needs you**, with what blocked each machine.
 
 **Stop and ask only when:**
 
