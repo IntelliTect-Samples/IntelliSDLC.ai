@@ -189,6 +189,24 @@ in a session. If hosted CI ran and failed, that is still a hard stop
 -- unless the identical failure is shown, with evidence in the PR, to be
 pre-existing on `main`.
 
+**Where the local run happens -- the fallback machines.** A repository names
+its fallback machines, in order, in the **Local CI Fallback** section of its
+`.github/instructions/project.instructions.md`. That committed list is the
+developer's standing confirmation, so a session does not ask again each time
+hosted CI cannot run. When hosted CI cannot run at all:
+
+1. Run the same checks on the first listed machine. If it is blocked or
+   unreachable, try the next one, in the listed order.
+2. Name the machine that ran the checks in the PR, next to the runner's output,
+   and cite the evidence that hosted CI could not run (the error or annotation
+   GitHub showed). Any reviewer can then check both.
+3. If the passing run came from a machine the list marks as report-on-use, say
+   so in the end-of-turn report each time, because the owner wants to know
+   when the last-resort machine was used.
+4. If the repository lists no fallback machine, or every listed machine is
+   blocked: do not merge. List the PR under **Needs you** with what blocked
+   each machine.
+
 **Stop and ask only when:**
 
 - the PR or its issue carries the `hold` label, or is otherwise explicitly held;

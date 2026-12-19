@@ -156,3 +156,50 @@ Describe 'no bare "CI is red" rule survives without the hosted-CI qualification'
         $offending | Should -BeNullOrEmpty -Because "each 'CI is red' paragraph in $File must say how an unavailable hosted CI is handled"
     }
 }
+
+Describe 'the hosted-CI exception names where the local run happens (issue #653)' {
+    # The exception said a local run satisfies the gate but not where it runs,
+    # so sessions guessed or stopped to ask. The repository now lists its
+    # fallback machines, in order, and the shared rule says how to use them.
+    It '<Name> sends the local run to the repository''s fallback machines, in order' -ForEach @(
+        @{ Name = 'CLAUDE.md merge section' }
+        @{ Name = 'copilot-instructions.md Merge Step' }
+        @{ Name = 'dev-loop.agent.md Phase 8' }
+    ) {
+        $text = $script:Sections[$Name]
+        $text | Should -Match '(?i)fallback\s+machines'
+        $text | Should -Match '(?i)Local\s+CI\s+Fallback'
+        $text | Should -Match '(?i)(in\s+the\s+listed\s+order|listed\s+order)'
+        $text | Should -Match '(?i)report-on-use'
+        $text | Should -Match '(?i)name\s+the\s+machine'
+        $text | Should -Match '(?i)(no\s+(fallback\s+)?machine\s+is\s+listed|lists\s+no\s+fallback\s+machine)'
+        $text | Should -Match '(?i)do\s+not\s+merge'
+    }
+
+    It 'CLAUDE.md makes the committed list the standing confirmation and asks for the hosted-CI evidence' {
+        $text = $script:Sections['CLAUDE.md merge section']
+        $text | Should -Match '(?i)standing\s+confirmation'
+        $text | Should -Match '(?i)project\.instructions\.md'
+        $text | Should -Match '(?i)blocked\s+or\s+unreachable,\s+try\s+the\s+next'
+        $text | Should -Match '(?i)evidence\s+that\s+hosted\s+CI\s+could\s+not\s+run'
+        $text | Should -Match '(?i)Needs\s+you'
+    }
+
+    It 'GLOBAL-INSTRUCTIONS.md carries the fallback-machine rule for repositories without the full rules' {
+        $text = Get-Section -Path (Join-Path $script:RepoRoot 'GLOBAL-INSTRUCTIONS.md') -HeadingPattern 'Merging\s+a\s+Finished\s+PR'
+        $text | Should -Not -BeNullOrEmpty
+        $text | Should -Match '(?i)hosted\s+CI\s+cannot\s+run\s+at\s+all'
+        $text | Should -Match '(?i)fallback\s+machines'
+        $text | Should -Match '(?i)listed\s+order'
+        $text | Should -Match '(?i)report-on-use'
+        $text | Should -Match '(?i)real\s+counts'
+        $text | Should -Match '(?i)do\s+not\s+merge'
+    }
+
+    It 'the project.instructions.md template has a Local CI Fallback section for the machine list' {
+        $text = Get-Section -Path (Join-Path $script:RepoRoot '.github/instructions/project.instructions.md.template') -HeadingPattern 'Local\s+CI\s+Fallback'
+        $text | Should -Not -BeNullOrEmpty
+        $text | Should -Match '(?i)order'
+        $text | Should -Match '(?i)report-on-use'
+    }
+}
