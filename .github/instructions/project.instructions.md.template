@@ -73,6 +73,21 @@ If there are project-specific gotchas (a test that needs an env var, a
 secrets file required for run, etc.), document them here.
 -->
 
+## Local CI Fallback
+
+<!--
+Where to run the CI checks when hosted CI cannot run at all (billing block,
+quota, outage). List the machines in the order to try them. Mark a machine
+"report-on-use" when the owner wants to hear each time it was used. This
+committed list is the standing developer confirmation that the shared
+"Hosted CI that cannot run is not CI red" rule needs; see **Where the local
+run happens** in CLAUDE.md. Leave the list empty to have sessions stop and
+ask instead.
+
+1. <first machine> -- <how to reach it, the command that runs the checks>
+2. <second machine> -- report-on-use
+-->
+
 ## Run / Debug
 
 <!--
