@@ -443,13 +443,15 @@ A **Closed** item keeps its `N` number.
 The **Result display** is not numbered. See **Numbering Report Items**.
 
 The numbering binds **every end-of-turn report**, not only a `task_complete`
-summary. A chat or thread message that reports work is an end-of-turn report,
-however short. When an output style, a persona, or any other harness-level
-instruction imposes its own report layout, carry the letters into that layout's
-equivalent sections -- a layout that asks for a bullet list is not an
-exemption. If the active layout genuinely cannot carry them, say so in the
-report rather than dropping them silently -- and reach for that near-never,
-since `**R1.**` fits wherever the item's own text fits.
+summary. A chat or thread message that reports work, asks the user for
+something, or answers their question is an end-of-turn report, however short,
+because the user answers its items by number too. When an output style, a
+persona, or any other harness-level instruction imposes its own report layout,
+carry the letters into that layout's equivalent sections -- a layout that asks
+for a bullet list is not an exemption. If the active layout genuinely cannot
+carry them, say so in the report rather than dropping them silently -- and
+reach for that near-never, since `**R1.**` fits wherever the item's own text
+fits.
 
 **Every Needs-you item stands on its own**: the user decides from the item
 alone, without scrolling back, opening an issue, or searching. A re-listed item
@@ -460,8 +462,11 @@ end-of-turn report, whatever its layout. See **Self-Contained Needs-You Items**.
 **Keep one topic in one item**: when a result or an assumption leads to
 something the user must decide or do, write it once, as the `N` item, with the
 facts behind it, and leave out the separate `R` or `A` item, because a split
-topic makes the user search for its other half. An assumption stated in an `N`
-item counts as listing it.
+topic makes the user search for its other half. Make an assumption an `N` item
+when later work depends on the user's answer; otherwise it stays an `A` item.
+An assumption stated in an `N` item counts as listed: when no other is left,
+Assumptions says "None beyond N2", with that item's number. The PR description
+still mirrors it. This too binds every end-of-turn report.
 
 See the **Task Complete Summary Format** subsection of
 `.github/copilot-instructions.md` for the canonical specification.

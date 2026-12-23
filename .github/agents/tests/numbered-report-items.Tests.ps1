@@ -280,9 +280,9 @@ Describe 'Chat messages are reports, and one topic stays in one item (issue #656
         $script:OneTopic  = Get-Bullet -Text $script:GlobalRep -LeadIn 'Keep one topic in one item'
     }
 
-    It '<_> counts a chat or thread message that reports work as a report' -ForEach @('global', 'canonical', 'CLAUDE.md') {
+    It '<_> counts every chat or thread message that reports, asks or answers as a report' -ForEach @('global', 'canonical', 'CLAUDE.md') {
         $text = switch ($_) { 'global' { $script:GlobalNum } 'canonical' { $script:Numbering } 'CLAUDE.md' { $script:ClaudeSec } }
-        $text | Should -Match '(?is)chat\s+or\s+thread\s+message\s+that\s+reports\s+work\s+is\s+an\s+end-of-turn\s+report,\s+however\s+short'
+        $text | Should -Match '(?is)chat\s+or\s+thread\s+message\s+that\s+reports\s+work,\s+asks\s+the\s+user\s+for\s+something,\s+or\s+answers\s+their\s+question\s+is\s+an\s+end-of-turn\s+report,\s+however\s+short,\s+because'
     }
 
     It 'the global floor shows the shape, in the section order' {
@@ -301,7 +301,23 @@ Describe 'Chat messages are reports, and one topic stays in one item (issue #656
         $script:OneTopic | Should -Match '(?is)write\s+it\s+once,\s+as\s+the\s+`N`\s+item'
         $script:OneTopic | Should -Match '(?is)leave\s+out\s+the\s+separate\s+`R`\s+or\s+`A`\s+item'
         $script:OneTopic | Should -Match '(?is)because\s+a\s+topic\s+split'
-        $script:OneTopic | Should -Match '(?is)counts\s+as\s+listing\s+it'
+    }
+
+    It '<_> says when an assumption is an N item, and what Assumptions then says' -ForEach @('global', 'canonical', 'CLAUDE.md') {
+        $text = switch ($_) { 'global' { $script:OneTopic } 'canonical' { $script:Standalone } 'CLAUDE.md' { $script:ClaudeSec } }
+        $text | Should -Match '(?is)assumption\s+an\s+`N`\s+item\s+when\s+later\s+work\s+depends\s+on\s+the\s+user''s\s+answer;\s+otherwise\s+it\s+stays\s+an\s+`A`\s+item'
+        $text | Should -Match '(?is)counts\s+as\s+listed:\s+when\s+no\s+other\s+is\s+left,\s+Assumptions\s+says\s+"None\s+beyond\s+N2"'
+        $text | Should -Match '(?is)PR\s+description\s+still\s+mirrors\s+it'
+    }
+
+    It 'the global floor drops an empty section, except Assumptions' {
+        $script:GlobalNum | Should -Match '(?is)Leave\s+out\s+an\s+empty\s+section,\s+except\s+Assumptions,\s+which\s+then\s+says\s+"None"'
+    }
+
+    It 'the global example nests its items under section bullets, so the section names render on their own lines' {
+        foreach ($section in 'Results', 'Assumptions', 'Needs you', 'Questions') {
+            $script:GlobalNum | Should -Match "(?m)^  - \*\*$section\*\*:\n    - \*\*[RANQ]1\.\*\*"
+        }
     }
 
     It 'the canonical rule and CLAUDE.md say the same' {

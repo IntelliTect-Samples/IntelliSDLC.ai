@@ -536,7 +536,7 @@ consumer project, either:
 | `Update-IntelliSDLC.ps1` | The machine updater: keeps a machine's clone, shared settings, plugin installs and rules copies on `deployed`, and registers its scheduled task (issue #642; **upstream-only -- not distributed**) |
 | `Sync-GlobalRules.ps1` | Write `GLOBAL-INSTRUCTIONS.md` to a repository's `.claude/rules/intellisdlc-global.md`, for cloud sessions (issue #638; **upstream-only -- not distributed**) |
 | `.github/workflows/sync-global-rules.yml` | Reusable workflow that runs `Sync-GlobalRules.ps1` in an opted-in repository and commits the result (issue #638; **upstream-only -- called, not distributed**) |
-| `.claude-plugin/*` | The Claude Code plugin marketplace: `marketplace.json`, `plugin.json` (the portable-skill list) and `hooks.json` (**upstream-only -- not distributed**) |
+| `.claude-plugin/*` | The Claude Code plugin marketplace: `marketplace.json`, `plugin.json` (the portable-skill list), `hooks.json`, and `rules/`, the parts of the global rules that `Split-GlobalRules.ps1` writes for the session-start hook (**upstream-only -- not distributed**) |
 | `run.ps1` | Project-agnostic .NET runner -- **upstream-managed** (issue #462), so consumers receive fixes to it. A consumer that has changed it is left alone rather than overwritten or blocked |
 | `run.project.ps1` | Optional consumer extension point, dot-sourced by `run.ps1`. **Never scaffolded** -- create it only if you need to customize. Put project-specific behaviour here rather than editing `run.ps1` |
 | `run.Tests.ps1` | Tests for the runner -- **consumer-owned**: scaffolded once from upstream, then yours to customize per repo |

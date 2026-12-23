@@ -14,22 +14,23 @@
   reason. Omit the section when no item was answered or withdrawn. Keep **Needs you**
   for open items only. `R`, `A` and `Q` restart in
   each report. This applies to every end-of-turn report, whatever its layout.
-  A chat or thread message that reports work is an end-of-turn report, however
-  short, because the user answers its items by number too. Leave out an empty
-  section, except Assumptions, which then says "None". Example:
+  A chat or thread message that reports work, asks the user for something, or
+  answers their question is an end-of-turn report, however short, because the
+  user answers its items by number too. Leave out an empty section, except
+  Assumptions, which then says "None". Example:
   ```markdown
-  **Results**
-  - **R1.** The export button works in Safari again, and a test covers it.
-  **Assumptions**
-  - **A1.** Only Safari 17 and later matter, so older versions are untested.
-  **Needs you**
-  - **N1.** The library that writes the export files needs a paid license from
-    1 March, and only you can buy it. Options: **1** buy it for $99 a year;
-    **2** use the free library, which cannot write PDF files. Recommend **1**,
-    because customers export PDF files. Your answer decides which library the
-    next release ships. Reply `N1: 1` or `N1: 2`.
-  **Questions**
-  - **Q1.** "Does export work offline?" Yes. It runs in the browser.
+  - **Results**:
+    - **R1.** The export button works in Safari again, and a test covers it.
+  - **Assumptions**:
+    - **A1.** Only Safari 17 and later matter, so older versions are untested.
+  - **Needs you**:
+    - **N1.** The library that writes the export files needs a paid license
+      from 1 March, and only you can buy it. Options: **1** buy it for $99 a
+      year; **2** use the free library, which cannot write PDF files. Recommend
+      **1**, because customers export PDF files. Your answer decides which
+      library the next release ships. Reply `N1: 1` or `N1: 2`.
+  - **Questions**:
+    - **Q1.** "Does export work offline?" Yes. It runs in the browser.
   ```
 - **Answer the user's questions in a Questions section, last.** Order the list
   sections Results, Assumptions, Closed, Needs you, Questions: the user reads
@@ -52,8 +53,10 @@
   something the user must decide or do, write it once, as the `N` item, with
   the facts behind it, and leave out the separate `R` or `A` item, because a
   topic split between two sections makes the user search for its other half.
-  An assumption stated in an `N` item counts as listing it. Use `R` and `A`
-  only for topics that need nothing from the user.
+  Make an assumption an `N` item when later work depends on the user's answer;
+  otherwise it stays an `A` item. An assumption stated in an `N` item counts as
+  listed: when no other is left, Assumptions says "None beyond N2", with that
+  item's number. The PR description still mirrors it.
 - **Offer each Needs-you decision as buttons** when a user is present and the
   harness has a tool that shows clickable choices (in Claude Code,
   `AskUserQuestion`). Not in an unattended run or a subagent: there, the text
