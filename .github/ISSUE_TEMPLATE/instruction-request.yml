@@ -1,0 +1,30 @@
+name: Instruction request
+description: Ask for a change to the shared IntelliSDLC.ai instructions, from any project or chat.
+labels: ["instruction-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public. Leave out the names of private projects, people, customers and machines, and any private paths, links or content.
+  - type: textarea
+    id: change
+    attributes:
+      label: Change
+      description: What should agents do, and what do they do today? Name the rule if one exists.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What went wrong, or what would improve? Describe the situation in general terms.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: Did a user ask for this, or did an agent suggest it? Which agent, and where did it run?
+      placeholder: User asked; Claude Code, cloud thread
+    validations:
+      required: true

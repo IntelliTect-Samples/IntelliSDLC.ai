@@ -421,6 +421,23 @@ to one day, until the next run. This repository loads the rules through an
 `@../GLOBAL-INSTRUCTIONS.md` import in `.claude/CLAUDE.md`, not the workflow,
 so a local session here with the plugin also loads them twice.
 
+## Requesting an Instruction Change
+
+Any session, in any project, chat or agent, can ask for a change to the shared
+instructions. The rule is **Requesting a Change to These Rules** in
+`GLOBAL-INSTRUCTIONS.md`, so it reaches every session that loads the global
+rules.
+
+| The session has | How the request arrives |
+|---|---|
+| GitHub access to this repository | The session files an `instruction-request` issue itself |
+| No GitHub access here | The session gives you a link to the filled-in [request form](https://github.com/IntelliTect-Samples/IntelliSDLC.ai/issues/new?template=instruction-request.yml); you submit it |
+
+This repository is public, so a request leaves out private details. A request
+changes nothing by itself: a session here checks who approved it, rewrites it
+([`docs/instruction-writing.md`](docs/instruction-writing.md)), gets it
+reviewed, merges it and deploys it.
+
 ## Template Scaffolding
 
 On first sync the script copies these `*.template` files to their bare
@@ -536,6 +553,7 @@ consumer project, either:
 | `Update-IntelliSDLC.ps1` | The machine updater: keeps a machine's clone, shared settings, plugin installs and rules copies on `deployed`, and registers its scheduled task (issue #642; **upstream-only -- not distributed**) |
 | `Sync-GlobalRules.ps1` | Write `GLOBAL-INSTRUCTIONS.md` to a repository's `.claude/rules/intellisdlc-global.md`, for cloud sessions (issue #638; **upstream-only -- not distributed**) |
 | `.github/workflows/sync-global-rules.yml` | Reusable workflow that runs `Sync-GlobalRules.ps1` in an opted-in repository and commits the result (issue #638; **upstream-only -- called, not distributed**) |
+| `.github/ISSUE_TEMPLATE/instruction-request.yml` | Issue form for a request to change the shared instructions (issue #655; **upstream-only -- not distributed**) |
 | `.claude-plugin/*` | The Claude Code plugin marketplace: `marketplace.json`, `plugin.json` (the portable-skill list), `hooks.json`, and `rules/`, the parts of the global rules that `Split-GlobalRules.ps1` writes for the session-start hook (**upstream-only -- not distributed**) |
 | `run.ps1` | Project-agnostic .NET runner -- **upstream-managed** (issue #462), so consumers receive fixes to it. A consumer that has changed it is left alone rather than overwritten or blocked |
 | `run.project.ps1` | Optional consumer extension point, dot-sourced by `run.ps1`. **Never scaffolded** -- create it only if you need to customize. Put project-specific behaviour here rather than editing `run.ps1` |
