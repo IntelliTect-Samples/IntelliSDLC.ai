@@ -854,8 +854,9 @@ lists what was done those items are `R`-numbered, assumptions are
 `A`-numbered, anything the user must act on is `N`-numbered, and answers to
 the user's questions are `Q`-numbered. The rule is
 attached to the report, not to one format that happens to describe it. A chat
-or thread message that reports work is an end-of-turn report, however short,
-because the user answers its items by number too.
+or thread message that reports work, asks the user for something, or answers
+their question is an end-of-turn report, however short, because the user
+answers its items by number too.
 
 Number every item in a report's list sections, so the user can answer one
 item by name ("A2 is wrong, N3 yes") and nothing open is lost across a
@@ -941,10 +942,12 @@ Closed list"), and restate in the item any fact from them that the item needs.
 **Keep one topic in one item.** When a result or an assumption leads to
 something the user must decide or do, write it once, as the `N` item, with the
 facts behind it, and leave out the separate `R` or `A` item, because a topic
-split between two sections makes the user search for its other half. An
-assumption stated in an `N` item counts as listing it. Use `R` and `A` only for
-topics that need nothing from the user. The worked example above does this: the
-token lifetime appears only in `N2`.
+split between two sections makes the user search for its other half. Make an
+assumption an `N` item when later work depends on the user's answer; otherwise
+it stays an `A` item. An assumption stated in an `N` item counts as listed: when
+no other is left, Assumptions says "None beyond N2", with that item's number.
+The PR description still mirrors it. In the worked example above, the decision
+on the token lifetime appears only in `N2`.
 
 **A re-listed item repeats its full explanation, every time.** An open item
 carried forward under its stable number (see **Numbering Report Items**) is

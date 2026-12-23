@@ -47,10 +47,11 @@ instruction text, so rewrite every instruction update before you commit it:
    PR body, so the owner can compare the two (step 5 there).
 
 **After an edit to `GLOBAL-INSTRUCTIONS.md`, run
-`./.claude-plugin/Split-GlobalRules.ps1` and commit the parts it writes.** The
-plugin's session-start hook prints those parts, because Claude Code cuts a hook
-output over 10,000 characters to a short preview. `ClaudePlugin.Tests.ps1`
-fails when the parts are out of date.
+`./.claude-plugin/Split-GlobalRules.ps1` and commit the parts it writes.** When
+the number of parts changes, give `.claude-plugin/hooks.json` one
+`SessionStart` command per part. The plugin's session-start hook prints those
+parts, because Claude Code cuts a hook output over 10,000 characters to a short
+preview. `ClaudePlugin.Tests.ps1` fails when the parts are out of date.
 
 **Review every instruction a change adds or edits** against the **Review
 checklist** in `docs/instruction-writing.md`, in addition to the usual code
