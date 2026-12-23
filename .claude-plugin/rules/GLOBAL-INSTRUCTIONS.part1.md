@@ -98,22 +98,23 @@ model is available, stop and say so rather than self-reviewing.
 
 ## Merging a Finished PR Is Pre-Authorized
 
-When the gates hold -- independent review done and recorded, CI green, and CI
-runs the unit tests -- in a repository the user owns or maintains, **merge the PR
-with the repository's allowed merge method, close its issue, and clean up the
-worktree and branch without asking**, then report. Stop and ask only when the PR
-or issue is labelled `hold`, the review evidence is missing, the merge would
-deploy a project whose deployment is timed (**Deployment Is Continuous** below),
-the PR belongs to someone else, or the change is outside the agreed design. That
-list governs merging; it does not stop a rebase of your own or another session's
-PR.
+When the gates hold -- independent review done and recorded, tests green, CI
+green, and CI runs the unit tests -- in a repository the user owns or maintains,
+**merge the PR with the repository's allowed merge method, close its issue, and
+clean up the worktree and branch without asking**, then report. Stop and ask only
+when the PR or issue is labelled `hold`, the review evidence is missing, the PR
+belongs to someone else, or the change is outside the agreed design. That list
+governs merging; it does not stop a rebase of your own or another session's PR.
+When the merge would deploy a project whose deployment is timed, hold it as
+**Deployment Is Continuous** below says.
 
-**When CI runs no unit tests**, a green run proves too little to merge on. If
-the repository has unit tests: add them to CI first, in this PR or in one
-before it. If it has no unit tests yet: add tests for the behavior the PR
-changes, and run them in CI. If it holds no code to test, such as a
-documentation repository: the checks it has are enough. If you cannot add them:
-do not merge, and list the PR under **Needs you**.
+**When CI runs no unit tests**, or the repository has no CI, green checks prove
+too little to merge on. If the repository has unit tests: add them to CI first,
+in this PR or in one before it. If it has no unit tests yet: add tests for the
+behavior the PR changes, and run them in CI. If it holds no code to test, such as
+a documentation repository: the checks it has are enough. If you cannot add them:
+do not merge, and list the PR under **Needs you**. In the report, name the CI job
+that ran the unit tests, so that the user can see the condition was checked.
 
 **When hosted CI cannot run at all** (billing block, quota, outage), run the
 same checks on the fallback machines that the repository's committed

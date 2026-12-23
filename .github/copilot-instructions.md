@@ -662,8 +662,9 @@ is not optional. The independent review is mandatory; the permission is not. See
 
 **The CI gate needs unit tests, and the merge covers the deployment.** The gate
 holds only when CI runs the unit tests; `CLAUDE.md` says what to do when it
-runs none. Deploy after the merge without asking, unless the project says that
-its deployment is timed. See **Deployment Is Continuous** in `CLAUDE.md`.
+runs none. Deploy after the merge without asking. When the merge would deploy a
+project whose deployment is timed, hold it. See **Deployment Is Continuous** in
+`CLAUDE.md`.
 
 **This repo only allows rebase merges:**
 
@@ -692,9 +693,8 @@ identical failure is shown, with evidence in the PR, to be pre-existing on
 new branch.
 
 **Stop and ask only when** the PR or its issue carries the `hold` label; the
-reviewer's model is not recorded; the merge would deploy a project whose
-deployment is timed; the PR belongs to another session or another author; or the
-change is outside the approved design. This list governs merging.
+reviewer's model is not recorded; the PR belongs to another session or another
+author; or the change is outside the approved design. This list governs merging.
 It does not stop a rebase of your own or another session's PR: see **Rebasing a
 PR Is Pre-Authorized** below.
 

@@ -179,12 +179,13 @@ not optional.
 
 The CI gate holds when CI is green and CI runs the unit tests.
 
-**When CI runs no unit tests**, a green run proves too little to merge on. If
-the repository has unit tests: add them to CI first, in this PR or in one
-before it. If it has no unit tests yet: add tests for the behavior the PR
-changes, and run them in CI. If it holds no code to test, such as a
-documentation repository: the checks it has are enough. If you cannot add them:
-do not merge, and list the PR under **Needs you**.
+**When CI runs no unit tests**, or the repository has no CI, green checks prove
+too little to merge on. If the repository has unit tests: add them to CI first,
+in this PR or in one before it. If it has no unit tests yet: add tests for the
+behavior the PR changes, and run them in CI. If it holds no code to test, such as
+a documentation repository: the checks it has are enough. If you cannot add them:
+do not merge, and list the PR under **Needs you**. In the report, name the CI job
+that ran the unit tests, so that the user can see the condition was checked.
 
 **Hosted CI that cannot run is not "CI red".** When hosted CI cannot run at all
 (billing block, quota, outage), a recorded local run of the same checks
@@ -231,39 +232,44 @@ hosted CI cannot run. When hosted CI cannot run at all:
 - the PR belongs to another session or another author -- this governs merging
   that PR; it does not stop a rebase of your own or another session's PR (see
   **Rebasing a PR Is Pre-Authorized** below);
-- the change is outside the approved design and needs an owner decision;
-- the merge would deploy a project whose deployment is timed (see **Deployment
-  Is Continuous** below).
+- the change is outside the approved design and needs an owner decision.
+
+When the merge would deploy a project whose deployment is timed, hold it as
+**Deployment Is Continuous** below says.
 
 ## Deployment Is Continuous
 
-The approval to merge also covers the deployment that follows, in a repository
-the user owns or maintains. Deploy without asking: a live service, a restart or
-a brief interruption is not a reason to ask, because small, frequent
+The pre-authorization to merge also covers the deployment that follows, in a
+repository the user owns or maintains. Deploy without asking: a live service, a
+restart or a brief interruption is not a reason to ask, because small, frequent
 deployments are easier to check and to undo.
 
-- **Deploy after each merge.** If the merge deploys by itself: merge, and
-  follow the deployment to its end. If the repository documents a separate
-  deployment step: run it after the merge. If it documents no deployment: stop
-  after the merge, and do not invent a step.
-- **Check the result**, with the repository's health check or a short run of
-  what changed. If it failed: make sure the earlier version runs again, through
-  the repository's rollback or a PR that reverts the change. Then find the
-  cause, and report both.
-- **Wait only when deployment is timed.** If the repository's committed
-  instructions, or the user, say that deployment is timed: follow the time,
-  event or person they name. If the merge itself deploys: hold the merge until
-  then. Otherwise: merge, and hold only the deployment. List what waits under
-  **Needs you** when it needs a person. Without such a statement, deployment is
-  continuous.
-- **Know where a project says so.** It has a `## Deployment` section in
-  `.github/instructions/project.instructions.md` that starts, for example,
-  "Deployment is timed: deploy only after the owner approves the release." If the
-  user asks for timed deployment in one project: add that section there, so that
+- **Look for the project's statement first.** Read the `## Deployment` section
+  of `.github/instructions/project.instructions.md`, and the workflows that run after a
+  merge, to learn how it deploys. Deployment is timed only when the repository's
+  committed instructions, or the user, say that it waits for a time, an event or
+  a person. Example: "Deployment is timed: deploy only after the owner approves
+  the release." Without such a statement, deployment is continuous. If the user
+  asks for timed deployment in one project: add that section there, so that
   later sessions follow it.
-- **Respect the platform's own checks.** If the agent platform's safety check
-  blocks the merge or the deployment: do not work around it. Use its permission
-  prompt, or list the step under **Needs you** with what blocked it.
+- **Continuous: deploy after each merge.** If the merge deploys by itself:
+  merge, and follow the deployment to its end. If the repository documents a
+  separate deployment step: run it after the merge. If it documents no
+  deployment: stop after the merge, and do not invent a step.
+- **Timed: wait for the time, event or person it names.** If the merge itself
+  deploys: hold the merge until then. Otherwise: merge, and hold only the
+  deployment. If it waits for a person: list it under **Needs you**. Otherwise:
+  say in the report what it waits for, and do not ask.
+- **Check the result**, because a finished deployment can still leave a broken
+  service. Use the repository's health check, or a short run of what changed. If
+  it failed: restore the earlier version, with the repository's rollback or a PR
+  that reverts the change. If you cannot restore it: stop, and list it first
+  under **Needs you** with what is down. Then find the cause, and report the
+  failure, what you restored and the cause.
+- **Respect a block.** If the agent platform or the code host blocks the merge
+  or the deployment: do not work around it, because its checks guard more than
+  these rules can see. Use its approval prompt, or list the step under **Needs
+  you** with what blocked it.
 
 ## Rebasing a PR Is Pre-Authorized
 

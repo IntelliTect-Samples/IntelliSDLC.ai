@@ -59,8 +59,8 @@ For each PR this session owns, merge **only if every exit criterion holds**:
   did not author the change -- and the reviewer's model is recorded;
 - its findings were triaged, every accepted Critical/Important finding fixed,
   and the reviewer re-read the updated diff;
-- the CI gate is satisfied -- CI runs the unit tests, and hosted CI is green,
-  or, where the instructions allow it because hosted CI cannot run, the recorded
+- the CI gate is satisfied -- CI runs the unit tests, or the shared instructions
+  allow the merge without them, and hosted CI is green, or, where the instructions allow it because hosted CI cannot run, the recorded
   local run with real counts in the PR;
 - no unresolved review threads;
 - neither the PR nor its issue is labelled `hold`;
@@ -77,7 +77,9 @@ it -- whether it is granted varies by repository and by instruction version.
 - **Pre-authorized** -> merge, using the merge method those instructions
   specify. Then confirm the issue closed (close it with a one-line comment if
   the PR did not), and clean up the worktree and branch (`Cleanup-Worktree.ps1`
-  when present, otherwise the manual steps in the instructions).
+  when present, otherwise the manual steps in the instructions). Then deploy
+  as **Deployment Is Continuous** in the shared instructions says, when they
+  have that section.
 - **Not pre-authorized, or you cannot tell** -> do not merge. List the PR under
   **Needs you** as ready to merge, with what it changes, in plain words, and its
   evidence: the reviewer's model, the triage outcome, the CI or recorded
