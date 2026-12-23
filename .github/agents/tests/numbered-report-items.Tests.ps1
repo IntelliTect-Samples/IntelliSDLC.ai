@@ -669,12 +669,13 @@ Describe 'The global floor names the computer in a suggestion or access request 
 
     It 'covers a suggestion and a request to connect to a computer or folder, and says why' {
         $script:GlobalAccess | Should -Match '(?is)suggestion\s+to\s+work\s+on\s+one\s+of\s+the\s+user''s\s+computers,\s+and\s+a\s+request\s+to\s+connect\s+to\s+a\s+computer\s+or\s+folder'
+        $script:GlobalAccess | Should -Match '(?is)In\s+a\s+suggestion,\s+name\s+the\s+computer\s+in\s+the\s+suggestion\s+itself'
         $script:GlobalAccess | Should -Match '(?is)app\s+writes\s+the\s+access\s+prompt.*cannot\s+tell\s+which\s+one\s+they\s+approve'
     }
 
     It 'sends a message first with the computer, the folder, the work and the reason' {
         $script:GlobalAccess | Should -Match '(?is)message\s+just\s+before\s+the\s+request'
-        $script:GlobalAccess | Should -Match '(?is)Name\s+the\s+computer\s+and\s+the\s+folder,\s+and\s+say\s+what\s+you\s+will\s+do\s+there\s+and\s+why'
+        $script:GlobalAccess | Should -Match '(?is)Name\s+the\s+computer,\s+and\s+the\s+folder\s+when\s+there\s+is\s+one,\s+and\s+say\s+what\s+you\s+will\s+do\s+there\s+and\s+why'
         $script:GlobalAccess | Should -Match '(?is)If\s+the\s+request\s+can\s+name\s+a\s+computer,\s+set\s+it\s+there\s+too'
         $script:GlobalAccess | Should -Match '(?is)Example:.*on\s+PC1,\s+to\s+run'
     }
