@@ -114,7 +114,8 @@ in this PR or in one before it. If it has no unit tests yet: add tests for the
 behavior the PR changes, and run them in CI. If it holds no code to test, such as
 a documentation repository: the checks it has are enough. If you cannot add them:
 do not merge, and list the PR under **Needs you**. In the report, name the CI job
-that ran the unit tests, so that the user can see the condition was checked.
+that ran the unit tests, or say which of these cases applied, so that the user
+can see the condition was checked.
 
 **When hosted CI cannot run at all** (billing block, quota, outage), run the
 same checks on the fallback machines that the repository's committed

@@ -40,8 +40,8 @@ BeforeAll {
 }
 
 Describe '<File> makes deployment continuous' -ForEach @(
-    @{ File = 'GLOBAL-INSTRUCTIONS.md' }
-    @{ File = 'CLAUDE.md' }
+    @{ File = 'GLOBAL-INSTRUCTIONS.md'; ProjectFile = 'the project''s own instruction file' }
+    @{ File = 'CLAUDE.md';              ProjectFile = '`.github/instructions/project.instructions.md`' }
 ) {
     BeforeAll { $script:Text = Get-Section -File $File -HeadingPattern 'Deployment\s+Is\s+Continuous' }
 
@@ -54,11 +54,11 @@ Describe '<File> makes deployment continuous' -ForEach @(
 
     It 'lets only the committed instructions or the user make deployment timed, and records it' {
         Assert-Clause $script:Text @(
-            'Read the `## Deployment` section of'
+            "Read the ``## Deployment`` section of $ProjectFile, and the workflows that run after a merge, to learn how it deploys."
             'Deployment is timed only when the repository''s committed instructions, or the user, say that it waits for a time, an event or a person.'
             '"Deployment is timed: deploy only after the owner approves the release."'
             'Without such a statement, deployment is continuous.'
-            'If the user asks for timed deployment in one project: add that section there'
+            'If the user asks for timed deployment in one project: add that section there, so that later sessions follow it.'
         )
     }
 
@@ -81,16 +81,16 @@ Describe '<File> makes deployment continuous' -ForEach @(
 
     It 'checks the result, restores the earlier version, and says what to do when it cannot' {
         Assert-Clause $script:Text @(
-            'Use the repository''s health check, or a short run of what changed.'
+            'Check the result, because a finished deployment can still leave a broken service. Use the repository''s health check, or a short run of what changed.'
             'If it failed: restore the earlier version, with the repository''s rollback or a PR that reverts the change.'
-            'If you cannot restore it: stop, and list it first under Needs you with what is down.'
             'Then find the cause, and report the failure, what you restored and the cause.'
+            'If you cannot restore it: make no further change to the service, and list it first under Needs you, with what is down and what you tried.'
         )
     }
 
     It 'does not work around a block by the platform or the code host' {
         Assert-Clause $script:Text @(
-            'If the agent platform or the code host blocks the merge or the deployment: do not work around it'
+            'If the agent platform or the code host blocks the merge or the deployment: do not work around it, because its checks guard more than these rules can see.'
             'Use its approval prompt, or list the step under Needs you with what blocked it.'
         )
     }
@@ -108,17 +108,24 @@ Describe '<File> makes unit tests in CI a condition of the merge' -ForEach @(
 
     It 'says what to do for each kind of repository without them' {
         Assert-Clause $script:Text @(
-            'When CI runs no unit tests, or the repository has no CI,'
+            'When CI runs no unit tests, or the repository has no CI, green checks prove too little to merge on.'
             'If the repository has unit tests: add them to CI first, in this PR or in one before it.'
             'If it has no unit tests yet: add tests for the behavior the PR changes, and run them in CI.'
             'If it holds no code to test, such as a documentation repository: the checks it has are enough.'
             'If you cannot add them: do not merge, and list the PR under Needs you.'
-            'In the report, name the CI job that ran the unit tests'
+            'In the report, name the CI job that ran the unit tests, or say which of these cases applied, so that the user can see the condition was checked.'
         )
     }
 
     It 'holds a merge that would deploy a timed project' {
         Assert-Clause $script:Text 'When the merge would deploy a project whose deployment is timed, hold it as Deployment Is Continuous below says.'
+    }
+}
+
+Describe 'the global merge gates' {
+    It 'keeps the local tests, green CI and unit tests in CI' {
+        Assert-Clause (Get-Section -File 'GLOBAL-INSTRUCTIONS.md' -HeadingPattern 'Merging\s+a\s+Finished\s+PR') `
+            'independent review done and recorded, tests green, CI green, and CI runs the unit tests'
     }
 }
 
@@ -128,7 +135,7 @@ Describe 'every other merge checkpoint carries the rule' {
         @{ File = '.github/agents/dev-loop.agent.md'; Heading = 'Phase\s+8\b' }
     ) {
         Assert-Clause (Get-Section -File $File -HeadingPattern $Heading) @(
-            'The gate holds only when CI runs the unit tests'
+            'The gate holds only when CI runs the unit tests; `CLAUDE.md` says what to do when it runs none.'
             'Deploy after the merge without asking. When the merge would deploy a project whose deployment is timed, hold it.'
             'See Deployment Is Continuous in `CLAUDE.md`.'
         )
@@ -141,15 +148,18 @@ Describe 'every other merge checkpoint carries the rule' {
 
     It '/wrap-up checks the unit tests, holds a timed project, and deploys the rest' {
         Assert-Clause (Get-Section -File '.claude/skills/wrap-up/SKILL.md' -HeadingPattern 'Step\s+2\b') @(
-            'the CI gate is satisfied -- CI runs the unit tests'
-            'the merge does not deploy a project whose deployment is timed'
-            'Then deploy as Deployment Is Continuous in the shared instructions says'
+            'the CI gate is satisfied -- hosted CI is green, or, where the instructions allow it because hosted CI cannot run, the recorded local run with real counts is in the PR;'
+            'CI runs the unit tests, or the shared instructions allow the merge without them;'
+            'the merge does not deploy a project whose deployment is timed. A merge that deploys any other project is fine'
+            'If this is the only criterion that fails: do not park the PR. Report it as ready to merge, with the time, event or person it waits for.'
+            'Then deploy as Deployment Is Continuous in the shared instructions says, when they have that section.'
         )
     }
 
     It 'the project template has a Deployment section that shows how to opt out' {
         Assert-Clause (Get-Section -File '.github/instructions/project.instructions.md.template' -HeadingPattern 'Deployment\s*$') @(
             'Name the health check and the rollback.'
+            'Agents deploy after every merge without asking. To opt out, start this section with a line that says when, or on whose word, to deploy:'
             'Deployment is timed: deploy only after the owner approves the release.'
             'Leave this section empty when nothing is deployed.'
         )

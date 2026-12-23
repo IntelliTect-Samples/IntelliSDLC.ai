@@ -113,7 +113,8 @@ in this PR or in one before it. If it has no unit tests yet: add tests for the
 behavior the PR changes, and run them in CI. If it holds no code to test, such as
 a documentation repository: the checks it has are enough. If you cannot add them:
 do not merge, and list the PR under **Needs you**. In the report, name the CI job
-that ran the unit tests, so that the user can see the condition was checked.
+that ran the unit tests, or say which of these cases applied, so that the user
+can see the condition was checked.
 
 **When hosted CI cannot run at all** (billing block, quota, outage), run the
 same checks on the fallback machines that the repository's committed
@@ -163,9 +164,10 @@ deployments are easier to check and to undo.
 - **Check the result**, because a finished deployment can still leave a broken
   service. Use the repository's health check, or a short run of what changed. If
   it failed: restore the earlier version, with the repository's rollback or a PR
-  that reverts the change. If you cannot restore it: stop, and list it first
-  under **Needs you** with what is down. Then find the cause, and report the
-  failure, what you restored and the cause.
+  that reverts the change. Then find the cause, and report the failure, what you
+  restored and the cause. If you cannot restore it: make no further change to the
+  service, and list it first under **Needs you**, with what is down and what you
+  tried.
 - **Respect a block.** If the agent platform or the code host blocks the merge
   or the deployment: do not work around it, because its checks guard more than
   these rules can see. Use its approval prompt, or list the step under **Needs
