@@ -8,6 +8,9 @@ This file provides orientation for AI assistants working in this repository.
 > or hardcoded paths. All changes must be made in the
 > [IntelliSDLC.ai](https://github.com/IntelliTect-Samples/IntelliSDLC.ai)
 > repo and pulled into consuming projects — never edited locally and pushed back.
+> To ask for a change from a consuming project, file an
+> [instruction request](https://github.com/IntelliTect-Samples/IntelliSDLC.ai/issues/new?template=instruction-request.yml).
+> That repository is public, so leave private details out.
 > Project-specific context belongs in the consuming project's own
 > `CLAUDE.project.md` and `.github/instructions/project.instructions.md`.
 > See `README.md` for details.
