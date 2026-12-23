@@ -427,6 +427,9 @@ function Test-ReadOnlyPowerShellCommand {
     # Parsing `configuration` loads the DSC module, so never parse it. A path
     # such as ./configuration.json is one token, and not the keyword.
     if ($Command -match '(?i)(?<![\w./\\-])configuration(?![\w./\\-])') { return $false }
+    # The function: drive hands out script blocks from outside the command, and
+    # many cmdlets run one they are given. Joined text catches 'func' + 'tion:f'.
+    if (($Command -replace '[`''"+()\s]', '') -match '(?i)function:') { return $false }
     # Default parameters can turn a listed command into another one.
     if ($Command -match '(?i)PSDefaultParameterValues') { return $false }
     $errors = $null

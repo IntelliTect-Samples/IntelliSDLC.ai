@@ -629,7 +629,7 @@ Describe 'The global floor describes a command instead of showing it (issue #628
     }
 
     It 'gives an example that has every part it asks for (issue #659)' {
-        $script:GlobalDescribe | Should -Match '(?is)Example\s+of\s+a\s+tool\s+description:.*because.*Only\s+reads\..*Runs\s+on\s+PC1\s+as\s+PC1\\me,\s+not\s+as\s+admin'
+        $script:GlobalDescribe | Should -Match '(?is)Example\s+of\s+a\s+tool\s+description:.*because.*Only\s+reads\..*Runs\s+on\s+PC1\s+as\s+PC1\\me,\s+not\s+as\s+admin\.\s+Reads'
     }
 
     It 'collapses the code, and puts the description first in a block to paste' {
