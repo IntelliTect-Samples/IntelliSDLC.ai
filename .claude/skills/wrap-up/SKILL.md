@@ -59,11 +59,14 @@ For each PR this session owns, merge **only if every exit criterion holds**:
   did not author the change -- and the reviewer's model is recorded;
 - its findings were triaged, every accepted Critical/Important finding fixed,
   and the reviewer re-read the updated diff;
-- the CI gate is satisfied -- hosted CI green, or, where the instructions allow
-  it because hosted CI cannot run, the recorded local run with real counts in
-  the PR;
+- the CI gate is satisfied -- CI runs the unit tests, and hosted CI is green,
+  or, where the instructions allow it because hosted CI cannot run, the recorded
+  local run with real counts in the PR;
 - no unresolved review threads;
-- neither the PR nor its issue is labelled `hold`.
+- neither the PR nor its issue is labelled `hold`;
+- the merge does not deploy a project whose deployment is timed. A merge that
+  deploys any other project is fine: see **Deployment Is Continuous** in the
+  shared instructions.
 
 When they all hold, **check whether this repository's shared instructions
 pre-authorize merging** a finished PR: read the Merge Step of the development

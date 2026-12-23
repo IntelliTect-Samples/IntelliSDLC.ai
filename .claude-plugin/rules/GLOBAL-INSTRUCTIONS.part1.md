@@ -1,4 +1,4 @@
-<!-- IntelliSDLC.ai global rules, part 1 of 3. Every part applies in every repository and folder. -->
+<!-- IntelliSDLC.ai global rules, part 1 of 4. Every part applies in every repository and folder. -->
 # IntelliSDLC.ai -- Global Working Rules
 
 These rules apply in **every repository and every folder**, on every machine where
@@ -98,12 +98,22 @@ model is available, stop and say so rather than self-reviewing.
 
 ## Merging a Finished PR Is Pre-Authorized
 
-When the gates hold -- independent review done and recorded, tests green, CI green
--- in a repository the user owns or maintains, **merge the PR with the
-repository's allowed merge method, close its issue, and clean up the worktree and
-branch without asking**, then report. Stop and ask only when the PR or issue is labelled `hold`, the review evidence is missing, the
-PR belongs to someone else, or the change is outside the agreed design. That list
-governs merging; it does not stop a rebase of your own or another session's PR.
+When the gates hold -- independent review done and recorded, CI green, and CI
+runs the unit tests -- in a repository the user owns or maintains, **merge the PR
+with the repository's allowed merge method, close its issue, and clean up the
+worktree and branch without asking**, then report. Stop and ask only when the PR
+or issue is labelled `hold`, the review evidence is missing, the merge would
+deploy a project whose deployment is timed (**Deployment Is Continuous** below),
+the PR belongs to someone else, or the change is outside the agreed design. That
+list governs merging; it does not stop a rebase of your own or another session's
+PR.
+
+**When CI runs no unit tests**, a green run proves too little to merge on. If
+the repository has unit tests: add them to CI first, in this PR or in one
+before it. If it has no unit tests yet: add tests for the behavior the PR
+changes, and run them in CI. If it holds no code to test, such as a
+documentation repository: the checks it has are enough. If you cannot add them:
+do not merge, and list the PR under **Needs you**.
 
 **When hosted CI cannot run at all** (billing block, quota, outage), run the
 same checks on the fallback machines that the repository's committed
@@ -126,20 +136,3 @@ worktrees share remote-tracking refs. Hand another session's rebase to that
 session; if it cannot be resumed, do it in your own worktree. Never ask the user
 about a rebase. Hand-resolved conflicts need a fresh independent review; a clean
 rebase does not.
-
-## Adding Command-Line Options -- Prompt First
-
-A new flag, switch, argument or environment-variable toggle is an API decision.
-**Stop and get explicit approval first**, with a recommendation -- prefer changing
-the default over adding an option. This holds in autopilot / unattended mode too.
-
-## Non-Interactive Runs -- Never Block on Input
-
-A command-line tool or script must **never wait for input it cannot get**. When it
-is not interactive -- stdin redirected or piped, PowerShell's `-NonInteractive`,
-CI (`CI` set and not `false` or `0`), a scheduled task or service, a host or
-console that cannot prompt -- it takes a non-interactive path or fails fast,
-naming the flag or command to use instead. Guard every prompt, pass child processes their non-interactive flags
-(`--yes`, `--no-input`, ...), give every picker or confirmation a documented
-non-interactive equivalent, and test that path with input redirected. A command
-block handed to the user to paste is interactive by definition.

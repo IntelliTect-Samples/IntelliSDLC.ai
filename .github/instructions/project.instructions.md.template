@@ -88,6 +88,21 @@ ask instead.
 2. <second machine> -- <how to reach it, the command that runs the checks> -- report-on-use
 -->
 
+## Deployment
+
+<!--
+How a merged change reaches users: the merge itself, a workflow, or a command
+to run after the merge. Name the health check and the rollback.
+
+Agents deploy after every merge without asking. To opt out, start this section
+with a line that says when, or on whose word, to deploy:
+
+Deployment is timed: deploy only after the owner approves the release.
+
+Leave this section empty when nothing is deployed. See **Deployment Is
+Continuous** in CLAUDE.md.
+-->
+
 ## Run / Debug
 
 <!--
