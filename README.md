@@ -434,7 +434,7 @@ rules.
 | No GitHub access here | The session gives you a link to the filled-in [request form](https://github.com/IntelliTect-Samples/IntelliSDLC.ai/issues/new?template=instruction-request.yml); you submit it |
 
 This repository is public, so a request leaves out private details. A request
-changes nothing by itself: a session here checks who approved it, rewrites it
+changes nothing by itself: a session here checks who wrote it, rewrites it
 ([`docs/instruction-writing.md`](docs/instruction-writing.md)), gets it
 reviewed, merges it and deploys it.
 

@@ -246,7 +246,7 @@ overwritten.
   people, customers or machines, and without private paths, links or content.
   Reword a user's quote that holds any of them. Before you send, search the
   title and body for the current project, repository, owner and machine names,
-  because a public post cannot be recalled.
+  because a public post cannot be recalled. If one appears: reword it.
 - **Give three parts:** `Change` (what agents do today, and what to do
   instead), `Why` (what went wrong), and `Source` (whether the user asked or
   you suggest it, and which agent in which kind of session). If an open
