@@ -294,8 +294,8 @@ overwritten.
   harness's prompt shows only the command, write the description in the chat
   just before you make the call.
   Example of a tool description: "Checks that last night's update finished,
-  because the report needs its result. Only reads. Reads the update log. Reads
-  the scheduled task. Runs on PC1 as PC1\me, not as admin."
+  because the report needs its result. Only reads. Runs on PC1 as PC1\me, not
+  as admin. Reads the update log. Reads the scheduled task."
   In a message, put the code in a collapsed block
   (`<details><summary>Show the code</summary>`, a blank line, the code fence,
   `</details>`) where the surface renders one, and after the description where
