@@ -33,6 +33,9 @@ $script:StaleAfterHours = 48   # past this, the daily task has missed a run
 $script:DeployedCacheMinutes = 60
 $script:FailedLookupCacheMinutes = 5
 $script:LsRemoteTimeoutMs = 3000
+$script:StatusName = 'intellisdlc'   # this updater's file in StatusDir
+$script:StatusSchema = 1
+$script:StatusTextLimit = 300   # a status file must not flood the session
 
 # ---------------------------------------------------------------------------
 # Paths and small helpers
@@ -41,9 +44,10 @@ $script:LsRemoteTimeoutMs = 3000
 function Get-MachineUpdatePaths {
     <#
         Where the updater keeps its clone, stamp, log and cache. The clone is
-        under LOCALAPPDATA on Windows and ~/.local/share elsewhere. The rest
-        sit in Claude Code's user configuration folder (CLAUDE_CONFIG_DIR, or
-        ~/.claude).
+        under LOCALAPPDATA on Windows and ~/.local/share elsewhere, and so is
+        StatusDir, the folder every machine updater shares
+        (docs/updater-status.md). The rest sit in Claude Code's user
+        configuration folder (CLAUDE_CONFIG_DIR, or ~/.claude).
     #>
     param(
         [string]$HomeDir = $(if ($IsWindows -and $env:USERPROFILE) { $env:USERPROFILE } else { $HOME }),
@@ -59,6 +63,7 @@ function Get-MachineUpdatePaths {
         StampPath     = [System.IO.Path]::GetFullPath((Join-Path $config 'intellisdlc-stamp.json'))
         LogPath       = [System.IO.Path]::GetFullPath((Join-Path $config 'intellisdlc-update.log'))
         DeployedCache = [System.IO.Path]::GetFullPath((Join-Path $config 'intellisdlc-deployed.json'))
+        StatusDir     = [System.IO.Path]::GetFullPath((Join-Path $dataRoot 'MachineUpdaters'))
     }
 }
 
@@ -601,7 +606,67 @@ function Write-UpdateStamp {
     $lines = @("== $now $Commit") + @($Steps | ForEach-Object { "  $($_.Step): $($_.Status)$(if ($_.Status -ne 'OK' -and $_.Detail) { " -- $($_.Detail -replace '\s+', ' ')" })" })
     New-Item -ItemType Directory -Path (Split-Path $Paths.LogPath -Parent) -Force | Out-Null
     Add-Content -LiteralPath $Paths.LogPath -Value $lines -Encoding utf8NoBOM
+    $failed = @($Steps | Where-Object Status -EQ 'Failed' | ForEach-Object { "$($_.Step): $($_.Detail)" })
+    # The stamp above is this updater's record. Losing the shared copy must not fail the run.
+    try {
+        Write-UpdaterStatus -StatusDir $Paths.StatusDir -Name $script:StatusName -DisplayName 'IntelliSDLC.ai rules' `
+            -Result $(if ($failed) { 'failed' } else { 'ok' }) -Version $Commit -Message ($failed -join '; ') `
+            -Log $Paths.LogPath -StaleAfterHours $script:StaleAfterHours
+    }
+    catch { Write-Warning "Could not write the updater status file: $($_.Exception.Message)" }
     return [pscustomobject]$stamp
+}
+
+function Read-UpdaterStatus {
+    <# A status file as a dictionary, or $null when it is missing or not a JSON object. #>
+    param([Parameter(Mandatory)][string]$Path)
+    try { $status = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable } catch { return $null }
+    if ($status -is [System.Collections.IDictionary]) { return $status }
+    return $null
+}
+
+function Write-UpdaterStatus {
+    <#
+        Write <StatusDir>/<Name>.json in the format of docs/updater-status.md.
+        Only an 'ok' run moves lastSuccess; any other result keeps the
+        previous one. The file is replaced in one step, so a reader never
+        sees half of it.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$StatusDir,
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)][string]$DisplayName,
+        [Parameter(Mandatory)][ValidateSet('ok', 'kept', 'failed')][string]$Result,
+        [AllowEmptyString()][string]$Version,
+        [AllowEmptyString()][string]$Message,
+        [AllowEmptyString()][string]$Log,
+        [Parameter(Mandatory)][int]$StaleAfterHours,
+        [datetime]$Now = (Get-Date).ToUniversalTime()
+    )
+    $format = 'yyyy-MM-ddTHH:mm:ssZ'
+    $path = Join-Path $StatusDir "$Name.json"
+    $success = $Now
+    if ($Result -ne 'ok') {
+        $previous = Read-UpdaterStatus -Path $path
+        $success = if ($previous) { ConvertTo-UtcTime $previous['lastSuccess'] }
+    }
+    $status = [ordered]@{
+        schema          = $script:StatusSchema
+        name            = $DisplayName
+        result          = $Result
+        lastAttempt     = $Now.ToString($format)
+        lastSuccess     = if ($success) { $success.ToString($format) } else { $null }
+        staleAfterHours = $StaleAfterHours
+        version         = $Version
+        message         = $Message
+        log             = $Log
+    }
+    $temp = "$path.$PID.tmp"
+    try {
+        Write-Utf8File -Path $temp -Text ($status | ConvertTo-Json)
+        [System.IO.File]::Move($temp, $path, $true)
+    }
+    finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
 }
 
 function Write-DeployedCache {
@@ -776,7 +841,54 @@ function Get-RulesVersionReport {
     return $lines -join "`n"
 }
 
+function Get-UpdaterStatusReport {
+    <#
+        One line for each other machine updater that failed, went stale or
+        left a file that cannot be read; nothing when all are healthy. This
+        updater's own file is skipped: Get-RulesVersionReport covers it. The
+        rules are in docs/updater-status.md.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$StatusDir,
+        [datetime]$Now = (Get-Date).ToUniversalTime()
+    )
+    $clean = {
+        param($Text)
+        $t = ("$Text" -replace '[\p{C}\s]+', ' ').Trim()
+        if ($t.Length -gt $script:StatusTextLimit) { $t.Substring(0, $script:StatusTextLimit) + '...' } else { $t }
+    }
+    $time = { param($When) $When.ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture) + ' UTC' }
+    $files = @(Get-ChildItem -LiteralPath $StatusDir -Filter '*.json' -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -eq '.json' -and $_.BaseName -ne $script:StatusName } | Sort-Object Name)
+    foreach ($file in $files) {
+        $status = Read-UpdaterStatus -Path $file.FullName
+        $attempt = if ($status) { ConvertTo-UtcTime $status['lastAttempt'] }
+        if (-not $attempt -or "$($status['schema'])" -ne "$script:StatusSchema" -or $status['result'] -notin 'ok', 'kept', 'failed') {
+            "The updater status file $(& $clean $file.FullName) cannot be read. Tell the user."
+            continue
+        }
+        $name = & $clean $status['name']
+        if (-not $name) { $name = & $clean $file.BaseName }
+        $limit = 0.0
+        if (-not [double]::TryParse("$($status['staleAfterHours'])", [ref]$limit) -or $limit -le 0) { $limit = $script:StaleAfterHours }
+        $success = ConvertTo-UtcTime $status['lastSuccess']
+
+        $problem = if (($Now - $attempt).TotalHours -gt $limit) { "has not run since $(& $time $attempt)" }
+        elseif ($status['result'] -eq 'failed') { "failed at $(& $time $attempt)" }
+        elseif ($status['result'] -eq 'kept' -and -not $success) { 'has never updated successfully' }
+        elseif ($status['result'] -eq 'kept' -and ($Now - $success).TotalHours -gt $limit) { "has not updated successfully since $(& $time $success)" }
+        if (-not $problem) { continue }
+
+        $line = "The updater '$name' $problem."
+        $message = & $clean $status['message']
+        if ($message) { $line += " It reported: $message" + $(if ($message -notmatch '[.!?]$') { '.' }) }
+        $log = & $clean $status['log']
+        if ($log) { $line += " Log: $log" }
+        "$line Tell the user."
+    }
+}
+
 Export-ModuleMember -Function Get-MachineUpdatePaths, Get-CloneCommit, Sync-DeployedClone, Find-ClaudeCli, Get-PluginInstalls,
     Update-PluginInstalls, Get-StablePwshPath, New-UpdateTaskXml, Start-TaskHostWatch, Test-UpdateTaskCurrent, Register-UpdateTask,
     Start-UpdateTask, Invoke-UpdateStep, Write-UpdateStamp, Invoke-MachineUpdate, Get-DeployedCommit,
-    Get-LoadedRulesCommit, Get-RulesVersionReport
+    Get-LoadedRulesCommit, Get-RulesVersionReport, Write-UpdaterStatus, Get-UpdaterStatusReport

@@ -900,6 +900,124 @@ Describe 'Get-RulesVersionReport' {
     }
 }
 
+Describe 'The shared status file (docs/updater-status.md)' {
+    BeforeAll {
+        $script:Now = [datetime]::new(2026, 12, 23, 12, 0, 0, [System.DateTimeKind]::Utc)
+
+        function Set-StatusFile([string]$Dir, [hashtable]$Change = @{}, [string]$File = 'psmodules.json') {
+            $status = @{
+                schema = 1; name = 'PowerShell modules'; result = 'ok'; staleAfterHours = 48
+                lastAttempt = (Get-UtcStamp $Now.AddHours(-3)); lastSuccess = (Get-UtcStamp $Now.AddHours(-3))
+            }
+            foreach ($k in $Change.Keys) { $status[$k] = $Change[$k] }
+            New-Item -ItemType Directory -Path $Dir -Force | Out-Null
+            $status | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Dir $File)
+        }
+    }
+
+    It 'is written by each run of this updater, beside the stamp' {
+        $paths = New-TestPaths (New-TestDir)
+        Write-UpdateStamp -Paths $paths -Commit ('a' * 40) -Steps @([pscustomobject]@{ Step = 'plugin'; Status = 'OK'; Detail = '' }) | Out-Null
+        $first = Get-Content -LiteralPath (Join-Path $paths.StatusDir 'intellisdlc.json') -Raw | ConvertFrom-Json
+        $first.schema | Should -Be 1
+        $first.result | Should -Be 'ok'
+        $first.version | Should -Be ('a' * 40)
+        $first.lastSuccess | Should -Be $first.lastAttempt
+
+        Write-UpdateStamp -Paths $paths -Commit ('b' * 40) -Steps @([pscustomobject]@{ Step = 'plugin'; Status = 'Failed'; Detail = 'boom' }) | Out-Null
+        $second = Get-Content -LiteralPath (Join-Path $paths.StatusDir 'intellisdlc.json') -Raw | ConvertFrom-Json
+        $second.result | Should -Be 'failed'
+        $second.message | Should -Be 'plugin: boom'
+        $second.lastSuccess | Should -Be $first.lastSuccess
+        @(Get-ChildItem -LiteralPath $paths.StatusDir).Name | Should -Be 'intellisdlc.json'
+    }
+
+    It 'does not fail the run when it cannot be written' {
+        $paths = New-TestPaths (New-TestDir)
+        New-Item -ItemType File -Path $paths.StatusDir -Force | Out-Null   # a file where the folder belongs
+        $stamp = Write-UpdateStamp -Paths $paths -Commit ('a' * 40) -Steps @([pscustomobject]@{ Step = 'plugin'; Status = 'OK'; Detail = '' }) -WarningAction SilentlyContinue
+        $stamp.ok | Should -BeTrue
+        $paths.StampPath | Should -Exist
+    }
+
+    It 'keeps the last success of a <Result> run apart from its attempt' -ForEach @(@{ Result = 'kept' }, @{ Result = 'failed' }) {
+        $dir = New-TestDir
+        $common = @{ StatusDir = $dir; Name = 'x'; DisplayName = 'X'; StaleAfterHours = 48 }
+        Write-UpdaterStatus @common -Result ok -Now $Now.AddHours(-10)
+        Write-UpdaterStatus @common -Result $Result -Now $Now
+        $text = Get-Content -LiteralPath (Join-Path $dir 'x.json') -Raw
+        $text | Should -Match '"lastAttempt": "2026-12-23T12:00:00Z"'
+        $text | Should -Match '"lastSuccess": "2026-12-23T02:00:00Z"'
+    }
+
+    It 'reports nothing when there is no folder, and nothing for a healthy updater' {
+        $dir = New-TestDir
+        Get-UpdaterStatusReport -StatusDir (Join-Path $dir 'none') -Now $Now | Should -BeNullOrEmpty
+        Set-StatusFile $dir
+        Get-UpdaterStatusReport -StatusDir $dir -Now $Now | Should -BeNullOrEmpty
+    }
+
+    It 'reports <Name>' -ForEach @(
+        @{ Name = 'a failed run, with its message and log'; Change = @{ result = 'failed'; message = 'TripIt: 401'; log = 'C:\logs\PSModules.log' }; Expected = "The updater 'PowerShell modules' failed at 2026-12-23 09:00 UTC. It reported: TripIt: 401. Log: C:\logs\PSModules.log Tell the user." }
+        @{ Name = 'an updater that stopped running'; Change = @{ lastAttempt = '2026-12-20T09:00:00Z'; lastSuccess = '2026-12-20T09:00:00Z' }; Expected = "The updater 'PowerShell modules' has not run since 2026-12-20 09:00 UTC. Tell the user." }
+        @{ Name = 'kept old versions for longer than the limit'; Change = @{ result = 'kept'; lastSuccess = '2026-12-20T09:00:00Z' }; Expected = "The updater 'PowerShell modules' has not updated successfully since 2026-12-20 09:00 UTC. Tell the user." }
+        @{ Name = 'kept old versions with no success on record'; Change = @{ result = 'kept'; lastSuccess = $null }; Expected = "The updater 'PowerShell modules' has never updated successfully. Tell the user." }
+    ) {
+        $dir = New-TestDir
+        Set-StatusFile $dir $Change
+        Get-UpdaterStatusReport -StatusDir $dir -Now $Now | Should -Be $Expected
+    }
+
+    It 'stays silent about kept old versions while the last success is recent, as after a short outage' {
+        $dir = New-TestDir
+        Set-StatusFile $dir @{ result = 'kept'; lastSuccess = (Get-UtcStamp $Now.AddHours(-27)) }
+        Get-UpdaterStatusReport -StatusDir $dir -Now $Now | Should -BeNullOrEmpty
+    }
+
+    It 'uses the staleness limit in the file, and 48 hours when it has none' {
+        $dir = New-TestDir
+        $old = Get-UtcStamp $Now.AddHours(-72)
+        Set-StatusFile $dir @{ staleAfterHours = 200; lastAttempt = $old } 'weekly.json'
+        Set-StatusFile $dir @{ staleAfterHours = 'soon'; lastAttempt = $old; name = 'No limit' } 'nolimit.json'
+        $report = @(Get-UpdaterStatusReport -StatusDir $dir -Now $Now)
+        $report.Count | Should -Be 1
+        $report[0] | Should -Match "'No limit' has not run since"
+    }
+
+    It 'reports <Name> as a file that cannot be read, and still reads the others' -ForEach @(
+        @{ Name = 'broken JSON'; Text = '{' }
+        @{ Name = 'JSON that is not an object'; Text = '"x"' }
+        @{ Name = 'an empty file'; Text = '' }
+        @{ Name = 'an unknown schema'; Text = '{"schema":2,"result":"ok","lastAttempt":"2026-12-23T09:00:00Z"}' }
+        @{ Name = 'an unknown result'; Text = '{"schema":1,"result":"fine","lastAttempt":"2026-12-23T09:00:00Z"}' }
+        @{ Name = 'a missing attempt time'; Text = '{"schema":1,"result":"ok"}' }
+    ) {
+        $dir = New-TestDir
+        Set-Content -LiteralPath (Join-Path $dir 'bad.json') -Value $Text -NoNewline
+        Set-StatusFile $dir @{ result = 'failed' }
+        $report = @(Get-UpdaterStatusReport -StatusDir $dir -Now $Now)
+        $report.Count | Should -Be 2
+        $report[0] | Should -Match 'bad\.json cannot be read'
+        $report[1] | Should -Match 'failed at'
+    }
+
+    It 'keeps each report to one line of limited length' {
+        $dir = New-TestDir
+        Set-StatusFile $dir @{ result = 'failed'; message = "one`r`ntwo " + ('x' * 5000) }
+        $report = @(Get-UpdaterStatusReport -StatusDir $dir -Now $Now)
+        $report.Count | Should -Be 1
+        $report[0] | Should -Match 'one two x'
+        $report[0] | Should -Not -Match "[`r`n]"
+        $report[0].Length | Should -BeLessThan 600
+    }
+
+    It 'leaves this updater''s own file to the rules-version report' {
+        $dir = New-TestDir
+        Set-StatusFile $dir @{ result = 'failed' } 'intellisdlc.json'
+        Get-UpdaterStatusReport -StatusDir $dir -Now $Now | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Show-RulesVersion.ps1 (SessionStart hook)' {
     It 'is registered in the plugin hooks after the global rules' {
         $hooks = Get-Content -Raw (Join-Path $PSScriptRoot '.claude-plugin/hooks.json') | ConvertFrom-Json
@@ -924,6 +1042,28 @@ Describe 'Show-RulesVersion.ps1 (SessionStart hook)' {
 
             $LASTEXITCODE | Should -Be 0
             ($output -join "`n") | Should -Be "IntelliSDLC.ai rules: $($head.Substring(0, 12)) (deployed: $($head.Substring(0, 12)))."
+        }
+        finally { foreach ($k in $saved.Keys) { Set-Item -Path "env:$k" -Value $saved[$k] } }
+    }
+
+    It 'also names another updater whose last run failed, and exits 0' {
+        $dir = New-TestDir
+        $head = ((& git -C $PSScriptRoot rev-parse HEAD) | Select-Object -Last 1).Trim()
+        $saved = @{ HOME = $env:HOME; USERPROFILE = $env:USERPROFILE; LOCALAPPDATA = $env:LOCALAPPDATA; CLAUDE_CONFIG_DIR = $env:CLAUDE_CONFIG_DIR }
+        try {
+            $env:HOME = $dir; $env:USERPROFILE = $dir; $env:LOCALAPPDATA = (Join-Path $dir 'appdata'); $env:CLAUDE_CONFIG_DIR = $null
+            $config = Join-Path $dir '.claude'
+            $statusDir = Join-Path $dir 'appdata/MachineUpdaters'
+            New-Item -ItemType Directory -Path $config, $statusDir -Force | Out-Null
+            @{ commit = $head; checked = (Get-UtcStamp (Get-Date)) } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $config 'intellisdlc-deployed.json')
+            @{ commit = $head; updated = (Get-UtcStamp (Get-Date)); ok = $true; steps = @() } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $config 'intellisdlc-stamp.json')
+            @{ schema = 1; name = 'PowerShell modules'; result = 'failed'; lastAttempt = (Get-UtcStamp (Get-Date)) } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $statusDir 'psmodules.json')
+
+            $output = @(& pwsh -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot '.claude-plugin/hooks/Show-RulesVersion.ps1'))
+
+            $LASTEXITCODE | Should -Be 0
+            $output.Count | Should -Be 2
+            $output[1] | Should -Match "'PowerShell modules' failed at"
         }
         finally { foreach ($k in $saved.Keys) { Set-Item -Path "env:$k" -Value $saved[$k] } }
     }

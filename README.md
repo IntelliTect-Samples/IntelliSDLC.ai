@@ -275,7 +275,9 @@ It never prompts, so a scheduled task runs it. Each run:
    Task Scheduler stops that console host and the updater exits with it;
 6. writes `intellisdlc-stamp.json` (commit, time, each step's result) and
    appends to `intellisdlc-update.log`, both in `~/.claude` (or in
-   `CLAUDE_CONFIG_DIR` when it is set).
+   `CLAUDE_CONFIG_DIR` when it is set). It also writes the status file that
+   every machine updater shares; see
+   [`docs/updater-status.md`](docs/updater-status.md).
 
 It needs PowerShell 7.3 or later. Step 2 needs 7.5 or later, as the sync
 does (below); on an older PowerShell that step fails and the others still run.
@@ -290,6 +292,9 @@ last result reads 0. The stamp and the log record each failed step.
 ```powershell
 pwsh -NoProfile -File ./Update-IntelliSDLC.ps1
 ```
+
+To install it from another installer, use the unattended command in
+[`docs/updater-status.md`](docs/updater-status.md).
 
 **Run it now.** On Windows, start the scheduled task. It runs in the
 background with no window, as the daily run does, and does not start a second
@@ -319,6 +324,12 @@ says so, when the machine is behind `deployed`, the updater has not run for two
 days (so it missed a daily run), or its last run failed. When the machine is
 current but this session loaded an older commit, it only says so: start a new
 session or run `/reload-plugins`.
+
+The same hook then names any other machine updater, such as ScoopBucket's
+PowerShell module updater, whose last run failed or that has stopped running.
+It reads their files in the format of
+[`docs/updater-status.md`](docs/updater-status.md), and adds nothing when all
+of them are healthy.
 
 A teammate who gets the plugin only because a repository enables it, and has
 not installed the updater, sees a line at session start that says the updater
