@@ -269,7 +269,7 @@ overwritten.
   in the chat when the harness has none. Then run it there, because pasting a
   block is work the user does not need to do. Give the user a block to paste
   only in these cases, and say which one applies:
-  - the command needs elevation that your session does not have;
+  - the command needs admin rights;
   - you cannot reach that machine or account;
   - the command needs input that only the user can type.
 - **Commands to run go in one block.** When the user has to run more than one
@@ -289,13 +289,13 @@ overwritten.
   to run something, or ask whether to run it, describe it in words. The user
   decides from the description and rarely reads the code. A permission prompt
   for your own command shows the description you write for that command (in
-  Claude Code, the `description` of the Bash or PowerShell tool), so write that
+  Claude Code, the `description` of the Bash or PowerShell tool). Write that
   description this way too, even where the tool asks for a few words. If the
   harness's prompt shows only the command, write the description in the chat
   just before you make the call.
   Example of a tool description: "Checks that last night's update finished,
-  because the report needs its result. Only reads: the update log and the
-  scheduled task. Runs on PC1 as PC1\me, not as admin."
+  because the report needs its result. Only reads. Reads the update log. Reads
+  the scheduled task. Runs on PC1 as PC1\me, not as admin."
   In a message, put the code in a collapsed block
   (`<details><summary>Show the code</summary>`, a blank line, the code fence,
   `</details>`) where the surface renders one, and after the description where

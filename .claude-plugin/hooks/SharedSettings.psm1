@@ -55,7 +55,7 @@ $script:ReadOnlyPowerShellCommands = @(
     'select-object', 'select', 'where-object', 'where', '?', 'foreach-object', 'foreach', '%',
     'sort-object', 'group-object', 'measure-object', 'format-list', 'fl', 'format-table', 'ft',
     'out-string', 'out-null', 'out-host', 'write-output', 'write-host', 'write-warning', 'write-verbose', 'write-error', 'echo',
-    'set-location', 'cd', 'push-location', 'pushd', 'pop-location', 'popd', 'grep', 'jq'
+    'set-location', 'cd', 'push-location', 'pushd', 'pop-location', 'popd'
 )
 $script:ReadOnlyTypes = @(
     'xml', 'string', 'int', 'long', 'double', 'bool', 'datetime', 'array', 'hashtable', 'ordered', 'pscustomobject', 'void',
@@ -448,6 +448,8 @@ function Test-ReadOnlyPowerShellCommand {
             'VariableExpressionAst' { -not $node.VariablePath.IsDriveQualified -or $node.VariablePath.DriveName -eq 'env'; break }
             'ForEachStatementAst' { Test-PlainVariable -Node $node.Variable; break }
             'ParameterAst' { Test-PlainVariable -Node $node.Name; break }
+            # A script block read from an existing function cannot be checked.
+            'MemberExpressionAst' { $node.Member.Extent.Text -notmatch 'ScriptBlock'; break }
             'AssignmentStatementAst' { Test-PlainVariable -Node $node.Left; break }
             'UnaryExpressionAst' { $node.TokenKind -notmatch 'PlusPlus|MinusMinus' -or (Test-PlainVariable -Node $node.Child); break }
             # `-as` casts too, and takes the type as text.
