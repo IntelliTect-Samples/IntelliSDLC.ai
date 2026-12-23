@@ -7,10 +7,11 @@
       2. the shared user settings (allow rules, plugin source)
       3. the Claude Code plugin: installed at user scope, and every project-
          or local-scope copy updated
-      4. the rules copies for Copilot, Codex, Gemini and Grok Build (Install-GlobalSkills.ps1)
-      5. the scheduled task that runs this at logon and once a day, with no
+      4. the user's personal rules, from their private repository (issue #666)
+      5. the rules copies for every agent (Install-GlobalSkills.ps1)
+      6. the scheduled task that runs this at logon and once a day, with no
          window (Windows)
-      6. a stamp: the commit, the time and each step's result
+      7. a stamp: the commit, the time and each step's result
 
     Nothing here prompts or waits for input. Every step runs even when an
     earlier one fails; the stamp records which failed.
@@ -25,6 +26,10 @@ $script:Repo = 'IntelliTect-Samples/IntelliSDLC.ai'
 $script:Branch = 'deployed'
 $script:Marketplace = 'intellisdlc-ai'
 $script:PluginId = 'intellisdlc@intellisdlc-ai'
+# In the signed-in user's own GitHub account. GitHub redirects a renamed
+# repository, so machines on an older updater keep working after a rename.
+$script:PersonalRepo = 'personal-config'
+$script:PersonalFile = 'agents/INSTRUCTIONS.md'
 $script:TaskFullName = '\IntelliSDLC\Update'
 $script:TaskDaysInterval = 1   # run once a day, plus at logon
 $script:GitRepoVariables = @('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY')
@@ -68,6 +73,7 @@ function Get-MachineUpdatePaths {
         DeployedCache = [System.IO.Path]::GetFullPath((Join-Path $config 'intellisdlc-deployed.json'))
         StaleSeen     = [System.IO.Path]::GetFullPath((Join-Path $config 'intellisdlc-stale-seen.json'))
         StatusDir     = [System.IO.Path]::GetFullPath((Join-Path $dataRoot 'MachineUpdaters'))
+        PersonalRules = [System.IO.Path]::GetFullPath((Join-Path $HomeDir '.intellisdlc/PERSONAL-INSTRUCTIONS.md'))
     }
 }
 
@@ -381,7 +387,63 @@ function Update-PluginInstalls {
 }
 
 # ---------------------------------------------------------------------------
-# Step 5: the scheduled task (Windows)
+# Step 4: the personal rules
+# ---------------------------------------------------------------------------
+
+function Invoke-GhApi {
+    <# Call the GitHub API with the user's own gh sign-in and no prompt. Returns the exit code, output and error text. #>
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Jq)
+    $env:GH_PROMPT_DISABLED = '1'
+    $all = @($null | & gh api $Path --jq $Jq 2>&1)
+    [pscustomobject]@{
+        ExitCode = $LASTEXITCODE
+        Output   = (@($all | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join '').Trim()
+        Error    = (@($all | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] }) -join ' ').Trim()
+    }
+}
+
+function Update-PersonalRules {
+    <#
+        Copy the rules file from the signed-in user's own personal-config
+        repository to $Path, where Install-GlobalSkills.ps1 finds it. Skipped when this machine has no gh
+        sign-in or the user has no such file. Once a copy exists, a failure
+        keeps it and is reported as Failed, so lost access is noticed. An
+        empty file in the repository removes the copy.
+    #>
+    param([Parameter(Mandatory)][string]$Path)
+    $hasCopy = Test-Path -LiteralPath $Path
+    $stop = {
+        param([string]$Reason, [bool]$Broken)
+        if ($hasCopy) { throw "$Reason Kept the earlier copy; delete $Path to stop using it." }
+        if ($Broken) { throw $Reason }
+        [pscustomobject]@{ Status = 'Skipped'; Detail = $Reason }
+    }
+    if (-not (Get-Command gh -CommandType Application -ErrorAction SilentlyContinue)) {
+        return & $stop 'The GitHub CLI (gh) is not installed, so personal rules cannot be read.'
+    }
+    $user = Invoke-GhApi -Path 'user' -Jq '.login'
+    if ($user.ExitCode -ne 0 -or -not $user.Output) {
+        return & $stop "gh could not read your GitHub account (signed out, or offline), so personal rules cannot be read: $($user.Error)"
+    }
+    $name = "$($user.Output)/$script:PersonalRepo"
+    # The content arrives as Base64, so the console's encoding cannot change
+    # it. GitHub sends no content for a file over 1 MB, with encoding "none".
+    $file = Invoke-GhApi -Path "repos/$name/contents/$script:PersonalFile" -Jq '.encoding + ":" + .content'
+    if ($file.ExitCode -ne 0) {
+        return & $stop "Could not read $script:PersonalFile in $name`: $($file.Error)" ($file.Error -notmatch 'HTTP 404')
+    }
+    if (-not $file.Output.StartsWith('base64:')) { return & $stop "GitHub sent no text for $script:PersonalFile in $name; is it over 1 MB?" $true }
+    $text = [System.Text.UTF8Encoding]::new($false).GetString([Convert]::FromBase64String($file.Output.Substring(7))).TrimStart([char]0xFEFF)
+    if ([string]::IsNullOrWhiteSpace($text)) {
+        if ($hasCopy) { Remove-Item -LiteralPath $Path }
+        return [pscustomobject]@{ Status = 'OK'; Detail = "$script:PersonalFile in $name is empty: no personal rules" }
+    }
+    Write-Utf8File -Path $Path -Text $text
+    [pscustomobject]@{ Status = 'OK'; Detail = "$name -> $Path" }
+}
+
+# ---------------------------------------------------------------------------
+# Step 6: the scheduled task (Windows)
 # ---------------------------------------------------------------------------
 
 function Invoke-Schtasks {
@@ -696,7 +758,7 @@ function Write-DeployedCache {
 
 function Invoke-MachineUpdate {
     <#
-        Steps 2 to 6, from the dedicated clone at $Paths.CloneDir, which step 1
+        Steps 2 to 7, from the dedicated clone at $Paths.CloneDir, which step 1
         (Update-IntelliSDLC.ps1) has already brought to `deployed` at $Commit.
         Returns the stamp it wrote.
     #>
@@ -724,6 +786,8 @@ function Invoke-MachineUpdate {
         if (-not $claude) { throw 'The claude CLI was not found on PATH, in ~/.local/bin or in the WinGet links folder.' }
         Update-PluginInstalls -Claude $claude -ConfigDir $Paths.ConfigDir
     }
+    # Before the rules copies, which put this file into each agent's own.
+    $steps += Invoke-UpdateStep 'personal rules' { Update-PersonalRules -Path $Paths.PersonalRules }
     $steps += Invoke-UpdateStep 'rules copies' {
         $pwsh = (Get-Process -Id $PID).Path
         $output = $null | & $pwsh -NoProfile -NonInteractive -File (Join-Path $clone 'Install-GlobalSkills.ps1') *>&1
@@ -943,5 +1007,5 @@ function Get-UpdaterStatusReport {
 
 Export-ModuleMember -Function Get-MachineUpdatePaths, Get-CloneCommit, Sync-DeployedClone, Find-ClaudeCli, Get-PluginInstalls,
     Update-PluginInstalls, Get-StablePwshPath, New-UpdateTaskXml, Start-TaskHostWatch, Test-UpdateTaskCurrent, Register-UpdateTask,
-    Start-UpdateTask, Invoke-UpdateStep, Write-UpdateStamp, Invoke-MachineUpdate, Get-DeployedCommit,
+    Update-PersonalRules, Start-UpdateTask, Invoke-UpdateStep, Write-UpdateStamp, Invoke-MachineUpdate, Get-DeployedCommit,
     Get-LoadedRulesCommit, Get-RulesVersionReport, Write-UpdaterStatus, Get-UpdaterStatusReport

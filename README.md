@@ -264,16 +264,18 @@ It never prompts, so a scheduled task runs it. Each run:
    without a prompt;
 3. updates the plugin at user scope, and every project- and local-scope
    install whose folder still exists, so no repo or worktree keeps an old copy;
-4. refreshes the Copilot, Codex, Gemini and Grok Build copies of the rules
+4. copies your personal rules from your private repository, if you have one
+   (see **Personal rules** below);
+5. refreshes the Copilot, Codex, Gemini and Grok Build copies of the rules
    from the dedicated clone (`Install-GlobalSkills.ps1`). The skill links then point
    into the dedicated clone, not into the clone you installed from;
-5. registers the scheduled task `\IntelliSDLC\Update` for your account: at
+6. registers the scheduled task `\IntelliSDLC\Update` for your account: at
    logon (after 2 minutes, so the network is up) and once a day, one run at a
    time (Windows only). The task starts PowerShell through
    `conhost.exe --headless`, so no console window opens, not even briefly
    (issue #649). When the task's 30-minute limit, or a person, ends a run,
    Task Scheduler stops that console host and the updater exits with it;
-6. writes `intellisdlc-stamp.json` (commit, time, each step's result) and
+7. writes `intellisdlc-stamp.json` (commit, time, each step's result) and
    appends to `intellisdlc-update.log`, both in `~/.claude` (or in
    `CLAUDE_CONFIG_DIR` when it is set). It also writes the status file that
    every machine updater shares; see
@@ -335,6 +337,36 @@ A teammate who gets the plugin only because a repository enables it, and has
 not installed the updater, sees a line at session start that says the updater
 is not installed. That is on purpose: it tells them how to keep the rules
 current.
+
+### Personal rules
+
+A rule that fits only you, such as which of your computers to use first, does
+not belong in these shared, public rules. Keep it in a private repository of
+your own:
+
+1. Create a private GitHub repository named `personal-config` in your own
+   account. The updater looks for that name, so there is nothing to configure.
+2. Add `agents/INSTRUCTIONS.md`, and write your rules in it. The rest of the
+   repository is yours for other personal settings; the updater reads only this
+   file.
+3. On each computer, sign in to GitHub once with `gh auth login`, then run the
+   updater.
+
+Each run copies the file to `~/.intellisdlc/PERSONAL-INSTRUCTIONS.md` and adds
+it, in a managed block of its own, to the user-level instructions file of
+Claude Code, Copilot, Codex, Gemini and Grok Build. An edit reaches a computer
+at its next run; see **Run it now** above. A personal rule wins over a shared
+one, except the commit guards, and yields to a repository's own instructions.
+
+- **No `gh` sign-in, or no such repository:** the step is skipped, and the
+  shared rules arrive as usual.
+- **Access lost later:** the computer keeps its last copy, and the step fails,
+  so the next session reports it.
+- **To stop:** empty the file in the repository. To stop on one computer only,
+  sign `gh` out there and delete the local copy.
+- **Not covered:** chat apps such as ChatGPT and Grok, and Claude's cloud
+  sessions, run no updater. Paste the rules into each app's own settings; for
+  Claude, use the personal preferences on claude.ai.
 
 **Setting up a machine by hand.** The updater does this for you. To run only
 the shared-settings sync in a session, ask the agent to run it from the

@@ -221,6 +221,87 @@ Describe 'Invoke-GlobalInstall' {
     }
 }
 
+Describe 'Personal instructions (issue #666)' {
+    BeforeEach {
+        $script:home_ = New-TempDir
+        foreach ($engine in '.claude', '.copilot', '.codex', '.gemini', '.grok') { New-Item -ItemType Directory (Join-Path $home_ $engine) | Out-Null }
+        $script:personal = Join-Path $home_ '.intellisdlc/PERSONAL-INSTRUCTIONS.md'
+        $script:claudeMd = Join-Path $home_ '.claude/CLAUDE.md'
+        $script:inlined = '.copilot/copilot-instructions.md', '.codex/AGENTS.md', '.gemini/GEMINI.md', '.grok/AGENTS.md' |
+            ForEach-Object { Join-Path $home_ $_ }
+    }
+    AfterEach { Remove-TempDir $home_ }
+
+    It 'adds them after the shared rules for every engine' {
+        Set-File $personal '- My own rule.'
+
+        Invoke-GlobalInstall -HomeDir $home_ -Root $PSScriptRoot 6>$null
+
+        foreach ($file in $inlined) {
+            $text = Get-Content -Raw $file
+            $text.IndexOf('- My own rule.') | Should -BeGreaterThan $text.IndexOf($script:BlockEnd) -Because $file
+            $text | Should -BeLike '*# IntelliSDLC.ai -- Global Working Rules*'
+        }
+        Get-Content -Raw $claudeMd | Should -BeLike "*@$($personal -replace '\\', '/')*"
+    }
+
+    It 'reaches Claude Code when the plugin provides the shared rules' {
+        Set-File $personal '- My own rule.'
+        Set-PluginState -HomeDir $home_ -Id (Get-PluginId -Root $PSScriptRoot) -Scope user -Enabled $true
+
+        Invoke-GlobalInstall -HomeDir $home_ -Root $PSScriptRoot 6>$null
+
+        $text = Get-Content -Raw $claudeMd
+        $text | Should -BeLike "*@$($personal -replace '\\', '/')*"
+        $text | Should -Not -BeLike "*$($script:BlockBegin)*"
+    }
+
+    It 'replaces an edited rule, and changes nothing on a second run' {
+        Set-File $personal '- Old rule.'
+        Invoke-GlobalInstall -HomeDir $home_ -Root $PSScriptRoot 6>$null
+        Set-File $personal '- New rule.'
+
+        Invoke-GlobalInstall -HomeDir $home_ -Root $PSScriptRoot 6>$null
+        $after = Get-Content -Raw $inlined[0]
+        Invoke-GlobalInstall -HomeDir $home_ -Root $PSScriptRoot 6>$null
+
+        $after | Should -BeLike '*- New rule.*'
+        $after | Should -Not -BeLike '*- Old rule.*'
+        Get-Content -Raw $inlined[0] | Should -BeExactly $after
+    }
+
+    It 'refuses text that holds a <Name> marker, and takes the corrected text on the next run' -ForEach @(
+        @{ Name = 'PersonalEnd' }, @{ Name = 'BlockEnd' }
+    ) {
+        Set-File $personal "- Bad.`n$(Get-Variable -Scope Script -Name $Name -ValueOnly)"
+        Invoke-GlobalInstall -HomeDir $home_ -Root $PSScriptRoot 6>$null 3>$null
+        Get-Content -Raw $inlined[0] | Should -Not -BeLike '*- Bad.*'
+        Set-File $personal '- Good.'
+
+        Invoke-GlobalInstall -HomeDir $home_ -Root $PSScriptRoot 6>$null
+
+        Get-Content -Raw $inlined[0] | Should -BeLike '*- Good.*'
+    }
+
+    It 'removes only its own block when the file is <State>' -ForEach @(
+        @{ State = 'gone' }, @{ State = 'empty' }
+    ) {
+        Set-File $claudeMd "# Mine`nKeep this."
+        Set-File $personal '- My own rule.'
+        Invoke-GlobalInstall -HomeDir $home_ -Root $PSScriptRoot 6>$null
+        if ($State -eq 'gone') { Remove-Item $personal } else { Set-Content -LiteralPath $personal -Value '' }
+
+        Invoke-GlobalInstall -HomeDir $home_ -Root $PSScriptRoot 6>$null
+
+        foreach ($file in @($inlined) + $claudeMd) {
+            $text = Get-Content -Raw $file
+            $text | Should -Not -BeLike '*personal instructions*' -Because $file
+            $text | Should -BeLike "*$($script:BlockBegin)*" -Because $file
+        }
+        Get-Content -Raw $claudeMd | Should -BeLike '*Keep this.*'
+    }
+}
+
 Describe 'Remove-SkillLinks' {
     BeforeEach {
         $script:tmp = New-TempDir

@@ -105,7 +105,8 @@ overwritten.
   that a session did not follow one: correct the current work, then file. If
   you find a gap yourself: suggest the change in your report, and file it when
   the user agrees. If the rule fits only one project: put it in that project's
-  own instruction file instead. The rule in **Repositories you do not own**
+  own instruction file instead. If it fits only one person: follow **Personal
+  rules** above. The rule in **Repositories you do not own**
   still applies: ask before filing when the user does not maintain
   IntelliSDLC.ai.
 - **Leave private details out**, because that repository is public. Describe

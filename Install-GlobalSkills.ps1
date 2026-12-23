@@ -53,6 +53,12 @@
 
     After a `git pull`, rerun this to refresh the inlined copies.
 
+    PERSONAL RULES (issue #666). When ~/.intellisdlc/PERSONAL-INSTRUCTIONS.md
+    exists, it goes into the same files, in a managed block of its own. The
+    machine updater copies it there from your private repository. Claude Code
+    gets this block with the plugin too, because the plugin holds only the
+    shared rules. Without the file, the block is removed.
+
     Twice-runnable: a second run reports every link and block unchanged. A
     real folder of the same name is never replaced; a link this clone owns
     whose skill no longer exists is removed.
@@ -275,7 +281,16 @@ $script:InstructionTargets = @(
 )
 $script:BlockBegin = '<!-- BEGIN IntelliSDLC.ai global instructions -- managed by Install-GlobalSkills.ps1; edits inside this block are overwritten -->'
 $script:BlockEnd = '<!-- END IntelliSDLC.ai global instructions -->'
-$script:BlockPattern = [regex]::Escape($script:BlockBegin) + '[\s\S]*?' + [regex]::Escape($script:BlockEnd)
+
+# The user's own rules (issue #666), in a second block of the same files.
+$script:PersonalSource = '.intellisdlc/PERSONAL-INSTRUCTIONS.md'
+$script:PersonalBegin = '<!-- BEGIN personal instructions -- managed by Install-GlobalSkills.ps1; edit them in your personal-config repository -->'
+$script:PersonalEnd = '<!-- END personal instructions -->'
+
+function Get-BlockPattern {
+    param([Parameter(Mandatory)][string]$Begin, [Parameter(Mandatory)][string]$End)
+    return [regex]::Escape($Begin) + '[\s\S]*?' + [regex]::Escape($End)
+}
 
 function Test-ManagedBlockDamaged {
     <#
@@ -283,10 +298,14 @@ function Test-ManagedBlockDamaged {
         else is a hand-damaged block, and guessing its extent could swallow the
         user's text.
     #>
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Text,
+        [string]$Begin = $script:BlockBegin,
+        [string]$End = $script:BlockEnd
+    )
 
-    $begins = [regex]::Matches($Text, [regex]::Escape($script:BlockBegin))
-    $ends = [regex]::Matches($Text, [regex]::Escape($script:BlockEnd))
+    $begins = [regex]::Matches($Text, [regex]::Escape($Begin))
+    $ends = [regex]::Matches($Text, [regex]::Escape($End))
     return ($begins.Count -gt 1 -or $ends.Count -gt 1 -or $begins.Count -ne $ends.Count -or
         ($begins.Count -eq 1 -and $ends[0].Index -lt $begins[0].Index))
 }
@@ -322,13 +341,22 @@ function Set-ManagedBlock {
     #>
     param(
         [Parameter(Mandatory)][string]$Path,
-        [Parameter(Mandatory)][string]$Content
+        [Parameter(Mandatory)][string]$Content,
+        [string]$Begin = $script:BlockBegin,
+        [string]$End = $script:BlockEnd
     )
 
-    $block = "$script:BlockBegin`n$($Content -replace "`r`n", "`n")`n$script:BlockEnd"
+    # A marker of either block inside the content would make the next run see
+    # that block as damaged.
+    if ($script:BlockBegin, $script:BlockEnd, $script:PersonalBegin, $script:PersonalEnd | Where-Object { $Content.Contains($_) }) {
+        Write-Warning "The text for '$Path' holds an IntelliSDLC.ai block marker -- left alone. Remove the marker line from the source, then rerun."
+        return [pscustomobject]@{ Path = $Path; Status = 'Skipped' }
+    }
+    $pattern = Get-BlockPattern -Begin $Begin -End $End
+    $block = "$Begin`n$($Content -replace "`r`n", "`n")`n$End"
     $existing = if (Test-Path -LiteralPath $Path) { Get-Content -LiteralPath $Path -Raw } else { $null }
 
-    if ($existing -and (Test-ManagedBlockDamaged $existing)) {
+    if ($existing -and (Test-ManagedBlockDamaged $existing -Begin $Begin -End $End)) {
         Write-Warning "'$Path' has damaged IntelliSDLC.ai markers -- left alone. Remove the partial block by hand, then rerun."
         return [pscustomobject]@{ Path = $Path; Status = 'Skipped' }
     }
@@ -336,10 +364,10 @@ function Set-ManagedBlock {
     if ($null -eq $existing) {
         $status, $text = 'Created', "$block`n"
     }
-    elseif ($existing -match $script:BlockPattern) {
+    elseif ($existing -match $pattern) {
         if ($Matches[0] -replace "`r`n", "`n" -ceq $block) { return [pscustomobject]@{ Path = $Path; Status = 'Unchanged' } }
         $status = 'Updated'
-        $text = [regex]::new($script:BlockPattern).Replace($existing, { $block }, 1)
+        $text = [regex]::new($pattern).Replace($existing, { $block }, 1)
     }
     else {
         $status, $text = 'Added', ($existing.TrimEnd() + "`n`n$block`n")
@@ -356,15 +384,19 @@ function Remove-ManagedBlock {
         own above and below it. A file that held nothing but the block is
         deleted. Damaged markers are reported and the file left alone.
     #>
-    param([Parameter(Mandatory)][string]$Path)
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [string]$Begin = $script:BlockBegin,
+        [string]$End = $script:BlockEnd
+    )
 
     $existing = if (Test-Path -LiteralPath $Path) { Get-Content -LiteralPath $Path -Raw }
     if (-not $existing) { return [pscustomobject]@{ Path = $Path; Status = 'Absent' } }
-    if (Test-ManagedBlockDamaged $existing) {
+    if (Test-ManagedBlockDamaged $existing -Begin $Begin -End $End) {
         Write-Warning "'$Path' has damaged IntelliSDLC.ai markers -- left alone. Remove the partial block by hand, then rerun."
         return [pscustomobject]@{ Path = $Path; Status = 'Skipped' }
     }
-    $match = [regex]::Match($existing, $script:BlockPattern)
+    $match = [regex]::Match($existing, (Get-BlockPattern -Begin $Begin -End $End))
     if (-not $match.Success) { return [pscustomobject]@{ Path = $Path; Status = 'Absent' } }
 
     $before = $existing.Substring(0, $match.Index).TrimEnd()
@@ -377,6 +409,26 @@ function Remove-ManagedBlock {
         [System.IO.File]::WriteAllText($Path, (($rest -join "`n`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
     }
     [pscustomobject]@{ Path = $Path; Status = 'Removed' }
+}
+
+function Install-PersonalInstructions {
+    <#
+        Put the user's personal rules into every engine's instructions file,
+        or take them out when the user has none. An empty file counts as none.
+    #>
+    param([Parameter(Mandatory)][string]$HomeDir)
+
+    $source = Join-Path $HomeDir $script:PersonalSource
+    $markers = @{ Begin = $script:PersonalBegin; End = $script:PersonalEnd }
+    $has = (Test-Path -LiteralPath $source) -and -not [string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $source -Raw))
+    if ($has) { Write-Information "Personal instructions ($source)" -InformationAction Continue }
+    foreach ($file in Get-InstructionFiles -HomeDir $HomeDir) {
+        $result = if ($has) { Set-ManagedBlock -Path $file.Path -Content (Get-InstructionBlock -Source $source -Mode $file.Mode) @markers }
+        else { Remove-ManagedBlock -Path $file.Path @markers }
+        if ($has -or $result.Status -ne 'Absent') {
+            Write-Information "  $($result.Path): personal rules $($result.Status)" -InformationAction Continue
+        }
+    }
 }
 
 function Invoke-GlobalInstall {
@@ -430,6 +482,7 @@ function Invoke-GlobalInstall {
         $result = Set-ManagedBlock -Path $file.Path -Content (Get-InstructionBlock -Source $source -Mode $file.Mode)
         Write-Information "  $($result.Path): $($result.Status) ($($file.Mode.ToLower()))" -InformationAction Continue
     }
+    Install-PersonalInstructions -HomeDir $HomeDir
 }
 
 # Dot-sourced (by the tests): load the functions, run nothing.

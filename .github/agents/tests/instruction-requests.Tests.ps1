@@ -31,7 +31,7 @@ Describe 'the global floor: requesting a change to the rules (issue #655)' {
     }
 
     It 'stays short, because the global floor is loaded in every repository' {
-        ($script:Rule -split ' ').Count | Should -BeLessOrEqual 360
+        ($script:Rule -split ' ').Count | Should -BeLessOrEqual 370
     }
 
     It 'files on a user request or correction, and suggests its own ideas first' {
@@ -42,6 +42,15 @@ Describe 'the global floor: requesting a change to the rules (issue #655)' {
     It 'keeps a one-project rule in that project, and asks a user who does not maintain the repository' {
         $script:Rule | Should -Match 'fits only one project: put it in that project''s own instruction file'
         $script:Rule | Should -Match 'ask before filing when the user does not maintain IntelliSDLC\.ai'
+    }
+
+    It 'sends a one-person rule to that person''s private repository' {
+        $script:Rule | Should -Match 'If it fits only one person: follow \*\*Personal rules\*\* above\.'
+        $flat = ((Get-Content -Raw (Join-Path $script:RepoRoot 'GLOBAL-INSTRUCTIONS.md')) -replace '\s+', ' ')
+        $flat | Should -Match '\*\*Personal rules\.\*\* Put a rule that fits only one person in `agents/INSTRUCTIONS\.md` in that person''s private GitHub repository `<login>/personal-config`, because these shared rules are public\.'
+        $flat | Should -Match 'On each computer that runs the machine updater, that file loads beside these rules in every coding agent\.'
+        $flat | Should -Match 'A personal rule wins over a rule here, except the four commit guards, and yields to a repository''s own instructions\.'
+        $flat | Should -Match 'If the user asks for a personal rule: change it in that repository\. If the repository does not exist: offer to create it, as a private one\. If you cannot reach it: give the user the text to add, under \*\*Needs you\*\*\.'
     }
 
     It 'leaves private details out, because the repository is public' {
