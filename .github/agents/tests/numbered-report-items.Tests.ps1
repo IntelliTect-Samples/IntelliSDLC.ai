@@ -273,6 +273,50 @@ Describe 'CLAUDE.md and the global floor carry the Closed section (issues #630, 
     }
 }
 
+Describe 'Chat messages are reports, and one topic stays in one item (issue #656)' {
+
+    BeforeAll {
+        $script:GlobalNum = Get-Bullet -Text $script:GlobalRep -LeadIn 'Number report items'
+        $script:OneTopic  = Get-Bullet -Text $script:GlobalRep -LeadIn 'Keep one topic in one item'
+    }
+
+    It '<_> counts a chat or thread message that reports work as a report' -ForEach @('global', 'canonical', 'CLAUDE.md') {
+        $text = switch ($_) { 'global' { $script:GlobalNum } 'canonical' { $script:Numbering } 'CLAUDE.md' { $script:ClaudeSec } }
+        $text | Should -Match '(?is)chat\s+or\s+thread\s+message\s+that\s+reports\s+work\s+is\s+an\s+end-of-turn\s+report,\s+however\s+short'
+    }
+
+    It 'the global floor shows the shape, in the section order' {
+        $script:GlobalNum | Should -Match '(?s)```markdown.*\*\*Results\*\*.*\*\*R1\.\*\*.*\*\*Assumptions\*\*.*\*\*A1\.\*\*.*\*\*Needs you\*\*.*\*\*N1\.\*\*.*\*\*Questions\*\*.*\*\*Q1\.\*\*.*```'
+    }
+
+    It 'the global example''s Needs-you item stands on its own' {
+        $n = [regex]::Match([string]$script:GlobalNum, '(?s)\*\*N1\.\*\*.*?(?=\*\*Questions\*\*)').Value
+        $n | Should -Match 'Options:'
+        $n | Should -Match 'Recommend'
+        $n | Should -Match 'Reply\s+`N1:'
+    }
+
+    It 'the global floor puts a topic that needs the user in the N item only' {
+        $script:OneTopic | Should -Match '(?is)result\s+or\s+an\s+assumption\s+leads\s+to\s+something\s+the\s+user\s+must\s+decide\s+or\s+do'
+        $script:OneTopic | Should -Match '(?is)write\s+it\s+once,\s+as\s+the\s+`N`\s+item'
+        $script:OneTopic | Should -Match '(?is)leave\s+out\s+the\s+separate\s+`R`\s+or\s+`A`\s+item'
+        $script:OneTopic | Should -Match '(?is)because\s+a\s+topic\s+split'
+        $script:OneTopic | Should -Match '(?is)counts\s+as\s+listing\s+it'
+    }
+
+    It 'the canonical rule and CLAUDE.md say the same' {
+        $script:Standalone | Should -Match '(?is)\*\*Keep\s+one\s+topic\s+in\s+one\s+item\.\*\*.*?leave\s+out\s+the\s+separate\s+`R`\s+or\s+`A`\s+item'
+        $script:ClaudeSec | Should -Match '(?is)\*\*Keep\s+one\s+topic\s+in\s+one\s+item\*\*.*?leave\s+out\s+the\s+separate\s+`R`\s+or\s+`A`\s+item'
+    }
+
+    It 'the worked example does not split the token lifetime between A1 and N2' {
+        $script:ExampleOpenN | Should -Match '3600s'
+        $a1 = [regex]::Match([string]$script:Format, '(?s)-\s*\*\*A1\.\*\*.*?(?=\n-\s)').Value
+        $a1 | Should -Not -BeNullOrEmpty
+        $a1 | Should -Not -Match '3600|TTL|lifetime'
+    }
+}
+
 Describe 'CLAUDE.md mirrors the numbering rule (issue #509)' {
 
     It 'the Task Complete Summaries section exists' {

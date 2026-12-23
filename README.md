@@ -174,8 +174,10 @@ This repository is also a Claude Code plugin marketplace
 install -- invoked as `/intellisdlc:<skill>`, e.g.
 `/intellisdlc:behavior-first-testing` -- and a `SessionStart` hook that puts
 [`GLOBAL-INSTRUCTIONS.md`](./GLOBAL-INSTRUCTIONS.md) into context at the start
-of every session. Both come from one list: `.claude-plugin/plugin.json` is
-what `Install-GlobalSkills.ps1` links, too.
+of every session. The hook prints the file in parts (`.claude-plugin/rules/`,
+written by `.claude-plugin/Split-GlobalRules.ps1`), because Claude Code cuts a
+hook output over 10,000 characters to a short preview. The skills come from one
+list: `.claude-plugin/plugin.json` is what `Install-GlobalSkills.ps1` links, too.
 
 **For yourself, on any machine** -- no clone:
 

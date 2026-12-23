@@ -6,7 +6,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/GLOBAL-INSTRUCTIONS.md\""
+            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/rules/GLOBAL-INSTRUCTIONS.part1.md\""
+          },
+          {
+            "type": "command",
+            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/rules/GLOBAL-INSTRUCTIONS.part2.md\""
+          },
+          {
+            "type": "command",
+            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/rules/GLOBAL-INSTRUCTIONS.part3.md\""
           },
           {
             "type": "command",
