@@ -77,6 +77,17 @@ function Write-Utf8File {
     [System.IO.File]::WriteAllText($Path, $Text, [System.Text.UTF8Encoding]::new($false))
 }
 
+function Move-Utf8File {
+    <# Write a file and put it in place in one step, so a reader never sees half of it. #>
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Text)
+    $temp = "$Path.$PID-$([guid]::NewGuid().ToString('N').Substring(0, 8)).tmp"
+    try {
+        Write-Utf8File -Path $temp -Text $Text
+        [System.IO.File]::Move($temp, $Path, $true)
+    }
+    finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
+}
+
 function Format-UtcTime {
     <# 2026-12-23T16:00:04Z. Invariant: some cultures use '.' for ':' or another calendar's year. #>
     param([Parameter(Mandatory)][datetime]$Time)
@@ -671,12 +682,7 @@ function Write-UpdaterStatus {
         message         = $Message
         log             = $Log
     }
-    $temp = "$path.$PID.tmp"
-    try {
-        Write-Utf8File -Path $temp -Text ($status | ConvertTo-Json)
-        [System.IO.File]::Move($temp, $path, $true)
-    }
-    finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
+    Move-Utf8File -Path $path -Text ($status | ConvertTo-Json)
 }
 
 function Write-DeployedCache {
@@ -871,6 +877,7 @@ function Get-UpdaterStatusReport {
         [Parameter(Mandatory)][string]$SeenPath,
         [datetime]$Now = (Get-Date).ToUniversalTime()
     )
+    $Now = $Now.ToUniversalTime()
     $clean = {
         param($Text, [int]$Limit = $script:StatusTextLimit)
         $t = ("$Text" -replace '[\p{Cc}\p{Cf}\s]+', ' ').Trim()
@@ -890,7 +897,7 @@ function Get-UpdaterStatusReport {
                 continue
             }
             # The report quotes the name, so a quote inside it could end it early.
-            $name = & $clean ("$($status['name'])" -replace "'") $script:StatusNameLimit
+            $name = if ($status['name'] -is [string]) { & $clean ($status['name'] -replace "'") $script:StatusNameLimit }
             if (-not $name) { $name = & $clean $file.BaseName }
             $limit = 0.0
             if (-not [double]::TryParse([string]$status['staleAfterHours'], [System.Globalization.NumberStyles]::Float, [cultureinfo]::InvariantCulture, [ref]$limit) -or
@@ -921,9 +928,9 @@ function Get-UpdaterStatusReport {
             "$line Tell the user."
         }
     )
-    if ($stillStale.Count -or $seen) {
+    if ($stillStale.Count -or ($seen -and $seen.Count)) {
         # Without this record nothing stale would ever be reported, so say so.
-        try { Write-Utf8File -Path $SeenPath -Text ($stillStale | ConvertTo-Json) }
+        try { Move-Utf8File -Path $SeenPath -Text ($stillStale | ConvertTo-Json) }
         catch { "The updater status check could not write $SeenPath`: $($_.Exception.Message) Tell the user." }
     }
     $lines | Select-Object -First $script:StatusLineLimit
