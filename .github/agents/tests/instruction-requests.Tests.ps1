@@ -118,6 +118,29 @@ Describe 'this repository checks a request before acting on it (issue #655)' {
     }
 }
 
+Describe 'the route works from every agent (issue #655)' {
+
+    BeforeAll {
+        $readme = (Get-Content -Raw (Join-Path $script:RepoRoot 'README.md')) -replace "`r`n", "`n"
+        $section = [regex]::Match($readme, '(?ms)^## Requesting an Instruction Change\n.*?(?=^## )').Value
+        $script:Paste = [regex]::Match($section, '(?ms)^```text\n(.*?)^```').Groups[1].Value
+    }
+
+    It 'gives web chats a text that fits a 1,500-character custom-instructions field' {
+        $script:Paste | Should -Not -BeNullOrEmpty
+        $script:Paste.Length | Should -BeLessOrEqual 1500
+    }
+
+    It 'uses the same link in that text as in the rule' {
+        $link = [regex]::Match($script:Rule, 'https://github\.com/IntelliTect-Samples/IntelliSDLC\.ai/issues/new\?[^` ]+').Value
+        $script:Paste | Should -Match ([regex]::Escape($link))
+    }
+
+    It 'keeps private details out of that text''s requests' {
+        $script:Paste | Should -Match 'The form is public, so leave out the names of private projects, people, customers and machines'
+    }
+}
+
 Describe 'consuming repositories point to the request form (issue #655)' {
 
     It '<_> links the form and warns that the repository is public' -ForEach @('CLAUDE.md', '.github/copilot-instructions.md') {
