@@ -46,6 +46,12 @@ instruction text, so rewrite every instruction update before you commit it:
 3. Quote the owner's request in the issue, and put the rewritten rule in the
    PR body, so the owner can compare the two (step 5 there).
 
+**After an edit to `GLOBAL-INSTRUCTIONS.md`, run
+`./.claude-plugin/Split-GlobalRules.ps1` and commit the parts it writes.** The
+plugin's session-start hook prints those parts, because Claude Code cuts a hook
+output over 10,000 characters to a short preview. `ClaudePlugin.Tests.ps1`
+fails when the parts are out of date.
+
 **Review every instruction a change adds or edits** against the **Review
 checklist** in `docs/instruction-writing.md`, in addition to the usual code
 review. Give the checklist to the independent reviewer, and treat a failed

@@ -18,7 +18,11 @@ BeforeAll {
         Get-Content -Raw $hooksFile | ConvertFrom-Json
     }
 
-    # The SessionStart command that prints the global working rules.
+    # Claude Code replaces a hook output over this many characters with a
+    # 2,000-character preview (https://code.claude.com/docs/en/hooks.md).
+    $script:HookOutputCap = 10000
+
+    # The SessionStart commands that print the global working rules, one per part.
     function Get-SessionStartCommand {
         @((Get-HookConfig).hooks.SessionStart.hooks | Where-Object type -EQ 'command' |
                 Where-Object command -Match 'GLOBAL-INSTRUCTIONS').command
@@ -64,6 +68,11 @@ BeforeAll {
 
     function Get-ExpectedRules {
         (Get-Content -Raw $GlobalRules) -replace "`r`n", "`n"
+    }
+
+    # The rules a session receives from the parts, without each part's header line.
+    function Join-RulesPart([string[]]$Part) {
+        (@($Part | ForEach-Object { ($_ -replace '\A<!-- IntelliSDLC\.ai global rules, part \d+ of \d+\.[^\n]*-->\n', '').TrimEnd() }) -join "`n`n")
     }
 
     function ConvertTo-Text([object[]]$Lines) {
@@ -126,27 +135,68 @@ Describe 'Skills' {
 }
 
 Describe 'SessionStart hook' {
-    It 'is a single command that reads GLOBAL-INSTRUCTIONS.md from the installed plugin' {
+    BeforeAll {
+        $script:Regenerate = 'after an edit to GLOBAL-INSTRUCTIONS.md, run .claude-plugin/Split-GlobalRules.ps1 and commit the parts'
+    }
+
+    It 'has one command per committed part, each read from the installed plugin' {
+        $parts = @(Get-ChildItem -LiteralPath (Join-Path $PluginDir 'rules') -Filter 'GLOBAL-INSTRUCTIONS.part*.md' | Sort-Object Name)
         $commands = @(Get-SessionStartCommand)
-        $commands.Count | Should -Be 1
-        $commands[0] | Should -Match ([regex]::Escape('${CLAUDE_PLUGIN_ROOT}/GLOBAL-INSTRUCTIONS.md'))
-    }
-
-    It 'prints the global working rules unchanged under bash, where Claude Code runs it when bash is present' {
-        $bash = Get-HookBash
-        $bash | Should -Not -BeNullOrEmpty -Because 'Git Bash (Windows) or bash must be installed to run this hook as Claude Code does'
-        $output = & $bash -c (Expand-PluginRoot (Get-SessionStartCommand))
-        $LASTEXITCODE | Should -Be 0
-        (ConvertTo-Text $output).TrimEnd() | Should -BeExactly (Get-ExpectedRules).TrimEnd()
-    }
-
-    It 'prints the global working rules unchanged under PowerShell, the fallback when bash is absent' {
-        $shells = @('pwsh') + $(if ($IsWindows) { 'powershell' })
-        foreach ($shell in $shells) {
-            $output = & $shell -NoProfile -NonInteractive -Command (Expand-PluginRoot (Get-SessionStartCommand))
-            $LASTEXITCODE | Should -Be 0 -Because "$shell must run the hook"
-            (ConvertTo-Text $output).TrimEnd() | Should -BeExactly (Get-ExpectedRules).TrimEnd() -Because "$shell must print the file unchanged"
+        $commands.Count | Should -Be $parts.Count -Because 'hooks.json needs one SessionStart command per part'
+        for ($i = 0; $i -lt $parts.Count; $i++) {
+            $commands[$i] | Should -Match ([regex]::Escape("`${CLAUDE_PLUGIN_ROOT}/.claude-plugin/rules/$($parts[$i].Name)"))
         }
+    }
+
+    It 'delivers every global working rule, each output under the hook cap, under <_>' -ForEach @('bash', 'pwsh', 'powershell') {
+        if ($_ -eq 'powershell' -and -not $IsWindows) { Set-ItResult -Skipped -Because 'Windows PowerShell exists only on Windows'; return }
+        $shell = if ($_ -eq 'bash') { Get-HookBash } else { $_ }
+        $shell | Should -Not -BeNullOrEmpty -Because 'Claude Code runs this hook in it'
+        $parts = foreach ($command in Get-SessionStartCommand) {
+            $expanded = Expand-PluginRoot $command
+            $output = if ($_ -eq 'bash') { & $shell -c $expanded } else { & $shell -NoProfile -NonInteractive -Command $expanded }
+            $LASTEXITCODE | Should -Be 0
+            $text = ConvertTo-Text $output
+            $text.Length | Should -BeLessThan $HookOutputCap -Because 'Claude Code cuts a longer output to a 2,000-character preview'
+            $text
+        }
+        Join-RulesPart $parts | Should -BeExactly (Get-ExpectedRules).TrimEnd() -Because $Regenerate
+    }
+
+    It 'numbers each part and says that it applies everywhere, because a part can arrive without the introduction' {
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $PluginDir 'rules') -Filter 'GLOBAL-INSTRUCTIONS.part*.md' | Sort-Object Name)
+        $files.Count | Should -BeGreaterThan 0
+        for ($i = 0; $i -lt $files.Count; $i++) {
+            (Get-Content -LiteralPath $files[$i].FullName -TotalCount 1) |
+                Should -BeExactly "<!-- IntelliSDLC.ai global rules, part $($i + 1) of $($files.Count). Every part applies in every repository and folder. -->"
+        }
+    }
+}
+
+Describe 'Split-GlobalRules.ps1' {
+    BeforeEach {
+        $script:Root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $Root '.claude-plugin/rules') -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $PluginDir 'Split-GlobalRules.ps1') -Destination (Join-Path $Root '.claude-plugin')
+        $script:Splitter = Join-Path $Root '.claude-plugin/Split-GlobalRules.ps1'
+    }
+
+    It 'splits only at level-2 headings outside code fences, and removes a part that is no longer needed' {
+        $fence = '```'
+        $rules = "# Title`n`n## One`n`n$('a' * 6000)`n`n## Two`n`n$fence`n## not a heading`n$fence`n$('b' * 6000)`n"
+        Set-Content -LiteralPath (Join-Path $Root 'GLOBAL-INSTRUCTIONS.md') -Value $rules -NoNewline
+        Set-Content -LiteralPath (Join-Path $Root '.claude-plugin/rules/GLOBAL-INSTRUCTIONS.part9.md') -Value 'stale'
+        & $Splitter
+        $parts = @(Get-ChildItem -LiteralPath (Join-Path $Root '.claude-plugin/rules') | Sort-Object Name)
+        $parts.Name | Should -Be @('GLOBAL-INSTRUCTIONS.part1.md', 'GLOBAL-INSTRUCTIONS.part2.md')
+        $texts = @($parts | ForEach-Object { (Get-Content -Raw -LiteralPath $_.FullName) })
+        $texts[1] | Should -Match '\A<!--[^\n]*-->\n## Two\n'
+        Join-RulesPart $texts | Should -BeExactly $rules.TrimEnd()
+    }
+
+    It 'fails, and names the section, when one section alone is over the cap' {
+        Set-Content -LiteralPath (Join-Path $Root 'GLOBAL-INSTRUCTIONS.md') -Value "# Title`n`n## Too long`n`n$('a' * 10000)`n" -NoNewline
+        { & $Splitter } | Should -Throw '*## Too long*'
     }
 }
 

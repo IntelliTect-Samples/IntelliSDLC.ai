@@ -828,7 +828,7 @@ Example:
   - **R1.** Added `app auth`, which authenticates a user and reports the token lifetime.
   - **R2.** Expired tokens are now refreshed once before a request fails.
 - **Assumptions**:
-  - **A1.** Kept the token TTL at the existing 3600s default (the issue did not specify); no new option added.
+  - **A1.** Applied the one-refresh rule to service accounts too (the issue named only users); no new option added.
 - **Closed**:
   - **N1.** Whether `app auth` may refresh an expired token: you answered yes,
     once per request, and the change now refreshes it once.
@@ -853,7 +853,9 @@ summary.** Whatever the report is called, and whatever layout it uses, if it
 lists what was done those items are `R`-numbered, assumptions are
 `A`-numbered, anything the user must act on is `N`-numbered, and answers to
 the user's questions are `Q`-numbered. The rule is
-attached to the report, not to one format that happens to describe it.
+attached to the report, not to one format that happens to describe it. A chat
+or thread message that reports work is an end-of-turn report, however short,
+because the user answers its items by number too.
 
 Number every item in a report's list sections, so the user can answer one
 item by name ("A2 is wrong, N3 yes") and nothing open is lost across a
@@ -935,6 +937,14 @@ Each item carries:
 Assumptions or Closed.** The user reads a report from the bottom up and often
 skips those sections. So never point to them ("see R2", "as in A1", "per the
 Closed list"), and restate in the item any fact from them that the item needs.
+
+**Keep one topic in one item.** When a result or an assumption leads to
+something the user must decide or do, write it once, as the `N` item, with the
+facts behind it, and leave out the separate `R` or `A` item, because a topic
+split between two sections makes the user search for its other half. An
+assumption stated in an `N` item counts as listing it. Use `R` and `A` only for
+topics that need nothing from the user. The worked example above does this: the
+token lifetime appears only in `N2`.
 
 **A re-listed item repeats its full explanation, every time.** An open item
 carried forward under its stable number (see **Numbering Report Items**) is

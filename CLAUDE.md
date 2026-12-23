@@ -443,7 +443,8 @@ A **Closed** item keeps its `N` number.
 The **Result display** is not numbered. See **Numbering Report Items**.
 
 The numbering binds **every end-of-turn report**, not only a `task_complete`
-summary. When an output style, a persona, or any other harness-level
+summary. A chat or thread message that reports work is an end-of-turn report,
+however short. When an output style, a persona, or any other harness-level
 instruction imposes its own report layout, carry the letters into that layout's
 equivalent sections -- a layout that asks for a bullet list is not an
 exemption. If the active layout genuinely cannot carry them, say so in the
@@ -455,6 +456,12 @@ alone, without scrolling back, opening an issue, or searching. A re-listed item
 repeats its full explanation every time -- never "unchanged", "see above", or
 the number plus a terse label. Like the numbering, this binds every
 end-of-turn report, whatever its layout. See **Self-Contained Needs-You Items**.
+
+**Keep one topic in one item**: when a result or an assumption leads to
+something the user must decide or do, write it once, as the `N` item, with the
+facts behind it, and leave out the separate `R` or `A` item, because a split
+topic makes the user search for its other half. An assumption stated in an `N`
+item counts as listing it.
 
 See the **Task Complete Summary Format** subsection of
 `.github/copilot-instructions.md` for the canonical specification.
