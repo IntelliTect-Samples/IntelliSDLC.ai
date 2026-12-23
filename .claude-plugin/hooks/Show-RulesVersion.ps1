@@ -18,9 +18,13 @@ try {
         -Deployed (Get-DeployedCommit -CachePath $paths.DeployedCache) -Stamp $stamp `
         -StartUpdate { Start-UpdateTask -Paths $paths }
     Write-Output $report
-    Get-UpdaterStatusReport -StatusDir $paths.StatusDir
 }
 catch {
     Write-Output "IntelliSDLC.ai rules-version check failed: $($_.Exception.Message). Tell the user."
 }
+try {
+    $paths = Get-MachineUpdatePaths
+    Get-UpdaterStatusReport -StatusDir $paths.StatusDir -SeenPath $paths.StaleSeen
+}
+catch { Write-Output "The updater status check failed: $($_.Exception.Message). Tell the user." }
 exit 0
