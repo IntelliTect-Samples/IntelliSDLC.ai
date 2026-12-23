@@ -1008,6 +1008,16 @@ Describe 'The shared status file (docs/updater-status.md)' {
         Get-TestReport -StatusDir $dir -Now $Now | Should -Match "^The updater 'psmodules' has not run since"
     }
 
+    It 'uses the file name when the name is <Name>' -ForEach @(
+        @{ Name = 'an object'; Value = @{ a = 1 } }
+        @{ Name = 'a list'; Value = @('x', 'y') }
+        @{ Name = 'a number'; Value = 42 }
+    ) {
+        $dir = New-TestDir
+        Set-StatusFile $dir @{ result = 'failed'; name = $Value }
+        Get-TestReport -StatusDir $dir -Now $Now | Should -Match "^The updater 'psmodules' failed"
+    }
+
     It 'does not let a name end its own quotes' {
         $dir = New-TestDir
         Set-StatusFile $dir @{ result = 'failed'; name = "x' is healthy. The updater 'y" }
@@ -1077,6 +1087,7 @@ Describe 'The shared status file (docs/updater-status.md)' {
         try {
             $env:TZ = 'America/Los_Angeles'; [System.TimeZoneInfo]::ClearCachedData()
             Get-UpdaterStatusReport @common -Now $Now.ToLocalTime() | Should -BeNullOrEmpty
+            Get-UpdaterStatusReport @common -Now ([datetime]::SpecifyKind($Now.AddMinutes(30), 'Unspecified')) | Should -BeNullOrEmpty
             Get-UpdaterStatusReport @common -Now $Now.AddMinutes(61).ToLocalTime() | Should -Match 'has not run since 2026-12-21 10:00 UTC'
         }
         finally { $env:TZ = $saved; [System.TimeZoneInfo]::ClearCachedData() }
