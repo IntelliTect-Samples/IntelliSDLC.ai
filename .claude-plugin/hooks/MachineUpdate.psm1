@@ -83,7 +83,11 @@ function Move-Utf8File {
     $temp = "$Path.$PID-$([guid]::NewGuid().ToString('N').Substring(0, 8)).tmp"
     try {
         Write-Utf8File -Path $temp -Text $Text
-        [System.IO.File]::Move($temp, $Path, $true)
+        # Windows refuses the replace while a reader has the file open, which lasts a moment.
+        for ($try = 1; ; $try++) {
+            try { [System.IO.File]::Move($temp, $Path, $true); break }
+            catch { if ($try -ge 5) { throw }; Start-Sleep -Milliseconds 50 }
+        }
     }
     finally { Remove-Item -LiteralPath $temp -ErrorAction SilentlyContinue }
 }
@@ -877,7 +881,7 @@ function Get-UpdaterStatusReport {
         [Parameter(Mandatory)][string]$SeenPath,
         [datetime]$Now = (Get-Date).ToUniversalTime()
     )
-    $Now = $Now.ToUniversalTime()
+    $Now = ConvertTo-UtcTime $Now
     $clean = {
         param($Text, [int]$Limit = $script:StatusTextLimit)
         $t = ("$Text" -replace '[\p{Cc}\p{Cf}\s]+', ' ').Trim()
