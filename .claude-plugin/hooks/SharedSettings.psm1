@@ -32,7 +32,7 @@ $script:BlockBegin = '<!-- BEGIN IntelliSDLC.ai global instructions -- managed b
 $script:BlockEnd = '<!-- END IntelliSDLC.ai global instructions -->'
 $script:EnvNames = @('HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR')
 
-# Commands that only read. A call that names the user settings is allowed
+# Bash commands that only read. A call that names the user settings is allowed
 # through silently only when every command in it is one of these and nothing
 # is redirected into a file.
 $script:ReadOnlyCommands = @(
@@ -41,6 +41,30 @@ $script:ReadOnlyCommands = @(
     'type', 'gc', 'get-content', 'select-string', 'sls', 'test-path', 'get-item', 'get-childitem',
     'convertfrom-json', 'convertto-json', 'select-object', 'where-object', 'format-list', 'out-string',
     'write-output', 'set-location', 'push-location', 'pop-location', 'measure-object'
+)
+
+# What a PowerShell command may use and still count as reading only (issue #659).
+# Anything not listed makes the guard ask, so a new cmdlet, type or method is
+# asked about until someone adds it here.
+$script:ReadOnlyPowerShellCommands = @(
+    'get-content', 'gc', 'cat', 'type', 'select-string', 'sls', 'test-path', 'resolve-path',
+    'get-item', 'gi', 'get-itemproperty', 'gp', 'get-itempropertyvalue', 'gpv', 'get-childitem', 'gci', 'dir', 'ls',
+    'get-filehash', 'get-date', 'get-command', 'gcm', 'get-process', 'get-service',
+    'get-scheduledtask', 'get-scheduledtaskinfo', 'export-scheduledtask',
+    'convertfrom-json', 'convertto-json', 'join-path', 'split-path', 'compare-object',
+    'select-object', 'select', 'where-object', 'where', '?', 'foreach-object', 'foreach', '%',
+    'sort-object', 'group-object', 'measure-object', 'format-list', 'fl', 'format-table', 'ft',
+    'out-string', 'out-null', 'out-host', 'write-output', 'write-host', 'echo',
+    'set-location', 'cd', 'push-location', 'pushd', 'pop-location', 'popd', 'grep', 'jq'
+)
+$script:ReadOnlyTypes = @(
+    'xml', 'string', 'int', 'long', 'double', 'bool', 'datetime', 'array', 'hashtable', 'ordered', 'pscustomobject', 'void',
+    'environment', 'security.principal.windowsidentity', 'security.principal.windowsprincipal',
+    'security.principal.windowsbuiltinrole'
+)
+$script:ReadOnlyMethods = @(
+    'getcurrent', 'isinrole', 'tostring', 'trim', 'trimstart', 'trimend', 'substring', 'split',
+    'contains', 'startswith', 'endswith', 'indexof', 'tolower', 'toupper', 'tolowerinvariant', 'toupperinvariant'
 )
 
 function Get-CurrentEnvironment {
@@ -393,6 +417,68 @@ function Test-ReadOnlyCommand {
     return $true
 }
 
+function Test-ReadOnlyPowerShellCommand {
+    <#
+        True when a PowerShell command only reads. Parses the command, so an
+        assignment, a loop or `throw` does not hide a read (issue #659), and
+        returns $false for everything it does not recognize.
+    #>
+    param([string]$Command)
+    # The parser loads what `using` and `configuration` name, so never parse those.
+    if ($Command -match '(?i)\b(using\s+(module|assembly|namespace)|configuration)\b') { return $false }
+    $errors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($Command, [ref]$null, [ref]$errors)
+    if ($errors) { return $false }
+    foreach ($node in $ast.FindAll({ $true }, $true)) {
+        $safe = switch ($node.GetType().Name) {
+            'CommandAst' { Test-ReadOnlyCommandAst -Node $node; break }
+            'FileRedirectionAst' { $node.Location.Extent.Text -eq '$null'; break }
+            # A cast can construct an object, and [IO.StreamWriter]'path' truncates a file.
+            { $_ -in 'TypeConstraintAst', 'TypeExpressionAst' } {
+                ($node.TypeName.FullName -replace '^System\.', '') -in $script:ReadOnlyTypes; break
+            }
+            'InvokeMemberExpressionAst' {
+                $node.Member -is [System.Management.Automation.Language.StringConstantExpressionAst] -and
+                $node.Member.Value -in $script:ReadOnlyMethods; break
+            }
+            'AssignmentStatementAst' { Test-PlainVariable -Node $node.Left; break }
+            'UnaryExpressionAst' { $node.TokenKind -notmatch 'PlusPlus|MinusMinus' -or (Test-PlainVariable -Node $node.Child); break }
+            # `-as` casts too, and takes the type as text.
+            'BinaryExpressionAst' { $node.Operator -ne 'As'; break }
+            { $_ -in 'TypeDefinitionAst', 'AttributeAst', 'DynamicKeywordStatementAst' } { $false; break }
+            default { $true }
+        }
+        if (-not $safe) { return $false }
+    }
+    return $true
+}
+
+function Test-PlainVariable {
+    <# True for $x and [type]$x. A property, or a drive-qualified name such as ${C:\file}, can write outside the session. #>
+    param($Node)
+    if ($Node -is [System.Management.Automation.Language.ConvertExpressionAst]) { $Node = $Node.Child }
+    $Node -is [System.Management.Automation.Language.VariableExpressionAst] -and -not $Node.VariablePath.IsDriveQualified
+}
+
+function Test-ReadOnlyCommandAst {
+    param([System.Management.Automation.Language.CommandAst]$Node)
+    $name = $Node.GetCommandName()
+    if (-not $name -or $name -notin $script:ReadOnlyPowerShellCommands) { return $false }
+    if ($name -in 'foreach-object', 'foreach', '%') {
+        # `ForEach-Object Delete` calls the method; only script blocks can be checked.
+        foreach ($element in ($Node.CommandElements | Select-Object -Skip 1)) {
+            $value = $element
+            if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
+                if ($element.ParameterName -notin 'Process', 'Begin', 'End') { return $false }
+                if (-not $element.Argument) { continue }
+                $value = $element.Argument
+            }
+            if ($value -isnot [System.Management.Automation.Language.ScriptBlockExpressionAst]) { return $false }
+        }
+    }
+    return $true
+}
+
 function Test-RunsSyncScript {
     <# The command names the sync script, or runs a script file that carries its marker (a renamed copy). #>
     param([string]$Command, [string]$Cwd, [string]$HomeDir, [string]$ConfigDir)
@@ -546,8 +632,10 @@ function Get-SettingsGuardDecision {
             return New-AskDecision @($header, "This command changes the plugin or marketplace entries in $settingsPath.")
         }
         if ((Test-NamesUserSettings -Command $command -Cwd $cwd -HomeDir $HomeDir -ConfigDir $configDir -GuardedPath @($settingsPath, $manifestPath)) -and
-            -not (Test-ReadOnlyCommand -Command $command)) {
-            return New-AskDecision @('IntelliSDLC.ai: this command may change your user settings.', "It names $settingsPath (or the sync's record of managed rules), and it is not a read-only command. Read the command before you approve it: the changes cannot be computed for a shell command.")
+            -not $(if ($tool -eq 'PowerShell') { Test-ReadOnlyPowerShellCommand -Command $command } else { Test-ReadOnlyCommand -Command $command })) {
+            return New-AskDecision @(
+                'IntelliSDLC.ai: this command names your Claude user settings file, and this check cannot confirm that it only reads the file.',
+                "Claude's description of the command should say what it does to $settingsPath (or to the sync's record of managed rules). Approve if you want that. Deny if the description does not say, and ask Claude to explain.")
         }
     }
     return $null

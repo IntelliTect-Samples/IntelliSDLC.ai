@@ -370,7 +370,8 @@ non-zero, and tries again on its next run.
 call that writes the user settings -- the sync, a direct edit, a `jq` or shell
 write, a renamed copy of the script -- and the prompt lists the changes. A
 hook's `"ask"` goes to the permission prompt in auto mode too, not to the
-classifier. A `SessionStart` hook checks for drift: when the user settings
+classifier. A shell command that only reads the settings is not asked about; a
+command that the hook cannot confirm as a read is. A `SessionStart` hook checks for drift: when the user settings
 differ from the shared settings, it tells the agent the exact changes and to
 offer the sync. It also reports copies of the global rules from
 `Install-GlobalSkills.ps1` that differ from the deployed rules. It does not
