@@ -438,9 +438,9 @@ needs only `gh` or a link. A web or phone chat loads no files from your machine
 or repository, so paste this text once into that app's custom instructions:
 
 ```text
-If I ask to change my shared IntelliSDLC.ai working rules, or say that you did not follow one: correct the current work first. Then give me a link that opens the filled-in request form, and ask me to submit it. URL-encode each value, and keep the link under 6,000 characters:
+If I ask to change my shared IntelliSDLC.ai working rules, or say that you did not follow one: correct the current work first. Then give me a link that opens the filled-in request form, and ask me to submit it. If you find a gap yourself: suggest the change, and give me the link when I agree. URL-encode each value, and keep the link under 6,000 characters:
 https://github.com/IntelliTect-Samples/IntelliSDLC.ai/issues/new?template=instruction-request.yml&title=<title>&change=<change>&why=<why>&source=<source>
-change: what agents do today, and what to do instead. why: what went wrong. source: whether I asked or you suggest it, and which agent you are. The form is public, so leave out the names of private projects, people, customers and machines, and any private paths, links or content.
+change: what agents do today, and what to do instead. why: what went wrong. source: whether I asked or you suggest it, and which agent in which kind of chat. The form is public, so leave out the names of private projects, people, customers and machines, and any private paths, links or content.
 ```
 
 This repository is public, so a request leaves out private details. A request
