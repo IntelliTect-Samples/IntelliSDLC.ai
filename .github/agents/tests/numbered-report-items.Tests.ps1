@@ -661,6 +661,30 @@ Describe 'The global floor checks the machine and account in code (issue #628)' 
     }
 }
 
+Describe 'The global floor names the computer in a suggestion or access request (issue #668)' {
+
+    BeforeAll {
+        $script:GlobalAccess = Get-Bullet -Text $script:GlobalRun -LeadIn 'Name the computer before you suggest or request work on one'
+    }
+
+    It 'covers a suggestion and a request to connect to a computer or folder, and says why' {
+        $script:GlobalAccess | Should -Match '(?is)suggestion\s+to\s+work\s+on\s+one\s+of\s+the\s+user''s\s+computers,\s+and\s+a\s+request\s+to\s+connect\s+to\s+a\s+computer\s+or\s+folder'
+        $script:GlobalAccess | Should -Match '(?is)app\s+writes\s+the\s+access\s+prompt.*cannot\s+tell\s+which\s+one\s+they\s+approve'
+    }
+
+    It 'sends a message first with the computer, the folder, the work and the reason' {
+        $script:GlobalAccess | Should -Match '(?is)message\s+just\s+before\s+the\s+request'
+        $script:GlobalAccess | Should -Match '(?is)Name\s+the\s+computer\s+and\s+the\s+folder,\s+and\s+say\s+what\s+you\s+will\s+do\s+there\s+and\s+why'
+        $script:GlobalAccess | Should -Match '(?is)If\s+the\s+request\s+can\s+name\s+a\s+computer,\s+set\s+it\s+there\s+too'
+        $script:GlobalAccess | Should -Match '(?is)Example:.*on\s+PC1,\s+to\s+run'
+    }
+
+    It 'looks up an unknown computer, and otherwise asks the user' {
+        $script:GlobalAccess | Should -Match '(?is)do\s+not\s+know\s+which\s+computer\s+it\s+will\s+reach:\s+look\s+it\s+up\s+first'
+        $script:GlobalAccess | Should -Match '(?is)If\s+you\s+cannot:\s+say\s+so,\s+and\s+ask\s+the\s+user\s+which\s+computer'
+    }
+}
+
 Describe 'The global floor elevates only the admin steps, through sudo inline (issue #628)' {
 
     BeforeAll {
