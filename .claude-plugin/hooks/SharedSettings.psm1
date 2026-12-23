@@ -49,12 +49,12 @@ $script:ReadOnlyCommands = @(
 $script:ReadOnlyPowerShellCommands = @(
     'get-content', 'gc', 'cat', 'type', 'select-string', 'sls', 'test-path', 'resolve-path',
     'get-item', 'gi', 'get-itemproperty', 'gp', 'get-itempropertyvalue', 'gpv', 'get-childitem', 'gci', 'dir', 'ls',
-    'get-filehash', 'get-date', 'get-command', 'gcm', 'get-process', 'get-service',
+    'get-filehash', 'get-date', 'get-location', 'pwd', 'get-member', 'get-process', 'get-service',
     'get-scheduledtask', 'get-scheduledtaskinfo', 'export-scheduledtask',
     'convertfrom-json', 'convertto-json', 'join-path', 'split-path', 'compare-object',
     'select-object', 'select', 'where-object', 'where', '?', 'foreach-object', 'foreach', '%',
     'sort-object', 'group-object', 'measure-object', 'format-list', 'fl', 'format-table', 'ft',
-    'out-string', 'out-null', 'out-host', 'write-output', 'write-host', 'echo',
+    'out-string', 'out-null', 'out-host', 'write-output', 'write-host', 'write-warning', 'write-verbose', 'write-error', 'echo',
     'set-location', 'cd', 'push-location', 'pushd', 'pop-location', 'popd', 'grep', 'jq'
 )
 $script:ReadOnlyTypes = @(
@@ -424,8 +424,11 @@ function Test-ReadOnlyPowerShellCommand {
         returns $false for everything it does not recognize.
     #>
     param([string]$Command)
-    # The parser loads what `using` and `configuration` name, so never parse those.
-    if ($Command -match '(?i)\b(using\s+(module|assembly|namespace)|configuration)\b') { return $false }
+    # Parsing `configuration` loads the DSC module, so never parse it. A path
+    # such as ./configuration.json is one token, and not the keyword.
+    if ($Command -match '(?i)(?<![\w./\\-])configuration(?![\w./\\-])') { return $false }
+    # Default parameters can turn a listed command into another one.
+    if ($Command -match '(?i)PSDefaultParameterValues') { return $false }
     $errors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseInput($Command, [ref]$null, [ref]$errors)
     if ($errors) { return $false }
@@ -441,11 +444,15 @@ function Test-ReadOnlyPowerShellCommand {
                 $node.Member -is [System.Management.Automation.Language.StringConstantExpressionAst] -and
                 $node.Member.Value -in $script:ReadOnlyMethods; break
             }
+            # ${C:\file}, $alias:cat and $function:cat reach files and commands.
+            'VariableExpressionAst' { -not $node.VariablePath.IsDriveQualified -or $node.VariablePath.DriveName -eq 'env'; break }
+            'ForEachStatementAst' { Test-PlainVariable -Node $node.Variable; break }
+            'ParameterAst' { Test-PlainVariable -Node $node.Name; break }
             'AssignmentStatementAst' { Test-PlainVariable -Node $node.Left; break }
             'UnaryExpressionAst' { $node.TokenKind -notmatch 'PlusPlus|MinusMinus' -or (Test-PlainVariable -Node $node.Child); break }
             # `-as` casts too, and takes the type as text.
             'BinaryExpressionAst' { $node.Operator -ne 'As'; break }
-            { $_ -in 'TypeDefinitionAst', 'AttributeAst', 'DynamicKeywordStatementAst' } { $false; break }
+            { $_ -in 'TypeDefinitionAst', 'AttributeAst', 'DynamicKeywordStatementAst', 'UsingStatementAst', 'ConfigurationDefinitionAst' } { $false; break }
             default { $true }
         }
         if (-not $safe) { return $false }
@@ -462,10 +469,13 @@ function Test-PlainVariable {
 
 function Test-ReadOnlyCommandAst {
     param([System.Management.Automation.Language.CommandAst]$Node)
+    # `& { ... }` runs a script block whose content is checked with the rest.
+    if ($Node.CommandElements[0] -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) { return $true }
     $name = $Node.GetCommandName()
     if (-not $name -or $name -notin $script:ReadOnlyPowerShellCommands) { return $false }
     if ($name -in 'foreach-object', 'foreach', '%') {
         # `ForEach-Object Delete` calls the method; only script blocks can be checked.
+        if ($Node.CommandElements.Count -lt 2) { return $false }
         foreach ($element in ($Node.CommandElements | Select-Object -Skip 1)) {
             $value = $element
             if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {

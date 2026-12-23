@@ -262,14 +262,16 @@ overwritten.
 - **Report it.** List the filed issue's link and its text under Results, or the unsubmitted
   form's link under Needs you.
 
-## Commands the User Runs
+## Commands You Run or Hand to the User
 
 - **Run a command yourself when it needs no admin rights.** If you can reach
-  the machine it is for, request the permission through the harness's prompt
-  (or in the chat, when the harness has none) and run it there, because pasting
-  a block is work the user does not need to do. Give the user a block to paste only when the command needs elevation, when
-  you cannot reach that machine or account, or when it needs input that only the
-  user can type. Say which of these applies.
+  the machine it is for: request the permission through the harness's prompt, or
+  in the chat when the harness has none. Then run it there, because pasting a
+  block is work the user does not need to do. Give the user a block to paste
+  only in these cases, and say which one applies:
+  - the command needs elevation that your session does not have;
+  - you cannot reach that machine or account;
+  - the command needs input that only the user can type.
 - **Commands to run go in one block.** When the user has to run more than one
   command, give all of them in a single code block they copy once and paste once
   -- never one block per command, even where the harness defaults to that. Make
@@ -308,16 +310,15 @@ overwritten.
   - lays out each condition, for example "If the key is already there: nothing
     changes. Otherwise: adds it."
 - **A command names its machine and account, and checks them.** This covers
-  every block the user pastes, and every command you run that is meant for a
-  particular computer. The description says which machine and which account it
-  runs as. The code checks both first, before it changes anything, and throws
-  when
-  `$env:COMPUTERNAME` or the current account
+  every block the user pastes, and every command you run whose result or effect
+  depends on which computer it runs on. The description says which machine and
+  which account it runs as. The code checks both first, before it changes
+  anything, and throws when `$env:COMPUTERNAME` or the current account
   (`[Security.Principal.WindowsIdentity]::GetCurrent().Name`) is not the one
-  named. On Linux or macOS, compare `hostname` and `id -un`. This stops a
-  command sent to the wrong window or session from running there.
-  Leave the check out of a command you run that is right on any computer, such
-  as a build or `git status`, because there it adds only noise.
+  named. On Linux or macOS, compare `hostname` and `id -un`, and stop with an
+  error. This stops a command sent to the wrong window or session from running
+  there. Leave the check out of a command you run that is right on any computer,
+  such as a build or `git status`, because there it adds only noise.
 - **A block elevates only its admin steps.** The user runs every block in a
   normal (non-elevated) PowerShell window. A block with admin steps handles
   elevation itself:
