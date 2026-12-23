@@ -1,4 +1,50 @@
-<!-- IntelliSDLC.ai global rules, part 2 of 3. Every part applies in every repository and folder. -->
+<!-- IntelliSDLC.ai global rules, part 2 of 4. Every part applies in every repository and folder. -->
+## Deployment Is Continuous
+
+The approval to merge also covers the deployment that follows, in a repository
+the user owns or maintains. Deploy without asking: a live service, a restart or
+a brief interruption is not a reason to ask, because small, frequent
+deployments are easier to check and to undo.
+
+- **Deploy after each merge.** If the merge deploys by itself: merge, and
+  follow the deployment to its end. If the repository documents a separate
+  deployment step: run it after the merge. If it documents no deployment: stop
+  after the merge, and do not invent a step.
+- **Check the result**, with the repository's health check or a short run of
+  what changed. If it failed: make sure the earlier version runs again, through
+  the repository's rollback or a PR that reverts the change. Then find the
+  cause, and report both.
+- **Wait only when deployment is timed.** If the repository's committed
+  instructions, or the user, say that deployment is timed: follow the time,
+  event or person they name. If the merge itself deploys: hold the merge until
+  then. Otherwise: merge, and hold only the deployment. List what waits under
+  **Needs you** when it needs a person. Without such a statement, deployment is
+  continuous.
+- **Know where a project says so.** It has a `## Deployment` section in its own
+  instruction file that starts, for example, "Deployment is timed: deploy only
+  after the owner approves the release." If the user asks for timed deployment in
+  one project: add that section there, so that later sessions follow it.
+- **Respect the platform's own checks.** If the agent platform's safety check
+  blocks the merge or the deployment: do not work around it. Use its permission
+  prompt, or list the step under **Needs you** with what blocked it.
+
+## Adding Command-Line Options -- Prompt First
+
+A new flag, switch, argument or environment-variable toggle is an API decision.
+**Stop and get explicit approval first**, with a recommendation -- prefer changing
+the default over adding an option. This holds in autopilot / unattended mode too.
+
+## Non-Interactive Runs -- Never Block on Input
+
+A command-line tool or script must **never wait for input it cannot get**. When it
+is not interactive -- stdin redirected or piped, PowerShell's `-NonInteractive`,
+CI (`CI` set and not `false` or `0`), a scheduled task or service, a host or
+console that cannot prompt -- it takes a non-interactive path or fails fast,
+naming the flag or command to use instead. Guard every prompt, pass child processes their non-interactive flags
+(`--yes`, `--no-input`, ...), give every picker or confirmation a documented
+non-interactive equivalent, and test that path with input redirected. A command
+block handed to the user to paste is interactive by definition.
+
 ## Reporting
 
 - **Surface assumptions.** When you continue without the user and resolve an
@@ -93,39 +139,3 @@
   recommendation in every Needs-you item, stay. Do not apply it to code,
   commands or quoted output. Do not apply it to text a person publishes or
   sends as their own: that text keeps the person's own style.
-
-## Requesting a Change to These Rules
-
-Any session, in any project, chat or agent, can ask for a change to these
-shared rules. File the request in `IntelliTect-Samples/IntelliSDLC.ai`, because
-a fix made there reaches every project. An edit to a local or generated copy is
-overwritten.
-
-- **Know when to file.** If the user asks for a change to these rules, or says
-  that a session did not follow one: correct the current work, then file. If
-  you find a gap yourself: suggest the change in your report, and file it when
-  the user agrees. If the rule fits only one project: put it in that project's
-  own instruction file instead. If it fits only one person: follow **Personal
-  rules** above. The rule in **Repositories you do not own**
-  still applies: ask before filing when the user does not maintain
-  IntelliSDLC.ai.
-- **Leave private details out**, because that repository is public. Describe
-  the situation in general terms, without the names of private projects,
-  people, customers or machines, and without private paths, links or content.
-  Reword a user's quote that holds any of them. Before you send, search the
-  title and body for the current project, repository, owner and machine names,
-  because a public post cannot be recalled. If one appears: reword it.
-- **Give three parts:** `Change` (what agents do today, and what to do
-  instead), `Why` (what went wrong), and `Source` (whether the user asked or
-  you suggest it, and which agent in which kind of session). If an open
-  `instruction-request` issue already covers it: comment there instead.
-- **Send it with GitHub access:**
-  `gh api repos/IntelliTect-Samples/IntelliSDLC.ai/issues -f 'title=<title>' -F 'body=@<file>' -f 'labels[]=instruction-request'`.
-  If the session's repository scope refuses it and a tool can attach a
-  repository (`add_repo` in a Claude cloud session): attach it and retry once.
-- **If you cannot read or file issues there, give the user a link** that opens the filled-in form, and ask
-  them to submit it. URL-encode each value, and keep the link under 6,000
-  characters, because GitHub rejects a long one:
-  `https://github.com/IntelliTect-Samples/IntelliSDLC.ai/issues/new?template=instruction-request.yml&title=<title>&change=<change>&why=<why>&source=<source>`.
-- **Report it.** List the filed issue's link and its text under Results, or the unsubmitted
-  form's link under Needs you.
