@@ -1069,6 +1069,32 @@ Describe 'The shared status file (docs/updater-status.md)' {
         Get-UpdaterStatusReport @common -Now $Now.AddHours(92) | Should -Match 'has not run since 2026-12-23'
     }
 
+    It 'waits the same hour in every time zone, whatever kind of time it is given' {
+        $dir = New-TestDir
+        $common = @{ StatusDir = $dir; SeenPath = (Join-Path (New-TestDir) 'seen.json') }
+        Set-StatusFile $dir @{ lastAttempt = '2026-12-21T10:00:00Z' }   # 50 hours before $Now
+        $saved = $env:TZ
+        try {
+            $env:TZ = 'America/Los_Angeles'; [System.TimeZoneInfo]::ClearCachedData()
+            Get-UpdaterStatusReport @common -Now $Now.ToLocalTime() | Should -BeNullOrEmpty
+            Get-UpdaterStatusReport @common -Now $Now.AddMinutes(61).ToLocalTime() | Should -Match 'has not run since 2026-12-21 10:00 UTC'
+        }
+        finally { $env:TZ = $saved; [System.TimeZoneInfo]::ClearCachedData() }
+    }
+
+    It 'leaves the record of stale updaters alone once it is empty' {
+        $dir = New-TestDir
+        $seen = Join-Path (New-TestDir) 'seen.json'
+        Set-StatusFile $dir @{ lastAttempt = '2026-12-20T09:00:00Z' }
+        Get-UpdaterStatusReport -StatusDir $dir -SeenPath $seen -Now $Now | Out-Null
+        Set-StatusFile $dir
+        Get-UpdaterStatusReport -StatusDir $dir -SeenPath $seen -Now $Now | Out-Null
+        [System.IO.File]::SetLastWriteTimeUtc($seen, $Now.AddDays(-9))
+        Get-UpdaterStatusReport -StatusDir $dir -SeenPath $seen -Now $Now | Out-Null
+        [System.IO.File]::GetLastWriteTimeUtc($seen) | Should -Be $Now.AddDays(-9)
+        @(Get-ChildItem -LiteralPath (Split-Path $seen)).Name | Should -Be 'seen.json'
+    }
+
     It 'reports a failed run at once' {
         $dir = New-TestDir
         Set-StatusFile $dir @{ result = 'failed' }
