@@ -591,7 +591,7 @@ Describe 'The global floor runs a non-admin command instead of handing it over (
 
     It 'hands over a block only for elevation, no access, or input only the user can type, and says which' {
         $script:GlobalSelf | Should -Match '(?is)only\s+in\s+these\s+cases,\s+and\s+say\s+which\s+one\s+applies'
-        $script:GlobalSelf | Should -Match '(?is)needs\s+elevation\s+that\s+your\s+session\s+does\s+not\s+have'
+        $script:GlobalSelf | Should -Match '(?is)the\s+command\s+needs\s+admin\s+rights;'
         $script:GlobalSelf | Should -Match '(?is)cannot\s+reach\s+that\s+machine\s+or\s+account'
         $script:GlobalSelf | Should -Match '(?is)input\s+that\s+only\s+the\s+user\s+can\s+type'
     }
@@ -629,7 +629,7 @@ Describe 'The global floor describes a command instead of showing it (issue #628
     }
 
     It 'gives an example that has every part it asks for (issue #659)' {
-        $script:GlobalDescribe | Should -Match '(?is)Example\s+of\s+a\s+tool\s+description:.*because.*Only\s+reads:.*Runs\s+on\s+PC1\s+as\s+PC1\\me,\s+not\s+as\s+admin'
+        $script:GlobalDescribe | Should -Match '(?is)Example\s+of\s+a\s+tool\s+description:.*because.*Only\s+reads\..*Runs\s+on\s+PC1\s+as\s+PC1\\me,\s+not\s+as\s+admin'
     }
 
     It 'collapses the code, and puts the description first in a block to paste' {

@@ -334,6 +334,8 @@ Describe 'Get-SettingsGuardDecision' {
         @{ name = 'a module it loads across lines'; cmd = "using ```nmodule ./x.psm1`nGet-Content ~/.claude/settings.json" }
         @{ name = 'a module it loads after a comment'; cmd = "using <# c #> module ./x.psm1`nGet-Content ~/.claude/settings.json" }
         @{ name = 'a module that Get-Command imports'; cmd = 'Get-Command -Module ./evil; cat ~/.claude/settings.json' }
+        @{ name = 'the body of an existing function'; cmd = 'gc ~/.claude/settings.json | Where-Object (Get-Item function:f).ScriptBlock' }
+        @{ name = 'a native command, which can be a batch file'; cmd = 'jq "a&calc" ~/.claude/settings.json' }
         @{ name = 'a DSC configuration'; cmd = 'configuration X { }; cat ~/.claude/settings.json' }
         @{ name = 'a module it loads'; cmd = "using module ./x.psm1`nGet-Content ~/.claude/settings.json" }
         @{ name = 'text that does not parse'; cmd = 'Get-Content ~/.claude/settings.json | | (' }
