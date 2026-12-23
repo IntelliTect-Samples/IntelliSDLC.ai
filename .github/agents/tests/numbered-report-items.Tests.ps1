@@ -76,7 +76,7 @@ BeforeAll {
     $script:ClaudeSec = Get-Section -Path $script:ClaudeMd   -HeadingPattern 'Task\s+Complete\s+Summaries'
     $script:Standalone = Get-Section -Path $script:CopilotIns -HeadingPattern 'Self-Contained\s+Needs-You\s+Items'
     $script:GlobalRep  = Get-Section -Path $script:GlobalIns  -HeadingPattern 'Reporting'
-    $script:GlobalRun  = Get-Section -Path $script:GlobalIns  -HeadingPattern 'Commands\s+the\s+User\s+Runs'
+    $script:GlobalRun  = Get-Section -Path $script:GlobalIns  -HeadingPattern 'Commands\s+You\s+Run\s+or\s+Hand\s+to\s+the\s+User'
 
     # One field-table row, by field name.
     function Get-FieldRow {
@@ -539,7 +539,7 @@ Describe 'The global floor gives commands to run in one block (issue #606)' {
         $script:GlobalBlock = Get-Bullet -Text $script:GlobalRun -LeadIn 'Commands to run go in one block'
     }
 
-    It 'has a Commands the User Runs bullet saying commands to run go in one block' {
+    It 'has a bullet saying commands to run go in one block' {
         $script:GlobalRun   | Should -Not -BeNullOrEmpty
         $script:GlobalBlock | Should -Not -BeNullOrEmpty
     }
@@ -583,14 +583,17 @@ Describe 'The global floor runs a non-admin command instead of handing it over (
         $script:GlobalSelf = Get-Bullet -Text $script:GlobalRun -LeadIn 'Run a command yourself when it needs no admin rights'
     }
 
-    It 'asks for the permission and runs it, and says why' {
-        $script:GlobalSelf | Should -Match '(?is)request\s+the\s+permission\s+through\s+the\s+harness''s\s+prompt\s+\(or\s+in\s+the\s+chat,\s+when\s+the\s+harness\s+has\s+none\)\s+and\s+run\s+it'
+    It 'asks for the permission and runs it on a machine it can reach, and says why' {
+        $script:GlobalSelf | Should -Match '(?is)If\s+you\s+can\s+reach\s+the\s+machine\s+it\s+is\s+for:\s+request\s+the\s+permission\s+through\s+the\s+harness''s\s+prompt'
+        $script:GlobalSelf | Should -Match '(?is)in\s+the\s+chat\s+when\s+the\s+harness\s+has\s+none\.\s+Then\s+run\s+it'
         $script:GlobalSelf | Should -Match '(?is)because\s+pasting'
     }
 
     It 'hands over a block only for elevation, no access, or input only the user can type, and says which' {
-        $script:GlobalSelf | Should -Match '(?is)only\s+when\s+the\s+command\s+needs\s+elevation,\s+when\s+you\s+cannot\s+reach\s+that\s+machine\s+or\s+account,\s+or\s+when\s+it\s+needs\s+input\s+that\s+only\s+the\s+user\s+can\s+type'
-        $script:GlobalSelf | Should -Match '(?is)Say\s+which'
+        $script:GlobalSelf | Should -Match '(?is)only\s+in\s+these\s+cases,\s+and\s+say\s+which\s+one\s+applies'
+        $script:GlobalSelf | Should -Match '(?is)needs\s+elevation\s+that\s+your\s+session\s+does\s+not\s+have'
+        $script:GlobalSelf | Should -Match '(?is)cannot\s+reach\s+that\s+machine\s+or\s+account'
+        $script:GlobalSelf | Should -Match '(?is)input\s+that\s+only\s+the\s+user\s+can\s+type'
     }
 }
 
@@ -619,6 +622,7 @@ Describe 'The global floor describes a command instead of showing it (issue #628
     It 'says what the command accomplishes and why, then whether it only reads (issue #659)' {
         $script:GlobalDescribe | Should -Match '(?is)what\s+the\s+command\s+accomplishes,\s+and\s+why\s+the\s+current\s+task\s+needs\s+it.*only\s+reads,\s+or\s+what\s+it\s+changes.*admin\s+or\s+not'
         $script:GlobalDescribe | Should -Match '(?is)even\s+where\s+the\s+tool\s+asks\s+for\s+a\s+few\s+words'
+        $script:GlobalDescribe | Should -Match '(?is)decides\s+from\s+the\s+description\s+and\s+rarely\s+reads\s+the\s+code'
         # Not every agent's prompt shows a description (Claude Code's does).
         $script:GlobalDescribe | Should -Match '(?is)prompt\s+shows\s+only\s+the\s+command,\s+write\s+the\s+description\s+in\s+the\s+chat\s+just\s+before'
         $script:GlobalDescribe | Should -Match '(?is)one\s+short\s+sentence\s+per\s+action'
@@ -650,9 +654,10 @@ Describe 'The global floor checks the machine and account in code (issue #628)' 
     }
 
     It 'covers a command the agent runs as well as one the user pastes, on any platform (issue #659)' {
-        $script:GlobalWhere | Should -Match '(?is)every\s+block\s+the\s+user\s+pastes,\s+and\s+every\s+command\s+you\s+run\s+that\s+is\s+meant\s+for\s+a\s+particular\s+computer'
-        $script:GlobalWhere | Should -Match '(?is)Leave\s+the\s+check\s+out\s+of\s+a\s+command\s+you\s+run\s+that\s+is\s+right\s+on\s+any\s+computer'
-        $script:GlobalWhere | Should -Match '(?is)Linux\s+or\s+macOS,\s+compare\s+`hostname`\s+and\s+`id\s+-un`'
+        $script:GlobalWhere | Should -Match '(?is)every\s+block\s+the\s+user\s+pastes,\s+and\s+every\s+command\s+you\s+run\s+whose\s+result\s+or\s+effect\s+depends\s+on\s+which\s+computer\s+it\s+runs\s+on'
+        $script:GlobalWhere | Should -Match '(?is)Leave\s+the\s+check\s+out\s+of\s+a\s+command\s+you\s+run\s+that\s+is\s+right\s+on\s+any\s+computer.*because\s+there\s+it\s+adds\s+only\s+noise'
+        $script:GlobalWhere | Should -Match '(?is)stops\s+a\s+command\s+sent\s+to\s+the\s+wrong\s+window\s+or\s+session'
+        $script:GlobalWhere | Should -Match '(?is)Linux\s+or\s+macOS,\s+compare\s+`hostname`\s+and\s+`id\s+-un`,\s+and\s+stop\s+with\s+an\s+error'
     }
 }
 
@@ -705,7 +710,7 @@ Describe 'The global floor elevates only the admin steps, through sudo inline (i
 
     It 'makes every admin step check that it is elevated, inside the elevated code (issue #659)' {
         $script:GlobalElevate | Should -Match '(?is)Every\s+admin\s+step\s+first\s+checks\s+that\s+it\s+is\s+elevated,\s+with\s+the\s+same\s+`IsInRole`\s+test,\s+and\s+throws'
-        $script:GlobalElevate | Should -Match '(?is)inside\s+the\s+code\s+that\s+runs\s+elevated,\s+in\s+every\s+branch'
+        $script:GlobalElevate | Should -Match '(?is)inside\s+the\s+code\s+that\s+runs\s+elevated,\s+in\s+every\s+branch.*stops\s+before\s+it\s+changes\s+anything'
     }
 
     It 'never elevates the whole block, so the user keeps owning their files' {

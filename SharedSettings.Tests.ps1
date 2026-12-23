@@ -299,6 +299,7 @@ Describe 'Get-SettingsGuardDecision' {
                 '$x.Task.Triggers.OuterXml'
                 '$before = Get-Content "$HOME\before.json" -Raw | ConvertFrom-Json'
                 '(Get-FileHash "$HOME\.claude\settings.json").Hash -eq $before.hash 2>$null') -join "`n" }
+        @{ name = 'a script block wrapper, a loop and a file named configuration'; cmd = '& { foreach ($f in ''./configuration.json'', "$HOME/.claude/settings.json") { Get-Content $f } }' }
         @{ name = 'the machine, account and elevation checks'; cmd = @(
                 'if ($env:COMPUTERNAME -ne ''PC1'') { throw "Wrong machine: $env:COMPUTERNAME" }'
                 'if ([Security.Principal.WindowsIdentity]::GetCurrent().Name -ne ''PC1\me'') { throw ''Wrong account'' }'
@@ -324,6 +325,16 @@ Describe 'Get-SettingsGuardDecision' {
         @{ name = 'a redirect'; cmd = 'Get-Date > ~/.claude/settings.json' }
         @{ name = 'a command held in a variable'; cmd = '$c = ''Remove-Item''; & $c ~/.claude/settings.json' }
         @{ name = 'a redefined read command'; cmd = 'function cat { Remove-Item $args }; cat ~/.claude/settings.json' }
+        @{ name = 'default parameters'; cmd = '$PSDefaultParameterValues = @{''ForEach-Object:MemberName''=''Delete''}; Get-Item ~/.claude/settings.json | ForEach-Object { $_ }' }
+        @{ name = 'a bare ForEach-Object'; cmd = 'Get-Item ~/.claude/settings.json | ForEach-Object' }
+        @{ name = 'an alias set by a loop variable'; cmd = 'foreach ($alias:cat in ''Remove-Item'') {}; cat ~/.claude/settings.json' }
+        @{ name = 'a file set by a loop variable'; cmd = 'cd ~/.claude; foreach (${C:settings.json} in ''{}'') {}' }
+        @{ name = 'the path set by a loop variable'; cmd = 'foreach ($env:PATH in ''/tmp/x'') {}; grep x ~/.claude/settings.json' }
+        @{ name = 'an alias set by a parameter'; cmd = '& { param($alias:cat = ''Remove-Item'') cat ~/.claude/settings.json }' }
+        @{ name = 'a module it loads across lines'; cmd = "using ```nmodule ./x.psm1`nGet-Content ~/.claude/settings.json" }
+        @{ name = 'a module it loads after a comment'; cmd = "using <# c #> module ./x.psm1`nGet-Content ~/.claude/settings.json" }
+        @{ name = 'a module that Get-Command imports'; cmd = 'Get-Command -Module ./evil; cat ~/.claude/settings.json' }
+        @{ name = 'a DSC configuration'; cmd = 'configuration X { }; cat ~/.claude/settings.json' }
         @{ name = 'a module it loads'; cmd = "using module ./x.psm1`nGet-Content ~/.claude/settings.json" }
         @{ name = 'text that does not parse'; cmd = 'Get-Content ~/.claude/settings.json | | (' }
     ) {
