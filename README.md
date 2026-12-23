@@ -137,7 +137,7 @@ It links the portable skills into `~/.claude/skills` and `~/.agents/skills`, and
 wires [`GLOBAL-INSTRUCTIONS.md`](./GLOBAL-INSTRUCTIONS.md) into the user-level
 instructions file of every installed engine (`~/.claude/CLAUDE.md` by
 `@`-import; `~/.copilot/copilot-instructions.md`, `~/.codex/AGENTS.md`,
-`~/.gemini/GEMINI.md` and, for Grok Build, `~/.grok/AGENTS.md` by copy), inside a managed block that leaves the rest of
+`~/.gemini/GEMINI.md` and `~/.grok/AGENTS.md` by copy), inside a managed block that leaves the rest of
 each file alone (a hand-damaged block is reported and skipped). To update:
 `git pull`, then rerun. The commit guards are a floor; everything else yields
 to a repository's own, more specific instructions. Claude Code cloud
@@ -151,8 +151,8 @@ installed for your user and enabled, the installer puts nothing in
 earlier run put there -- so Claude Code loads each skill and rule once, from
 the plugin. (A repository that runs the Sync Global Rules workflow adds a
 second copy of the rules; see **Cloud Sessions in Claude Projects**.)
-`~/.agents/skills` and the Copilot, Codex, Gemini and Grok files are served as
-usual. A plugin installed only in one project, or disabled, does not
+`~/.agents/skills` and the Copilot, Codex, Gemini and Grok Build files are
+served as usual. A plugin installed only in one project, or disabled, does not
 count; disable or uninstall it and rerun to put the Claude copies back. So on a
 machine with several engines, from this repository's clone:
 
@@ -262,8 +262,8 @@ It never prompts, so a scheduled task runs it. Each run:
    without a prompt;
 3. updates the plugin at user scope, and every project- and local-scope
    install whose folder still exists, so no repo or worktree keeps an old copy;
-4. refreshes the Copilot, Codex and Gemini copies of the rules from the
-   dedicated clone (`Install-GlobalSkills.ps1`). The skill links then point
+4. refreshes the Copilot, Codex, Gemini and Grok Build copies of the rules
+   from the dedicated clone (`Install-GlobalSkills.ps1`). The skill links then point
    into the dedicated clone, not into the clone you installed from;
 5. registers the scheduled task `\IntelliSDLC\Update` for your account: at
    logon (after 2 minutes, so the network is up) and once a day, one run at a

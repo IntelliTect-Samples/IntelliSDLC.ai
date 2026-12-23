@@ -7,7 +7,7 @@
       2. the shared user settings (allow rules, plugin source)
       3. the Claude Code plugin: installed at user scope, and every project-
          or local-scope copy updated
-      4. the rules copies for Copilot, Codex and Gemini (Install-GlobalSkills.ps1)
+      4. the rules copies for Copilot, Codex, Gemini and Grok Build (Install-GlobalSkills.ps1)
       5. the scheduled task that runs this at logon and once a day, with no
          window (Windows)
       6. a stamp: the commit, the time and each step's result

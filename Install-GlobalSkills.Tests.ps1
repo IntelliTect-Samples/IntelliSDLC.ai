@@ -181,7 +181,7 @@ Describe 'Invoke-GlobalInstall' {
         Get-Content -Raw $copilotMd | Should -BeLike "*$($script:BlockBegin)*"
     }
 
-    It 'wires the rules for Grok Build on a machine where it is the only engine' {
+    It 'serves Grok Build the rules and the shared skills on a machine where it is the only engine' {
         $grokHome = New-TempDir
         try {
             New-Item -ItemType Directory (Join-Path $grokHome '.grok') | Out-Null
@@ -191,6 +191,7 @@ Describe 'Invoke-GlobalInstall' {
             $grokMd = Join-Path $grokHome '.grok/AGENTS.md'
             Get-Content -Raw $grokMd | Should -BeLike "*$($script:BlockBegin)*"
             Get-Content -Raw $grokMd | Should -BeLike '*# IntelliSDLC.ai -- Global Working Rules*'
+            Get-LinkNames (Join-Path $grokHome '.agents/skills') | Should -HaveCount $script:SkillSources.Count
         }
         finally { Remove-TempDir $grokHome }
     }

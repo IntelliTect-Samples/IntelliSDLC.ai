@@ -14,11 +14,12 @@
     every AI engine installed on this machine.
 
       ~/.claude/skills   Claude Code
-      ~/.agents/skills   GitHub Copilot, OpenAI Codex and Gemini CLI -- the
-                         shared, engine-neutral location all three read
+      ~/.agents/skills   GitHub Copilot, OpenAI Codex, Gemini CLI and Grok
+                         Build -- the shared, engine-neutral location they read
 
     A folder is linked only when its engine is present (~/.claude for the
-    first; any of ~/.copilot, ~/.codex, ~/.gemini or ~/.agents for the second).
+    first; any of ~/.copilot, ~/.codex, ~/.gemini, ~/.grok or ~/.agents for
+    the second).
 
     LINKS, NOT COPIES. Each link points at the skill in this clone's MAIN
     working tree -- never a linked worktree, which is disposable -- so an edit
@@ -122,7 +123,7 @@ function Test-ClaudePluginActive {
 # reading each one is installed.
 $script:SkillTargets = @(
     [pscustomobject]@{ Folder = '.claude/skills'; EngineHomes = @('.claude') }
-    [pscustomobject]@{ Folder = '.agents/skills'; EngineHomes = @('.copilot', '.codex', '.gemini', '.agents') }
+    [pscustomobject]@{ Folder = '.agents/skills'; EngineHomes = @('.copilot', '.codex', '.gemini', '.grok', '.agents') }
 )
 
 function Get-MainCheckout {
@@ -392,8 +393,7 @@ function Invoke-GlobalInstall {
     )
 
     $folders = @(Get-SkillFolders -HomeDir $HomeDir)
-    # An engine that only takes the rules (Grok Build) still counts.
-    if (-not $folders -and -not @(Get-InstructionFiles -HomeDir $HomeDir)) {
+    if (-not $folders) {
         Write-Warning 'No AI engine found in your home folder (looked for .claude, .copilot, .codex, .gemini, .grok, .agents). Nothing linked.'
         return
     }
