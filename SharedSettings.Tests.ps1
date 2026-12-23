@@ -291,6 +291,53 @@ Describe 'Get-SettingsGuardDecision' {
         $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
     }
 
+    It 'stays silent for a PowerShell command that only reads the settings: <name> (issue #659)' -ForEach @(
+        @{ name = 'an assignment, a loop, an XML cast and a hash'; cmd = @(
+                '$st = Get-Content "$HOME\.claude\intellisdlc-stamp.json" -Raw | ConvertFrom-Json'
+                '$st.steps | ForEach-Object { "step=$($_.step) status=$($_.status)" }'
+                '$x=[xml](Export-ScheduledTask -TaskPath ''\IntelliSDLC\'' -TaskName ''Update'')'
+                '$x.Task.Triggers.OuterXml'
+                '$before = Get-Content "$HOME\before.json" -Raw | ConvertFrom-Json'
+                '(Get-FileHash "$HOME\.claude\settings.json").Hash -eq $before.hash 2>$null') -join "`n" }
+        @{ name = 'the machine, account and elevation checks'; cmd = @(
+                'if ($env:COMPUTERNAME -ne ''PC1'') { throw "Wrong machine: $env:COMPUTERNAME" }'
+                'if ([Security.Principal.WindowsIdentity]::GetCurrent().Name -ne ''PC1\me'') { throw ''Wrong account'' }'
+                '$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)'
+                'Get-Content ~/.claude/settings.json') -join "`n" }
+    ) {
+        Get-Decision $H (New-HookInput 'PowerShell' @{ command = $cmd } $Root) | Should -BeNullOrEmpty
+    }
+
+    It 'asks for a PowerShell command that can write through <name> (issue #659)' -ForEach @(
+        @{ name = 'a cmdlet inside a script block'; cmd = '1 | ForEach-Object { Remove-Item ~/.claude/settings.json }' }
+        @{ name = 'a cmdlet inside a string'; cmd = '"$(Remove-Item ~/.claude/settings.json)"' }
+        @{ name = 'a .NET method'; cmd = '[IO.File]::WriteAllText("$HOME/.claude/settings.json", ''{}'')' }
+        @{ name = 'an object method'; cmd = '(Get-Item ~/.claude/settings.json).Delete()' }
+        @{ name = 'an object method after echo'; cmd = 'echo (Get-Item ~/.claude/settings.json).Delete()' }
+        @{ name = 'a ForEach-Object member name'; cmd = 'Get-Item ~/.claude/settings.json | ForEach-Object Delete' }
+        @{ name = 'a ForEach-Object member name parameter'; cmd = 'Get-Item ~/.claude/settings.json | % -MemberName Delete' }
+        @{ name = 'a cast that opens the file'; cmd = '$w = [IO.StreamWriter]"$HOME/.claude/settings.json"' }
+        @{ name = '-as with a type name'; cmd = '"$HOME/.claude/settings.json" -as ''IO.StreamWriter''' }
+        @{ name = 'a typed parameter'; cmd = '& { param([IO.StreamWriter]$w = "$HOME/.claude/settings.json") }' }
+        @{ name = 'a drive-qualified variable'; cmd = 'cd ~/.claude; ${C:settings.json} = ''{}''' }
+        @{ name = 'a property'; cmd = '(Get-Item ~/.claude/settings.json).IsReadOnly = $true' }
+        @{ name = 'a redirect'; cmd = 'Get-Date > ~/.claude/settings.json' }
+        @{ name = 'a command held in a variable'; cmd = '$c = ''Remove-Item''; & $c ~/.claude/settings.json' }
+        @{ name = 'a redefined read command'; cmd = 'function cat { Remove-Item $args }; cat ~/.claude/settings.json' }
+        @{ name = 'a module it loads'; cmd = "using module ./x.psm1`nGet-Content ~/.claude/settings.json" }
+        @{ name = 'text that does not parse'; cmd = 'Get-Content ~/.claude/settings.json | | (' }
+    ) {
+        (Get-Decision $H (New-HookInput 'PowerShell' @{ command = $cmd } $Root)).hookSpecificOutput.permissionDecision | Should -Be 'ask'
+    }
+
+    It 'gives a reason the user can act on without reading the code (issue #659)' {
+        $reason = (Get-Decision $H (New-HookInput 'PowerShell' @{ command = 'Set-Content ~/.claude/settings.json ''{}''' } $Root)).hookSpecificOutput.permissionDecisionReason
+        $reason | Should -Match 'cannot confirm that it only reads'
+        $reason | Should -Match "Claude's description"
+        $reason | Should -Match 'Deny if the description does not say'
+        $reason | Should -Not -Match '(?i)read the command'
+    }
+
     It 'asks for a relative path that resolves to the user settings file from the home folder' {
         $d = Get-Decision $H (New-HookInput 'Bash' @{ command = 'echo {} > .claude/settings.json' } $H)
         $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
