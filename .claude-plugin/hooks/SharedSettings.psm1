@@ -582,7 +582,7 @@ function Get-InstalledCopyDrift {
         $copy = if (Test-Path -LiteralPath $imported) { ((Get-Content -LiteralPath $imported -Raw) -replace "`r`n", "`n").Trim() }
         if ($copy -cne $rules) { $lines += "- $claudeFile imports $imported, whose rules differ from the deployed rules. $fix" }
     }
-    foreach ($file in '.copilot/copilot-instructions.md', '.codex/AGENTS.md', '.gemini/GEMINI.md') {
+    foreach ($file in '.copilot/copilot-instructions.md', '.codex/AGENTS.md', '.gemini/GEMINI.md', '.grok/AGENTS.md') {
         $path = Join-Path $HomeDir $file
         $body = Get-ManagedBlockBody $path
         if ($null -ne $body -and $body -cne $rules) { $lines += "- $path holds an inlined copy of the global rules that differs from the deployed rules. $fix" }

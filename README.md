@@ -119,8 +119,8 @@ There are three ways to get IntelliSDLC.ai, and they reach different people:
 
 The global install and the plugin overlap only for Claude Code, and they
 combine cleanly: with the plugin installed for your user and enabled, the
-global install leaves Claude Code to it and serves Copilot, Codex and Gemini
-(see below). Neither replaces onboarding -- the dev-loop agents, the phase gate, evidence
+global install leaves Claude Code to it and serves Copilot, Codex, Gemini and
+Grok Build (see below). Neither replaces onboarding -- the dev-loop agents, the phase gate, evidence
 capture, the language instructions and the guard hook arrive only with the repo.
 
 ## Every Repo, Every Machine -- Global Install
@@ -136,8 +136,8 @@ and run:
 It links the portable skills into `~/.claude/skills` and `~/.agents/skills`, and
 wires [`GLOBAL-INSTRUCTIONS.md`](./GLOBAL-INSTRUCTIONS.md) into the user-level
 instructions file of every installed engine (`~/.claude/CLAUDE.md` by
-`@`-import; `~/.copilot/copilot-instructions.md`, `~/.codex/AGENTS.md` and
-`~/.gemini/GEMINI.md` by copy), inside a managed block that leaves the rest of
+`@`-import; `~/.copilot/copilot-instructions.md`, `~/.codex/AGENTS.md`,
+`~/.gemini/GEMINI.md` and, for Grok Build, `~/.grok/AGENTS.md` by copy), inside a managed block that leaves the rest of
 each file alone (a hand-damaged block is reported and skipped). To update:
 `git pull`, then rerun. The commit guards are a floor; everything else yields
 to a repository's own, more specific instructions. Claude Code cloud
@@ -151,7 +151,7 @@ installed for your user and enabled, the installer puts nothing in
 earlier run put there -- so Claude Code loads each skill and rule once, from
 the plugin. (A repository that runs the Sync Global Rules workflow adds a
 second copy of the rules; see **Cloud Sessions in Claude Projects**.)
-`~/.agents/skills` and the Copilot, Codex and Gemini files are served as
+`~/.agents/skills` and the Copilot, Codex, Gemini and Grok files are served as
 usual. A plugin installed only in one project, or disabled, does not
 count; disable or uninstall it and rerun to put the Claude copies back. So on a
 machine with several engines, from this repository's clone:
