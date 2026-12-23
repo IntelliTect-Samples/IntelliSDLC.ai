@@ -244,7 +244,9 @@ overwritten.
 - **Leave private details out**, because that repository is public. Describe
   the situation in general terms, without the names of private projects,
   people, customers or machines, and without private paths, links or content.
-  Reword a user's quote that holds any of them.
+  Reword a user's quote that holds any of them. Before you send, search the
+  title and body for the current project, repository, owner and machine names,
+  because a public post cannot be recalled.
 - **Give three parts:** `Change` (what agents do today, and what to do
   instead), `Why` (what went wrong), and `Source` (whether the user asked or
   you suggest it, and which agent in which kind of session). If an open
@@ -253,11 +255,11 @@ overwritten.
   `gh api repos/IntelliTect-Samples/IntelliSDLC.ai/issues -f 'title=<title>' -F 'body=@<file>' -f 'labels[]=instruction-request'`.
   If the session's repository scope refuses it and a tool can attach a
   repository (`add_repo` in a Claude cloud session): attach it and retry once.
-- **Otherwise, give the user a link** that opens the filled-in form, and ask
+- **If you cannot read or file issues there, give the user a link** that opens the filled-in form, and ask
   them to submit it. URL-encode each value, and keep the link under 6,000
   characters, because GitHub rejects a long one:
   `https://github.com/IntelliTect-Samples/IntelliSDLC.ai/issues/new?template=instruction-request.yml&title=<title>&change=<change>&why=<why>&source=<source>`.
-- **Report it.** List the filed issue's link under Results, or the unsubmitted
+- **Report it.** List the filed issue's link and its text under Results, or the unsubmitted
   form's link under Needs you.
 
 ## Commands the User Runs

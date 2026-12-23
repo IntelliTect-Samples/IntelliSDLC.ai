@@ -24,7 +24,7 @@ body:
     id: source
     attributes:
       label: Source
-      description: Did a user ask for this, or did an agent suggest it? Which agent, and where did it run?
+      description: Did a user ask for this, or did an agent suggest it? Which agent, in which kind of session (local, cloud thread, chat)?
       placeholder: User asked; Claude Code, cloud thread
     validations:
       required: true
