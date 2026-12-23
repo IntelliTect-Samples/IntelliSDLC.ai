@@ -59,14 +59,17 @@ For each PR this session owns, merge **only if every exit criterion holds**:
   did not author the change -- and the reviewer's model is recorded;
 - its findings were triaged, every accepted Critical/Important finding fixed,
   and the reviewer re-read the updated diff;
-- the CI gate is satisfied -- CI runs the unit tests, or the shared instructions
-  allow the merge without them, and hosted CI is green, or, where the instructions allow it because hosted CI cannot run, the recorded
-  local run with real counts in the PR;
+- the CI gate is satisfied -- hosted CI is green, or, where the instructions
+  allow it because hosted CI cannot run, the recorded local run with real counts
+  is in the PR;
+- CI runs the unit tests, or the shared instructions allow the merge without
+  them;
 - no unresolved review threads;
 - neither the PR nor its issue is labelled `hold`;
 - the merge does not deploy a project whose deployment is timed. A merge that
   deploys any other project is fine: see **Deployment Is Continuous** in the
-  shared instructions.
+  shared instructions. If this is the only criterion that fails: do not park the
+  PR. Report it as ready to merge, with the time, event or person it waits for.
 
 When they all hold, **check whether this repository's shared instructions
 pre-authorize merging** a finished PR: read the Merge Step of the development
@@ -86,7 +89,8 @@ it -- whether it is granted varies by repository and by instruction version.
   local-CI result with real counts, and the exact merge command to run. Leave
   its worktree in place.
 
-**Any criterion fails -> park it (Step 3). Never merge a PR that fails one.**
+**Any criterion fails -> park it (Step 3), unless only the timed deployment holds
+it. Never merge a PR that fails one.**
 
 ## Step 3 -- Park what is not finished
 
