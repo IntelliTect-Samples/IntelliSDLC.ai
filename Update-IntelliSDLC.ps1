@@ -13,11 +13,13 @@
          (%LOCALAPPDATA%\IntelliSDLC.ai, or ~/.local/share/IntelliSDLC.ai);
       2. applies the shared user settings (Sync-SharedSettings.ps1's sync);
       3. updates the Claude Code plugin at user scope and every project scope;
-      4. refreshes the rules copies for Copilot, Codex, Gemini and Grok Build
+      4. copies your personal rules from your private personal-config
+         repository, when gh is signed in and the repository exists;
+      5. refreshes the shared and personal rules copies for every agent
          (Install-GlobalSkills.ps1, from the dedicated clone);
-      5. registers the scheduled task \IntelliSDLC\Update, which runs this
+      6. registers the scheduled task \IntelliSDLC\Update, which runs this
          at logon and once a day, with no window (Windows only);
-      6. writes intellisdlc-stamp.json and appends to intellisdlc-update.log
+      7. writes intellisdlc-stamp.json and appends to intellisdlc-update.log
          in the Claude configuration folder.
 
     Run it once from any clone to install it. After that the scheduled task

@@ -443,6 +443,155 @@ Describe 'Update-PluginInstalls' {
     }
 }
 
+Describe 'Update-PersonalRules' {
+    BeforeAll {
+        # A fake gh on PATH. "gh api user" prints user.out; any other path
+        # prints file.out. A matching .err file goes to stderr with exit 1.
+        function New-FakeGh([string]$Dir) {
+            $bin = Join-Path $Dir 'bin'
+            New-Item -ItemType Directory -Path $bin | Out-Null
+            if ($IsWindows) {
+                Set-Content -LiteralPath (Join-Path $bin 'gh.cmd') -Value @'
+@echo off
+if "%2"=="user" (set f=user) else (set f=file)
+echo %2>> "%~dp0calls.log"
+if exist "%~dp0%f%.err" (type "%~dp0%f%.err" 1>&2 & exit /b 1)
+type "%~dp0%f%.out"
+'@
+            }
+            else {
+                $gh = Join-Path $bin 'gh'
+                [System.IO.File]::WriteAllText($gh, @'
+#!/bin/sh
+d=$(dirname "$0")
+f=file; [ "$2" = user ] && f=user
+echo "$2" >> "$d/calls.log"
+if [ -e "$d/$f.err" ]; then cat "$d/$f.err" >&2; exit 1; fi
+cat "$d/$f.out"
+'@.Replace("`r`n", "`n"))
+                & chmod +x $gh
+            }
+            Set-Content -LiteralPath (Join-Path $bin 'user.out') -Value 'octocat'
+            return $bin
+        }
+
+        function Set-RemoteRules([string]$Text) {
+            # GitHub wraps the Base64 text at 60 characters.
+            $base64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($Text)) -replace '(.{60})', "`$1`n"
+            Set-Content -LiteralPath (Join-Path $bin 'file.out') -Value "base64:$base64"
+        }
+    }
+    BeforeEach {
+        $script:dir = New-TestDir
+        $script:bin = New-FakeGh $dir
+        $script:copy = Join-Path $dir 'home/.intellisdlc/PERSONAL-INSTRUCTIONS.md'
+        $script:savedPath = $env:PATH
+        $env:PATH = $bin + [System.IO.Path]::PathSeparator + $env:PATH
+    }
+    AfterEach { $env:PATH = $savedPath }
+
+    It 'copies the file from the signed-in user''s own repository, unchanged' {
+        $text = "# Mine`
+`
+- Caf$([char]0xE9) $([char]0x2014) use the first computer that is free, then the next one in the list.`
+"
+        Set-RemoteRules $text
+
+        (Update-PersonalRules -Path $copy).Status | Should -Be 'OK'
+
+        [System.IO.File]::ReadAllText($copy) | Should -BeExactly $text
+        Get-Content -LiteralPath (Join-Path $bin 'calls.log') | Should -Contain 'repos/octocat/personal-config/contents/agents/INSTRUCTIONS.md'
+    }
+
+    It 'is skipped when gh is not signed in' {
+        Set-Content -LiteralPath (Join-Path $bin 'user.err') -Value 'To get started with GitHub CLI, please run:  gh auth login'
+
+        $r = Update-PersonalRules -Path $copy
+
+        $r.Status | Should -Be 'Skipped'
+        $r.Detail | Should -Match 'signed out, or offline.*gh auth login'
+        $copy | Should -Not -Exist
+    }
+
+    It 'is skipped when gh is not installed' {
+        Mock -ModuleName MachineUpdate Get-Command { } -ParameterFilter { $Name -eq 'gh' }
+
+        (Update-PersonalRules -Path $copy).Status | Should -Be 'Skipped'
+    }
+
+    It 'is skipped when the user has no personal-config repository' {
+        Set-Content -LiteralPath (Join-Path $bin 'file.err') -Value 'gh: Not Found (HTTP 404)'
+
+        (Update-PersonalRules -Path $copy).Status | Should -Be 'Skipped'
+    }
+
+    It 'fails when GitHub refuses the file for another reason' {
+        Set-Content -LiteralPath (Join-Path $bin 'file.err') -Value 'gh: Bad gateway (HTTP 502)'
+
+        { Update-PersonalRules -Path $copy } | Should -Throw '*HTTP 502*'
+    }
+
+    It 'keeps the earlier copy, and fails, when GitHub sends no text because the file is too large' {
+        Set-RemoteRules 'first'
+        Update-PersonalRules -Path $copy | Out-Null
+        Set-Content -LiteralPath (Join-Path $bin 'file.out') -Value 'none:'
+
+        { Update-PersonalRules -Path $copy } | Should -Throw '*over 1 MB*'
+
+        $copy | Should -Exist
+    }
+
+    It 'keeps the copy where Install-GlobalSkills.ps1 looks for it' {
+        . (Join-Path $PSScriptRoot 'Install-GlobalSkills.ps1')
+        $paths = New-TestPaths $dir
+
+        $paths.PersonalRules | Should -Be ([System.IO.Path]::GetFullPath((Join-Path $paths.HomeDir $script:PersonalSource)))
+    }
+
+    It 'keeps the earlier copy, and fails, when access is lost: <File>' -ForEach @(
+        @{ File = 'user.err' }, @{ File = 'file.err' }
+    ) {
+        Set-RemoteRules 'first'
+        Update-PersonalRules -Path $copy | Out-Null
+        Set-Content -LiteralPath (Join-Path $bin $File) -Value 'gh: Not Found (HTTP 404)'
+
+        { Update-PersonalRules -Path $copy } | Should -Throw '*Kept the earlier copy*'
+
+        Get-Content -Raw -LiteralPath $copy | Should -BeExactly 'first'
+    }
+
+    It 'removes the copy when the file in the repository is empty' {
+        Set-RemoteRules 'first'
+        Update-PersonalRules -Path $copy | Out-Null
+        Set-RemoteRules "`
+"
+
+        (Update-PersonalRules -Path $copy).Status | Should -Be 'OK'
+
+        $copy | Should -Not -Exist
+    }
+}
+
+Describe 'Invoke-MachineUpdate' {
+    It 'still refreshes the shared rules, after the personal ones, when the personal rules fail' {
+        $dir = New-TestDir
+        $paths = New-TestPaths $dir
+        New-Item -ItemType Directory -Path $paths.CloneDir -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $paths.CloneDir 'Install-GlobalSkills.ps1') -Value "'shared rules installed'"
+        Mock -ModuleName MachineUpdate Find-ClaudeCli { }
+        Mock -ModuleName MachineUpdate Register-UpdateTask { [pscustomobject]@{ Status = 'Skipped'; Detail = '' } }
+        Mock -ModuleName MachineUpdate Update-PersonalRules { throw 'no access' }
+
+        $stamp = Invoke-MachineUpdate -Paths $paths -Commit ('a' * 40)
+
+        $names = @($stamp.steps | ForEach-Object { $_.step })
+        $names.IndexOf('personal rules') | Should -BeLessThan $names.IndexOf('rules copies')
+        ($stamp.steps | Where-Object { $_.step -eq 'personal rules' }).status | Should -Be 'Failed'
+        ($stamp.steps | Where-Object { $_.step -eq 'rules copies' }).status | Should -Be 'OK'
+        ($stamp.steps | Where-Object { $_.step -eq 'rules copies' }).detail | Should -Match 'shared rules installed'
+    }
+}
+
 Describe 'The scheduled task' {
     BeforeAll {
         # The task as the updater registered it before issue #649: pwsh itself
