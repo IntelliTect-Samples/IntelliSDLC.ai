@@ -1,6 +1,14 @@
 <!-- IntelliSDLC.ai global rules, part 3 of 3. Every part applies in every repository and folder. -->
-## Commands the User Runs
+## Commands You Run or Hand to the User
 
+- **Run a command yourself when it needs no admin rights.** If you can reach
+  the machine it is for: request the permission through the harness's prompt, or
+  in the chat when the harness has none. Then run it there, because pasting a
+  block is work the user does not need to do. Give the user a block to paste
+  only in these cases, and say which one applies:
+  - the command needs admin rights;
+  - you cannot reach that machine or account;
+  - the command needs input that only the user can type.
 - **Commands to run go in one block.** When the user has to run more than one
   command, give all of them in a single code block they copy once and paste once
   -- never one block per command, even where the harness defaults to that. Make
@@ -16,24 +24,38 @@
   itself, as **A block elevates only its admin steps** below says.
 - **Describe a command; do not show it.** When you need the user's permission
   to run something, or ask whether to run it, describe it in words. The user
-  does not read the code by default. A permission prompt for your own command
-  shows the description you write for that command (in Claude Code, the Bash
-  tool's `description`), so write that description this way too, as far as
-  that field allows. Put the code in a collapsed block
+  decides from the description and rarely reads the code. A permission prompt
+  for your own command shows the description you write for that command (in
+  Claude Code, the `description` of the Bash or PowerShell tool). Write that
+  description this way too, even where the tool asks for a few words. If the
+  harness's prompt shows only the command, write the description in the chat
+  just before you make the call.
+  Example of a tool description: "Checks that last night's update finished,
+  because the report needs its result. Only reads. Reads the update log. Reads
+  the scheduled task. Runs on PC1 as PC1\me, not as admin."
+  In a message, put the code in a collapsed block
   (`<details><summary>Show the code</summary>`, a blank line, the code fence,
   `</details>`) where the surface renders one, and after the description where
   it does not. When the user must paste a block, put the description first and
-  give the code only as the thing to copy. The description:
+  give the code only as the thing to copy.
+  The description, in this order:
+  - says what the command accomplishes, and why the current task needs it;
+  - says whether it only reads, or what it changes;
   - says whether it runs as admin or not, on which machine, and as which account;
-  - gives one bullet per action when it does more than one thing;
+  - gives one bullet per action when it does more than one thing (one short
+    sentence per action where the field holds plain text);
   - lays out each condition, for example "If the key is already there: nothing
     changes. Otherwise: adds it."
-- **A command names its machine and account, and checks them.** Every command
-  handed to the user says which machine and which account it runs as. A block
-  meant for one computer checks both before it changes anything, and throws when
-  `$env:COMPUTERNAME` or the current account
+- **A command names its machine and account, and checks them.** This covers
+  every block the user pastes, and every command you run whose result or effect
+  depends on which computer it runs on. The description says which machine and
+  which account it runs as. The code checks both first, before it changes
+  anything, and throws when `$env:COMPUTERNAME` or the current account
   (`[Security.Principal.WindowsIdentity]::GetCurrent().Name`) is not the one
-  named. This stops a block pasted into the wrong window from running there.
+  named. On Linux or macOS, compare `hostname` and `id -un`, and stop with an
+  error. This stops a command sent to the wrong window or session from running
+  there. Leave the check out of a command you run that is right on any computer,
+  such as a build or `git status`, because there it adds only noise.
 - **A block elevates only its admin steps.** The user runs every block in a
   normal (non-elevated) PowerShell window. A block with admin steps handles
   elevation itself:
@@ -62,6 +84,10 @@
     with `-EncodedCommand`). That process pauses on a `Read-Host` (not
     `-NoExit`) so the user can read it, then exits with its status. The block
     throws if that `ExitCode` is not 0.
+  - Every admin step first checks that it is elevated, with the same `IsInRole`
+    test, and throws when it is not. This check goes inside the code that runs
+    elevated, in every branch here, so an admin step pasted or started without
+    elevation stops before it changes anything.
   - Only the admin steps run elevated, never the whole block, so files the
     user normally owns stay theirs. A file created elevated under
     `C:\ProgramData` becomes read-only to the user. This can mean more than one
