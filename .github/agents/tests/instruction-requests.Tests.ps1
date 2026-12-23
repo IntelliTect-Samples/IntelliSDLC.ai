@@ -137,7 +137,7 @@ Describe 'the route works from every agent (issue #655)' {
     }
 
     It 'keeps private details out of that text''s requests' {
-        $script:Paste | Should -Match 'The form is public, so leave out the names of private projects, people, customers and machines'
+        $script:Paste | Should -Match 'The form is public, so leave out the names of private projects, people, customers and machines, and any private paths, links or content\.'
     }
 }
 
