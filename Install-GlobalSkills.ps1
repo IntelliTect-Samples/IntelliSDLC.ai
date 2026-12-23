@@ -48,6 +48,7 @@
       ~/.copilot/copilot-instructions.md  the file's text, refreshed per run
       ~/.codex/AGENTS.md                  the file's text, refreshed per run
       ~/.gemini/GEMINI.md                 the file's text, refreshed per run
+      ~/.grok/AGENTS.md                   the file's text, refreshed per run (Grok Build)
 
     After a `git pull`, rerun this to refresh the inlined copies.
 
@@ -269,6 +270,7 @@ $script:InstructionTargets = @(
     [pscustomobject]@{ File = '.copilot/copilot-instructions.md'; EngineHome = '.copilot'; Mode = 'Inline' }
     [pscustomobject]@{ File = '.codex/AGENTS.md'; EngineHome = '.codex'; Mode = 'Inline' }
     [pscustomobject]@{ File = '.gemini/GEMINI.md'; EngineHome = '.gemini'; Mode = 'Inline' }
+    [pscustomobject]@{ File = '.grok/AGENTS.md'; EngineHome = '.grok'; Mode = 'Inline' }
 )
 $script:BlockBegin = '<!-- BEGIN IntelliSDLC.ai global instructions -- managed by Install-GlobalSkills.ps1; edits inside this block are overwritten -->'
 $script:BlockEnd = '<!-- END IntelliSDLC.ai global instructions -->'
@@ -390,8 +392,9 @@ function Invoke-GlobalInstall {
     )
 
     $folders = @(Get-SkillFolders -HomeDir $HomeDir)
-    if (-not $folders) {
-        Write-Warning 'No AI engine found in your home folder (looked for .claude, .copilot, .codex, .gemini, .agents). Nothing linked.'
+    # An engine that only takes the rules (Grok Build) still counts.
+    if (-not $folders -and -not @(Get-InstructionFiles -HomeDir $HomeDir)) {
+        Write-Warning 'No AI engine found in your home folder (looked for .claude, .copilot, .codex, .gemini, .grok, .agents). Nothing linked.'
         return
     }
 

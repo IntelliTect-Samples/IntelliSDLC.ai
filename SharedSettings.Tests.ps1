@@ -369,6 +369,16 @@ Describe 'Get-SharedSettingsDrift' {
         $text | Should -Match 'Install-GlobalSkills\.ps1'
     }
 
+    It 'reports a stale copy of the global rules in Grok Build''s file' {
+        Set-InSync
+        New-Item -ItemType Directory (Join-Path $H '.grok') | Out-Null
+        $begin = '<!-- BEGIN IntelliSDLC.ai global instructions -- managed by Install-GlobalSkills.ps1; edits inside this block are overwritten -->'
+        $end = '<!-- END IntelliSDLC.ai global instructions -->'
+        Set-Content (Join-Path $H '.grok/AGENTS.md') "$begin`nold rules`n$end"
+        $text = Get-SharedSettingsDrift -PluginRoot $Root -HomeDir $H -Environment @{}
+        $text | Should -Match ([regex]::Escape('.grok'))
+    }
+
     It 'stays silent about an inlined copy that matches the deployed rules' {
         Set-InSync
         New-Item -ItemType Directory (Join-Path $H '.codex') | Out-Null

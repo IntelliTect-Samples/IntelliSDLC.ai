@@ -181,6 +181,20 @@ Describe 'Invoke-GlobalInstall' {
         Get-Content -Raw $copilotMd | Should -BeLike "*$($script:BlockBegin)*"
     }
 
+    It 'wires the rules for Grok Build on a machine where it is the only engine' {
+        $grokHome = New-TempDir
+        try {
+            New-Item -ItemType Directory (Join-Path $grokHome '.grok') | Out-Null
+
+            Invoke-GlobalInstall -HomeDir $grokHome -Root $PSScriptRoot 6>$null 3>$null
+
+            $grokMd = Join-Path $grokHome '.grok/AGENTS.md'
+            Get-Content -Raw $grokMd | Should -BeLike "*$($script:BlockBegin)*"
+            Get-Content -Raw $grokMd | Should -BeLike '*# IntelliSDLC.ai -- Global Working Rules*'
+        }
+        finally { Remove-TempDir $grokHome }
+    }
+
     It 'removes its own earlier Claude copies once the plugin arrives, and keeps everything of the user''s' {
         Invoke-GlobalInstall -HomeDir $home_ -Root $PSScriptRoot 6>$null
         Set-Content -LiteralPath $claudeMd -Value ("# Mine`nKeep this.`n`n" + (Get-Content -Raw $claudeMd))
@@ -386,7 +400,7 @@ Describe 'Get-InstructionFiles' {
     }
 
     It 'imports into Claude''s CLAUDE.md, and inlines for each other engine present' {
-        foreach ($engine in '.claude', '.copilot', '.codex', '.gemini') { New-Item -ItemType Directory (Join-Path $home_ $engine) | Out-Null }
+        foreach ($engine in '.claude', '.copilot', '.codex', '.gemini', '.grok') { New-Item -ItemType Directory (Join-Path $home_ $engine) | Out-Null }
 
         $files = Get-InstructionFiles -HomeDir $home_ | Sort-Object Path
 
@@ -395,6 +409,7 @@ Describe 'Get-InstructionFiles' {
             (Join-Path $home_ '.codex/AGENTS.md')
             (Join-Path $home_ '.copilot/copilot-instructions.md')
             (Join-Path $home_ '.gemini/GEMINI.md')
+            (Join-Path $home_ '.grok/AGENTS.md')
         )
         ($files | Where-Object Path -like '*CLAUDE.md').Mode | Should -Be 'Import'
         ($files | Where-Object Path -notlike '*CLAUDE.md').Mode | Sort-Object -Unique | Should -Be 'Inline'
