@@ -433,6 +433,16 @@ rules.
 | GitHub access to this repository | The session files an `instruction-request` issue itself |
 | No GitHub access here | The session gives you a link to the filled-in [request form](https://github.com/IntelliTect-Samples/IntelliSDLC.ai/issues/new?template=instruction-request.yml); you submit it |
 
+The route is the same for Claude, ChatGPT, Codex, Copilot, Gemini and Grok: it
+needs only `gh` or a link. A web or phone chat loads no files from your machine
+or repository, so paste this text once into that app's custom instructions:
+
+```text
+If I ask to change my shared IntelliSDLC.ai working rules, or say that you did not follow one: correct the current work first. Then give me a link that opens the filled-in request form, and ask me to submit it. URL-encode each value, and keep the link under 6,000 characters:
+https://github.com/IntelliTect-Samples/IntelliSDLC.ai/issues/new?template=instruction-request.yml&title=<title>&change=<change>&why=<why>&source=<source>
+change: what agents do today, and what to do instead. why: what went wrong. source: whether I asked or you suggest it, and which agent you are. The form is public, so leave out the names of private projects, people, customers and machines, and any private paths, links or content.
+```
+
 This repository is public, so a request leaves out private details. A request
 changes nothing by itself: a session here checks who wrote it, rewrites it
 ([`docs/instruction-writing.md`](docs/instruction-writing.md)), gets it
