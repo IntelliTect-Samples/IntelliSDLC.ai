@@ -29,6 +29,14 @@ BeforeAll {
         }
         return ($lines[$start..($end - 1)]) -join "`n"
     }
+
+    # Whole clauses, not single words: a bare "rollback" or "Needs you" also
+    # matches elsewhere in the section. Line breaks and bold do not matter.
+    function Assert-Clause {
+        param([string]$Text, [string[]]$Clause)
+        $flat = ($Text -replace '\*\*', '') -replace '\s+', ' '
+        foreach ($c in $Clause) { $flat.Contains($c) | Should -BeTrue -Because "the section must say: $c" }
+    }
 }
 
 Describe '<File> makes deployment continuous' -ForEach @(
@@ -37,43 +45,54 @@ Describe '<File> makes deployment continuous' -ForEach @(
 ) {
     BeforeAll { $script:Text = Get-Section -File $File -HeadingPattern 'Deployment\s+Is\s+Continuous' }
 
-    It 'covers the deployment with the approval of the merge, without asking' {
-        $script:Text | Should -Match '(?i)approval\s+to\s+merge\s+also\s+covers\s+the\s+deployment'
-        $script:Text | Should -Match '(?i)without\s+asking'
-        $script:Text | Should -Match '(?i)the\s+user\s+owns\s+or\s+maintains'
+    It 'covers the deployment with the pre-authorization to merge, and gives the reason' {
+        Assert-Clause $script:Text @(
+            'pre-authorization to merge also covers the deployment that follows, in a repository the user owns or maintains.'
+            'Deploy without asking: a live service, a restart or a brief interruption is not a reason to ask, because small, frequent deployments are easier to check and to undo.'
+        )
     }
 
-    It 'says that a live service or a restart is not a reason to ask' {
-        $script:Text | Should -Match '(?i)live\s+service,\s+a\s+restart\s+or\s+a\s+brief\s+interruption\s+is\s+not\s+a\s+reason\s+to\s+ask'
+    It 'lets only the committed instructions or the user make deployment timed, and records it' {
+        Assert-Clause $script:Text @(
+            'Read the `## Deployment` section of'
+            'Deployment is timed only when the repository''s committed instructions, or the user, say that it waits for a time, an event or a person.'
+            '"Deployment is timed: deploy only after the owner approves the release."'
+            'Without such a statement, deployment is continuous.'
+            'If the user asks for timed deployment in one project: add that section there'
+        )
     }
 
     It 'covers a merge that deploys, a separate step, and no documented deployment' {
-        $script:Text | Should -Match '(?i)If\s+the\s+merge\s+deploys\s+by\s+itself:'
-        $script:Text | Should -Match '(?i)If\s+the\s+repository\s+documents\s+a\s+separate\s+deployment\s+step:'
-        $script:Text | Should -Match '(?i)If\s+it\s+documents\s+no\s+deployment:\s+stop\s+after\s+the\s+merge'
+        Assert-Clause $script:Text @(
+            'If the merge deploys by itself: merge, and follow the deployment to its end.'
+            'If the repository documents a separate deployment step: run it after the merge.'
+            'If it documents no deployment: stop after the merge, and do not invent a step.'
+        )
     }
 
-    It 'checks the result, and restores the earlier version when it failed' {
-        $script:Text | Should -Match '(?i)health\s+check'
-        $script:Text | Should -Match '(?i)If\s+it\s+failed:'
-        $script:Text | Should -Match '(?i)rollback'
-        $script:Text | Should -Match '(?i)revert'
+    It 'holds a timed deployment, and asks only when it waits for a person' {
+        Assert-Clause $script:Text @(
+            'Timed: wait for the time, event or person it names.'
+            'If the merge itself deploys: hold the merge until then.'
+            'Otherwise: merge, and hold only the deployment.'
+            'If it waits for a person: list it under Needs you. Otherwise: say in the report what it waits for, and do not ask.'
+        )
     }
 
-    It 'lets only the project''s committed instructions or the user make deployment timed' {
-        $script:Text | Should -Match '(?i)committed\s+instructions,\s+or\s+the\s+user,\s+say\s+that\s+deployment\s+is\s+timed'
-        $script:Text | Should -Match '`## Deployment`'
-        $script:Text | Should -Match '(?i)Without\s+such\s+a\s+statement,\s+deployment\s+is\s+continuous'
+    It 'checks the result, restores the earlier version, and says what to do when it cannot' {
+        Assert-Clause $script:Text @(
+            'Use the repository''s health check, or a short run of what changed.'
+            'If it failed: restore the earlier version, with the repository''s rollback or a PR that reverts the change.'
+            'If you cannot restore it: stop, and list it first under Needs you with what is down.'
+            'Then find the cause, and report the failure, what you restored and the cause.'
+        )
     }
 
-    It 'holds the merge of a timed project only when the merge itself deploys' {
-        $script:Text | Should -Match '(?i)If\s+the\s+merge\s+itself\s+deploys:\s+hold\s+the\s+merge'
-        $script:Text | Should -Match '(?i)Otherwise:\s+merge,\s+and\s+hold\s+only\s+the\s+deployment'
-        $script:Text | Should -Match '(?i)Needs\s+you'
-    }
-
-    It 'does not work around a platform safety check' {
-        $script:Text | Should -Match '(?i)safety\s+check\s+blocks\s+the\s+merge\s+or\s+the\s+deployment:\s+do\s+not\s+work\s+around\s+it'
+    It 'does not work around a block by the platform or the code host' {
+        Assert-Clause $script:Text @(
+            'If the agent platform or the code host blocks the merge or the deployment: do not work around it'
+            'Use its approval prompt, or list the step under Needs you with what blocked it.'
+        )
     }
 }
 
@@ -84,37 +103,55 @@ Describe '<File> makes unit tests in CI a condition of the merge' -ForEach @(
     BeforeAll { $script:Text = Get-Section -File $File -HeadingPattern 'Merging\s+a\s+Finished\s+PR\s+Is\s+Pre-Authorized' }
 
     It 'names the unit tests in the CI gate' {
-        $script:Text | Should -Match '(?i)CI\s+runs\s+the\s+unit\s+tests'
+        $script:Text | Should -Match '(?i)CI\s+(is\s+)?green,?\s+and\s+CI\s+runs\s+the\s+unit\s+tests'
     }
 
     It 'says what to do for each kind of repository without them' {
-        $script:Text | Should -Match '(?i)When\s+CI\s+runs\s+no\s+unit\s+tests'
-        $script:Text | Should -Match '(?i)add\s+them\s+to\s+CI\s+first'
-        $script:Text | Should -Match '(?i)has\s+no\s+unit\s+tests\s+yet:'
-        $script:Text | Should -Match '(?i)holds\s+no\s+code\s+to\s+test'
-        $script:Text | Should -Match '(?i)cannot\s+add\s+them:\s+do\s+not\s+merge'
+        Assert-Clause $script:Text @(
+            'When CI runs no unit tests, or the repository has no CI,'
+            'If the repository has unit tests: add them to CI first, in this PR or in one before it.'
+            'If it has no unit tests yet: add tests for the behavior the PR changes, and run them in CI.'
+            'If it holds no code to test, such as a documentation repository: the checks it has are enough.'
+            'If you cannot add them: do not merge, and list the PR under Needs you.'
+            'In the report, name the CI job that ran the unit tests'
+        )
     }
 
-    It 'still requires the independent review' {
-        $script:Text | Should -Match '(?i)independent\s+review'
+    It 'holds a merge that would deploy a timed project' {
+        Assert-Clause $script:Text 'When the merge would deploy a project whose deployment is timed, hold it as Deployment Is Continuous below says.'
     }
 }
 
 Describe 'every other merge checkpoint carries the rule' {
-    It '<File> <Heading> requires unit tests in CI and points at the canonical rule' -ForEach @(
-        @{ File = '.github/copilot-instructions.md';     Heading = 'Merge\s+Step' }
-        @{ File = '.github/agents/dev-loop.agent.md';    Heading = 'Phase\s+8\b' }
-        @{ File = '.claude/skills/wrap-up/SKILL.md';     Heading = 'Step\s+2\b' }
+    It '<File> requires unit tests in CI, and deploys without asking unless timed' -ForEach @(
+        @{ File = '.github/copilot-instructions.md';  Heading = 'Merge\s+Step' }
+        @{ File = '.github/agents/dev-loop.agent.md'; Heading = 'Phase\s+8\b' }
     ) {
-        $text = Get-Section -File $File -HeadingPattern $Heading
-        $text | Should -Match '(?i)CI\s+runs\s+the\s+unit\s+tests'
-        $text | Should -Match '(?i)\*\*Deployment\s+Is\s+Continuous\*\*'
-        $text | Should -Match '(?i)timed'
+        Assert-Clause (Get-Section -File $File -HeadingPattern $Heading) @(
+            'The gate holds only when CI runs the unit tests'
+            'Deploy after the merge without asking. When the merge would deploy a project whose deployment is timed, hold it.'
+            'See Deployment Is Continuous in `CLAUDE.md`.'
+        )
+    }
+
+    It 'the phase gate checks the unit tests' {
+        Assert-Clause (Get-Section -File '.github/skills/dev-loop-phase-gate/SKILL.md' -HeadingPattern 'After\s+Phase\s+7') `
+            'CI runs the unit tests, or `CLAUDE.md` (Merging a Finished PR Is Pre-Authorized, "When CI runs no unit tests") allows the merge'
+    }
+
+    It '/wrap-up checks the unit tests, holds a timed project, and deploys the rest' {
+        Assert-Clause (Get-Section -File '.claude/skills/wrap-up/SKILL.md' -HeadingPattern 'Step\s+2\b') @(
+            'the CI gate is satisfied -- CI runs the unit tests'
+            'the merge does not deploy a project whose deployment is timed'
+            'Then deploy as Deployment Is Continuous in the shared instructions says'
+        )
     }
 
     It 'the project template has a Deployment section that shows how to opt out' {
-        $text = Get-Section -File '.github/instructions/project.instructions.md.template' -HeadingPattern 'Deployment\s*$'
-        $text | Should -Match '(?i)Deployment\s+is\s+timed:'
-        $text | Should -Match '(?i)leave\s+(it|this\s+section)\s+empty'
+        Assert-Clause (Get-Section -File '.github/instructions/project.instructions.md.template' -HeadingPattern 'Deployment\s*$') @(
+            'Name the health check and the rollback.'
+            'Deployment is timed: deploy only after the owner approves the release.'
+            'Leave this section empty when nothing is deployed.'
+        )
     }
 }
