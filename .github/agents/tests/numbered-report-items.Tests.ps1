@@ -648,12 +648,19 @@ Describe 'The global floor describes a command instead of showing it (issue #628
     }
 
     It 'says what the command accomplishes and why, then whether it only reads (issue #659)' {
-        $script:GlobalDescribe | Should -Match '(?is)what\s+the\s+command\s+accomplishes,\s+and\s+why\s+the\s+current\s+task\s+needs\s+it.*only\s+reads,\s+or\s+what\s+it\s+changes.*admin\s+or\s+not'
+        $script:GlobalDescribe | Should -Match '(?is)what\s+the\s+command\s+accomplishes,\s+and\s+why\s+the\s+current\s+task\s+needs\s+it.*only\s+reads,\s+or\s+what\s+it\s+changes,\s+what\s+can\s+go\s+wrong,\s+and\s+whether\s+the\s+change\s+can\s+be\s+undone;.*admin\s+or\s+not'
         $script:GlobalDescribe | Should -Match '(?is)even\s+where\s+the\s+tool\s+asks\s+for\s+a\s+few\s+words'
         $script:GlobalDescribe | Should -Match '(?is)decides\s+from\s+the\s+description\s+and\s+rarely\s+reads\s+the\s+code'
         # Not every agent's prompt shows a description (Claude Code's does).
-        $script:GlobalDescribe | Should -Match '(?is)prompt\s+shows\s+only\s+the\s+command,\s+write\s+the\s+description\s+in\s+the\s+chat\s+just\s+before'
+        $script:GlobalDescribe | Should -Match '(?is)prompt,\s+button\s+or\s+access\s+request\s+cannot\s+show\s+the\s+whole\s+description:\s+send\s+the\s+whole\s+description\s+in\s+a\s+message\s+just\s+before\s+it'
         $script:GlobalDescribe | Should -Match '(?is)one\s+short\s+sentence\s+per\s+action'
+    }
+
+    It 'covers a run button, a session on a computer and a paste, for a reader who never opens the code (issue #676)' {
+        $flat = $script:GlobalDescribe -replace '\s+', ' '
+        $flat | Should -MatchExactly 'This covers every way to ask: a permission prompt, a "Run it" button, a request to start a session on a computer, and a block to paste\.'
+        $flat | Should -MatchExactly 'Write it so that a reader who never opens the code knows what will happen\. Name the real things it touches, not the commands it calls: "Replaces the stored sign-in that the nightly test uses", not "Runs a script to update a value"\.'
+        $flat | Should -MatchExactly 'A button''s text then says in a few words what will run and where\.'
     }
 
     It 'gives an example that has every part it asks for (issue #659)' {

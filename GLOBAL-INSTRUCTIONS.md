@@ -402,12 +402,18 @@ overwritten.
   itself, as **A block elevates only its admin steps** below says.
 - **Describe a command; do not show it.** When you need the user's permission
   to run something, or ask whether to run it, describe it in words. The user
-  decides from the description and rarely reads the code. A permission prompt
+  decides from the description and rarely reads the code. This covers every way
+  to ask: a permission prompt, a "Run it" button, a request to start a session
+  on a computer, and a block to paste. Write it so that a reader who never opens
+  the code knows what will happen. Name the real things it touches, not the
+  commands it calls: "Replaces the stored sign-in that the nightly test uses",
+  not "Runs a script to update a value". A permission prompt
   for your own command shows the description you write for that command (in
   Claude Code, the `description` of the Bash or PowerShell tool). Write that
   description this way too, even where the tool asks for a few words. If the
-  harness's prompt shows only the command, write the description in the chat
-  just before you make the call.
+  prompt, button or access request cannot show the whole description: send the
+  whole description in a message just before it. A button's text then says in a
+  few words what will run and where.
   Example of a tool description: "Checks that last night's update finished,
   because the report needs its result. Only reads. Runs on PC1 as PC1\me, not
   as admin. Reads the update log. Reads the scheduled task."
@@ -418,7 +424,8 @@ overwritten.
   give the code only as the thing to copy.
   The description, in this order:
   - says what the command accomplishes, and why the current task needs it;
-  - says whether it only reads, or what it changes;
+  - says whether it only reads, or what it changes, what can go wrong, and
+    whether the change can be undone;
   - says whether it runs as admin or not, on which machine, and as which account;
   - gives one bullet per action when it does more than one thing (one short
     sentence per action where the field holds plain text);
