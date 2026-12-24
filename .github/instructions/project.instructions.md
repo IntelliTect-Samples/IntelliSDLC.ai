@@ -173,8 +173,8 @@ hand: `Invoke-Pester -Path (Resolve-Path .\Pull-SDLC.ai.Tests.ps1).Path`.
 
 ## Local CI Fallback
 
-When hosted CI cannot run at all (used-up build minutes, billing block,
-outage), run the checks above on these machines, in this order. The owner set this list
+When hosted CI cannot run at all (used-up build minutes, billing block, outage),
+run the checks above on these machines, in this order. The owner set this list
 (issue #653); it is the standing confirmation that **Where the local run
 happens** in `CLAUDE.md` needs.
 

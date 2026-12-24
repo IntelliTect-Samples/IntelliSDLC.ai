@@ -228,10 +228,10 @@ cannot run at all:
    say so each time. Put it in a numbered Results item of the end-of-turn
    report, and in the PR next to that run's output. The owner asked to hear
    about each use of such a machine.
-4. If neither list names a fallback machine and no developer comment names
-   where to run, or you cannot read the personal list, or every listed machine is
-   blocked: do not merge. List the PR under **Needs you**, with what blocked each
-   machine or the read.
+4. If neither list names a fallback machine and no developer comment names where
+   to run, or the repository lists none and you cannot read the personal list,
+   or every listed machine is blocked: do not merge. List the PR under **Needs
+   you**, with what blocked each machine, or why you could not read the list.
 
 **Stop and ask only when:**
 

@@ -128,10 +128,11 @@ machines in the listed order, and merge on a passing run. Try the next machine
 only when one is blocked: a run that finishes with failures is a failed check.
 Name the machine and paste its output, with real counts, in the PR. Cite the
 error GitHub showed for this PR. Report each use of a machine the list marks as
-report-on-use. If neither list names a machine, or you cannot read the personal
-list, or all are blocked: do not merge, and list the PR under **Needs you**. A
-hosted run that ran and failed is still a stop. A repository that has pulled
-IntelliSDLC.ai states the full rule in its `CLAUDE.md`.
+report-on-use. If neither list names a machine, or the repository lists none and
+you cannot read the personal list, or all are blocked: do not merge, and list
+the PR under **Needs you**. A hosted run that ran and failed is still a stop. A
+repository that has pulled IntelliSDLC.ai states the full rule in its
+`CLAUDE.md`.
 
 **Rebasing needs no approval either** for your own PR or another of the user's
 sessions' PRs; never rebase or push to another author's PR without asking. When

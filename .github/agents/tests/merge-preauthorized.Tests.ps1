@@ -232,10 +232,10 @@ Describe 'the hosted-CI exception names where the local run happens (issue #653)
         $text | Should -Match '(?i)agents/INSTRUCTIONS\.md'
         $text | Should -Match '(?i)<login>/personal-config'
         $text | Should -Match '(?i)read\s+it\s+there\s+if'
-        $text | Should -Match '(?i)do\s+not\s+run\s+a\s+PR\s+from\s+a\s+fork'
+        $text | Should -Match '(?i)do\s+not\s+run\s+a\s+PR\s+from\s+a\s+fork\s+on\s+a\s+machine\s+from\s+either\s+list'
         $text | Should -Match '(?i)executes\s+its\s+code\s+on\s+the\s+user''s\s+computer'
         $text | Should -Match '(?i)fork\s+PR\s+waits\s+for\s+hosted\s+CI'
-        $text | Should -Match '(?i)you\s+cannot\s+read\s+the\s+personal\s+list'
+        $text | Should -Match '(?i)repository\s+lists\s+none\s+and\s+you\s+cannot\s+read\s+the\s+personal\s+list'
     }
 
     It '<Name> carries the personal-rules fallback in its short form (issue #672)' -ForEach @(
@@ -244,10 +244,10 @@ Describe 'the hosted-CI exception names where the local run happens (issue #653)
     ) {
         $text = $script:Sections[$Name]
         $text | Should -Match '(?i)lists\s+none:\s+use\s+the\s+\*\*CI\s+Fallback\*\*\s+list\s+in\s+the\s+user''s\s+personal\s+rules'
-        $text | Should -Match '(?i)do\s+not\s+run\s+a\s+PR\s+from\s+a\s+fork'
+        $text | Should -Match '(?i)do\s+not\s+run\s+a\s+PR\s+from\s+a\s+fork\s+on\s+a\s+machine\s+from\s+either\s+list'
         $text | Should -Match '(?i)executes\s+its\s+code\s+on\s+the\s+user''s\s+computer'
         $text | Should -Match '(?i)fork\s+PR\s+waits\s+for\s+hosted\s+CI'
-        $text | Should -Match '(?i)you\s+cannot\s+read\s+the\s+personal\s+list'
+        $text | Should -Match '(?i)repository\s+lists\s+none\s+and\s+you\s+cannot\s+read\s+the\s+personal\s+list'
     }
 
     It '<Name> accepts the committed personal list as the confirmation (issue #672)' -ForEach @(
