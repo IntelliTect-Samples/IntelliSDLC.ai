@@ -77,6 +77,8 @@ BeforeAll {
     $script:Standalone = Get-Section -Path $script:CopilotIns -HeadingPattern 'Self-Contained\s+Needs-You\s+Items'
     $script:GlobalRep  = Get-Section -Path $script:GlobalIns  -HeadingPattern 'Reporting'
     $script:GlobalRun  = Get-Section -Path $script:GlobalIns  -HeadingPattern 'Commands\s+You\s+Run\s+or\s+Hand\s+to\s+the\s+User'
+    # Its own section, because one session-start output holds one section at most.
+    $script:GlobalRun += "`n" + (Get-Section -Path $script:GlobalIns -HeadingPattern 'Building\s+a\s+Command\s+Block')
 
     # One field-table row, by field name.
     function Get-FieldRow {
@@ -596,11 +598,11 @@ Describe 'The global floor runs a command instead of handing it over (issues #65
     }
 
     It 'runs a command that the user or a rule already approved' {
-        $script:GlobalSelf | Should -MatchExactly '- If the user asked for this command, or a rule here says to do it without asking: run it\.'
+        $script:GlobalSelf | Should -MatchExactly '- If the user asked for this command, or a rule here says to do it without asking: run it\. If no user is present, or you are a subagent: do not run it, and return it as a Needs-you item\.'
     }
 
     It 'otherwise asks once, by prompt, then buttons, then chat, and respects the answer' {
-        $script:GlobalSelf | Should -MatchExactly 'Otherwise ask once: through the harness''s permission prompt; if it has none, with buttons \(see \*\*Offer each Needs-you decision as buttons\*\*\); if it has neither, in the chat\. If the user approves: run it\. If the user declines: do not run it, and do not hand it over\. If no user is present, or you are a subagent: do not run it, and return it as a Needs-you item\.'
+        $script:GlobalSelf | Should -MatchExactly 'Otherwise ask once: through the harness''s permission prompt; if it has none, with buttons \(see \*\*Offer each Needs-you decision as buttons\*\*\); if it has neither, in the chat\. If the user approves: run it\. If the user declines: do not run it, and do not hand it over\.'
     }
 
     It 'moves a secret with a script, and keeps it out of the transcript' {
@@ -648,23 +650,25 @@ Describe 'The global floor describes a command instead of showing it (issue #628
     }
 
     It 'says what the command accomplishes and why, then whether it only reads (issue #659)' {
-        $script:GlobalDescribe | Should -Match '(?is)what\s+the\s+command\s+accomplishes,\s+and\s+why\s+the\s+current\s+task\s+needs\s+it.*only\s+reads,\s+or\s+what\s+it\s+changes,\s+what\s+can\s+go\s+wrong,\s+and\s+whether\s+the\s+change\s+can\s+be\s+undone;.*admin\s+or\s+not'
+        $script:GlobalDescribe | Should -Match '(?is)what\s+the\s+command\s+accomplishes,\s+and\s+why\s+the\s+current\s+task\s+needs\s+it.*only\s+reads\.\s+If\s+it\s+changes\s+something:\s+says\s+what\s+it\s+changes,\s+what\s+can\s+go\s+wrong,\s+and\s+whether\s+it\s+can\s+be\s+undone;.*admin\s+or\s+not'
         $script:GlobalDescribe | Should -Match '(?is)even\s+where\s+the\s+tool\s+asks\s+for\s+a\s+few\s+words'
         $script:GlobalDescribe | Should -Match '(?is)decides\s+from\s+the\s+description\s+and\s+rarely\s+reads\s+the\s+code'
         # Not every agent's prompt shows a description (Claude Code's does).
-        $script:GlobalDescribe | Should -Match '(?is)prompt,\s+button\s+or\s+access\s+request\s+cannot\s+show\s+the\s+whole\s+description:\s+send\s+the\s+whole\s+description\s+in\s+a\s+message\s+just\s+before\s+it'
+        $script:GlobalDescribe | Should -Match '(?is)prompt,\s+question\s+or\s+access\s+request\s+cannot\s+show\s+the\s+whole\s+description:\s+send\s+the\s+whole\s+description\s+in\s+a\s+message\s+just\s+before\s+it'
         $script:GlobalDescribe | Should -Match '(?is)one\s+short\s+sentence\s+per\s+action'
     }
 
     It 'covers a run button, a session on a computer and a paste, for a reader who never opens the code (issue #676)' {
         $flat = $script:GlobalDescribe -replace '\s+', ' '
-        $flat | Should -MatchExactly 'This covers every way to ask: a permission prompt, a "Run it" button, a request to start a session on a computer, and a block to paste\.'
+        $flat | Should -MatchExactly 'This covers every way to ask: a permission prompt, a "Run it" button, a request for access to a computer, and a block to paste\.'
         $flat | Should -MatchExactly 'Write it so that a reader who never opens the code knows what will happen\. Name the real things it touches, not the commands it calls: "Replaces the stored sign-in that the nightly test uses", not "Runs a script to update a value"\.'
-        $flat | Should -MatchExactly 'A button''s text then says in a few words what will run and where\.'
+        $flat | Should -MatchExactly 'With buttons, put the description in the question\. If the prompt'
+        $flat | Should -MatchExactly 'That message also names the computer\. The question then says in a few words what will run and where\.'
     }
 
     It 'gives an example that has every part it asks for (issue #659)' {
         $script:GlobalDescribe | Should -Match '(?is)Example\s+of\s+a\s+tool\s+description:.*because.*Only\s+reads\..*Runs\s+on\s+PC1\s+as\s+PC1\\me,\s+not\s+as\s+admin\.\s+Reads'
+        $script:GlobalDescribe | Should -Match '(?is)Example\s+of\s+a\s+change:\s+"Replaces.*because.*If\s+the\s+new\s+one\s+is\s+wrong.*cannot\s+be\s+restored\.\s+Runs\s+on\s+PC1\s+as\s+PC1\\me,\s+not\s+as\s+admin'
     }
 
     It 'collapses the code, and puts the description first in a block to paste' {

@@ -361,12 +361,12 @@ overwritten.
     Say "I cannot reach it" only after these failed, with the error each one
     gave. A route that waits for the user's approval has not failed.
   - If the user asked for this command, or a rule here says to do it without
-    asking: run it. Otherwise ask once: through the harness's permission prompt;
-    if it has none, with buttons (see **Offer each Needs-you decision as
-    buttons**); if it has neither, in the chat. If the user approves: run it. If
-    the user declines: do not run it, and do not hand it over. If no user is
-    present, or you are a subagent: do not run it, and return it as a Needs-you
-    item.
+    asking: run it. If no user is present, or you are a subagent: do not run it,
+    and return it as a Needs-you item. Otherwise ask once: through the harness's
+    permission prompt; if it has none, with buttons (see **Offer each Needs-you
+    decision as buttons**); if it has neither, in the chat. If the user
+    approves: run it. If the user declines: do not run it, and do not hand it
+    over.
   - If it uses a secret: get approval as above. Then run a script that reads the
     secret where it is stored, or generates it, and passes it straight to its
     destination. Keep the secret out of the chat, the command text and the
@@ -387,36 +387,28 @@ overwritten.
     - it needs admin rights, and the user cannot get or approve the Windows
       prompt from your session;
     - the permission check still refuses it after the user approved it.
-- **Commands to run go in one block.** When the user has to run more than one
-  command, give all of them in a single code block they copy once and paste once
-  -- never one block per command, even where the harness defaults to that. Make
-  it stop at the first failure: wrap it in `& { ... }` with
-  `$ErrorActionPreference = 'Stop'` as its first line (scoped, so nothing leaks
-  into the session), check `$LASTEXITCODE` after each native command and `throw`
-  when it is not 0, and never `exit` from it, which closes the user's window
-  (`set -e` in bash). If the user may not want every command, make it ask before
-  each one: a `Read-Host` confirmation per command, or `Set-PSDebug -Step` with
-  `Set-PSDebug -Off` in a `finally` (step mode also prompts inside every script
-  and function the block calls). If some steps need elevation, it is still one
-  block, pasted into a normal (non-elevated) window: it elevates those steps
-  itself, as **A block elevates only its admin steps** below says.
 - **Describe a command; do not show it.** When you need the user's permission
   to run something, or ask whether to run it, describe it in words. The user
   decides from the description and rarely reads the code. This covers every way
-  to ask: a permission prompt, a "Run it" button, a request to start a session
-  on a computer, and a block to paste. Write it so that a reader who never opens
+  to ask: a permission prompt, a "Run it" button, a request for access to a
+  computer, and a block to paste. Write it so that a reader who never opens
   the code knows what will happen. Name the real things it touches, not the
   commands it calls: "Replaces the stored sign-in that the nightly test uses",
-  not "Runs a script to update a value". A permission prompt
-  for your own command shows the description you write for that command (in
-  Claude Code, the `description` of the Bash or PowerShell tool). Write that
-  description this way too, even where the tool asks for a few words. If the
-  prompt, button or access request cannot show the whole description: send the
-  whole description in a message just before it. A button's text then says in a
-  few words what will run and where.
+  not "Runs a script to update a value". A permission prompt for your own
+  command shows the description you write for that command (in Claude Code, the
+  `description` of the Bash or PowerShell tool). Write that description this way
+  too, even where the tool asks for a few words. With
+  buttons, put the description in the question. If the prompt, question or access
+  request cannot show the whole description: send the whole description in a
+  message just before it. That message also names the computer. The question then
+  says in a few words what will run and where.
   Example of a tool description: "Checks that last night's update finished,
   because the report needs its result. Only reads. Runs on PC1 as PC1\me, not
   as admin. Reads the update log. Reads the scheduled task."
+  Example of a change: "Replaces the stored sign-in that the nightly test uses,
+  because the old one expired and the test fails. If the new one is wrong, the
+  test keeps failing until the next replacement. The old one cannot be restored.
+  Runs on PC1 as PC1\me, not as admin."
   In a message, put the code in a collapsed block
   (`<details><summary>Show the code</summary>`, a blank line, the code fence,
   `</details>`) where the surface renders one, and after the description where
@@ -424,8 +416,8 @@ overwritten.
   give the code only as the thing to copy.
   The description, in this order:
   - says what the command accomplishes, and why the current task needs it;
-  - says whether it only reads, or what it changes, what can go wrong, and
-    whether the change can be undone;
+  - says whether it only reads. If it changes something: says what it changes,
+    what can go wrong, and whether it can be undone;
   - says whether it runs as admin or not, on which machine, and as which account;
   - gives one bullet per action when it does more than one thing (one short
     sentence per action where the field holds plain text);
@@ -451,6 +443,22 @@ overwritten.
   If you cannot: say so, and ask the user which computer to use.
   Example: "I'd like to work in `C:\Repos\app` on PC1, to run the Windows tests
   that this change needs. The access prompt comes next."
+
+## Building a Command Block
+
+- **Commands to run go in one block.** When the user has to run more than one
+  command, give all of them in a single code block they copy once and paste once
+  -- never one block per command, even where the harness defaults to that. Make
+  it stop at the first failure: wrap it in `& { ... }` with
+  `$ErrorActionPreference = 'Stop'` as its first line (scoped, so nothing leaks
+  into the session), check `$LASTEXITCODE` after each native command and `throw`
+  when it is not 0, and never `exit` from it, which closes the user's window
+  (`set -e` in bash). If the user may not want every command, make it ask before
+  each one: a `Read-Host` confirmation per command, or `Set-PSDebug -Step` with
+  `Set-PSDebug -Off` in a `finally` (step mode also prompts inside every script
+  and function the block calls). If some steps need elevation, it is still one
+  block, pasted into a normal (non-elevated) window: it elevates those steps
+  itself, as **A block elevates only its admin steps** below says.
 - **A block elevates only its admin steps.** The user runs every block in a
   normal (non-elevated) PowerShell window. A block with admin steps handles
   elevation itself:

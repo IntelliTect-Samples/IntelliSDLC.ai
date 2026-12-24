@@ -1,4 +1,4 @@
-<!-- IntelliSDLC.ai global rules, part 1 of 6. Every part applies in every repository and folder. -->
+<!-- IntelliSDLC.ai global rules, part 1 of 5. Every part applies in every repository and folder. -->
 # IntelliSDLC.ai -- Global Working Rules
 
 These rules apply in **every repository and every folder**, on every machine where
