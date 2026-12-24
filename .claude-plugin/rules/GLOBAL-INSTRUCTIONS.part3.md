@@ -1,4 +1,4 @@
-<!-- IntelliSDLC.ai global rules, part 3 of 6. Every part applies in every repository and folder. -->
+<!-- IntelliSDLC.ai global rules, part 3 of 5. Every part applies in every repository and folder. -->
 ## Reporting
 
 - **Surface assumptions.** When you continue without the user and resolve an
