@@ -805,7 +805,7 @@ without the user, or state "None".
 | **Results** | The list of what was done or found, one item per outcome, numbered `R1`, `R2`, ... per **Numbering Report Items** below. This is not the **Result display**: that field is the single captured output and is not numbered. |
 | **Assumptions** | Every assumption you made while proceeding without the user (autopilot / unattended), each with what you assumed and the resulting decision, so they can be reviewed and corrected. **Always present in every `task_complete` summary** -- state "None" when you made no autonomous assumptions (see **Surfacing Assumptions**). Numbered per **Numbering Report Items** below. |
 | **Closed** | Every `N` item the user answered since the last end-of-turn report, under its same `N` number, placed just above **Needs you**: what was decided, the answer, and what you did with it, in one sentence. An item that stops needing the user without an answer (withdrawn or overtaken) moves here too, with the reason. List each item here once, in the first report after it closes, and then drop it. This keeps **Needs you** a list of open items only. Omit when no item was answered or withdrawn. |
-| **Needs you** | Every decision, question, approval, or command the user must act on, each one written to stand on its own per **Self-Contained Needs-You Items** below: what is being decided and why, the options, the recommendation, and how to answer. Numbered per **Numbering Report Items** below. Omit when nothing needs the user. |
+| **Needs you** | Every decision, question, approval, or command the user must act on, each one written to stand on its own per **Self-Contained Needs-You Items** below: what is being decided and why, the current state, the options with their risks and whether each can be undone, the recommendation, and how to answer. Numbered per **Numbering Report Items** below. Omit when nothing needs the user. |
 | **Evidence (local)** | Clickable `file:///` URL to the entry-point file at `.evidence/<phase-id>/evidence.md` (printed by `Publish-Evidence.ps1`). Required when Phase 5b ran. |
 | **Evidence (PR)** | Link to the PR comment containing the captured runtime artifact, or to the CI-artifact URL for files larger than 25 MB. Required when Phase 5b ran and the PR exists. |
 | **Questions** | The answer to every question the user asked since the last end-of-turn report, numbered `Q1`, `Q2`, ... Each item opens with a short quote of the question, then gives the answer. Answer each question once, so the bottom of each report holds only new answers; do not repeat it in later reports. When an answer leads to work, that work also gets an `N` item if it needs the user, or an `A` item if you go ahead without them. This is the **last section of the report**, because the user reads a report from the bottom up. Omit when the user asked nothing. |
@@ -851,8 +851,8 @@ Example:
   - **N2.** How long an `app auth` token should last: the issue did not say,
     so the change kept the existing 3600s (1 hour) default. Options: **1** keep
     1 hour; **2** shorten to 15 minutes -- more refreshes, but a leaked token
-    is usable for less time. Recommend **1** until a security requirement asks
-    for shorter. Your answer settles the default before the next release.
+    is usable for less time. Either can be changed in a later release.
+    Recommend **1** until a security requirement asks for shorter. Your answer settles the default before the next release.
     Reply `N2: 1` or `N2: 2`.
 - **Evidence (local)**: file:///D:/Git/repo/.evidence/phase-5b-20260101T000000Z/evidence.md
 - **Evidence (PR)**: https://github.com/owner/repo/pull/57#issuecomment-1234567
@@ -940,14 +940,24 @@ link may accompany the explanation, but it never replaces it.
 Each item carries:
 
 1. **What is being decided, and why it needs the user**, in plain words: what
-   the issue, PR or change is about, and why the session cannot settle it
-   alone.
-2. **The options**, each with what it does or what it changes. For an action
-   the user must take themselves, the exact command or steps.
+   the thing is, what it is for and how it stands today, with exact names; why
+   the decision came up; and why the session cannot settle it alone.
+2. **The options**, each with what it does or what it changes, what it can cost
+   or break, and whether it can be undone. For an action the user must take
+   themselves, the exact command or steps.
 3. **The recommendation and why**, when there is one.
 4. **What the answer unblocks, and how to answer** -- e.g. "reply `N3: 2`"; or,
    when the harness shows clickable choices, a note that its buttons follow (see
    **Offer each Needs-you decision as buttons** in `GLOBAL-INSTRUCTIONS.md`).
+
+**Put the whole item in the message, also beside a card or buttons.** The fields
+of a card are too short for the facts, so an item split between a card and a
+message loses them. If the app asks for a short message, or asks you not to
+repeat a card: shorten the other sections, and keep every part of the item. If
+you pass on an item from another agent or thread: send every part, not a
+summary, because the user may read only your message. If a part is missing from
+an item you write or pass on: look it up, or ask the agent that knows, before
+you send it. If you cannot get it: say in the item what is unknown.
 
 **Write each Needs-you and Questions item as if the user has not read Results,
 Assumptions or Closed.** The user reads a report from the bottom up and often
@@ -991,8 +1001,8 @@ Self-contained:
   token stored as a repository secret has expired, and only a maintainer can
   issue a new one. Options: **1** renew it -- create a token with package-write
   scope, then run `gh secret set REGISTRY_TOKEN --repo owner/repo` and paste it
-  when prompted; **2** turn the nightly publish off until someone renews it.
-  Recommend **1**: it takes a few minutes and keeps the nightly feed current.
+  when prompted; **2** turn the nightly publish off until someone renews it,
+  so users get no new builds until then. Both can be undone. Recommend **1**: it takes a few minutes and keeps the nightly feed current.
   Unblocks tonight's publish. Reply `N2: 1` once the secret is set, or `N2: 2`.
 ```
 

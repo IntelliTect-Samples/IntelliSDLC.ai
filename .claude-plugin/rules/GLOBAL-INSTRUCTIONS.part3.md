@@ -1,4 +1,4 @@
-<!-- IntelliSDLC.ai global rules, part 3 of 4. Every part applies in every repository and folder. -->
+<!-- IntelliSDLC.ai global rules, part 3 of 5. Every part applies in every repository and folder. -->
 ## Reporting
 
 - **Surface assumptions.** When you continue without the user and resolve an
@@ -24,11 +24,13 @@
   - **Assumptions**:
     - **A1.** Only Safari 17 and later matter, so older versions are untested.
   - **Needs you**:
-    - **N1.** The library that writes the export files needs a paid license
-      from 1 March, and only you can buy it. Options: **1** buy it for $99 a
-      year; **2** use the free library, which cannot write PDF files. Recommend
-      **1**, because customers export PDF files. Your answer decides which
-      library the next release ships. Reply `N1: 1` or `N1: 2`.
+    - **N1.** Which library writes the export files after 1 March? The app uses
+      ExportKit on a free trial, which ends then, and only you can buy the
+      license. Options: **1** buy it for $99 a year, which you can cancel at each
+      renewal; **2** move to the free library, which cannot write PDF files, and
+      which a later release can undo. Recommend **1**, because customers export
+      PDF files. Your answer decides which library the next release ships.
+      Reply `N1: 1` or `N1: 2`.
   - **Questions**:
     - **Q1.** "Does export work offline?" Yes. It runs in the browser.
   ```
@@ -41,14 +43,28 @@
 - **Every Needs-you item stands on its own.** The user must decide from the item
   alone, without scrolling back, opening an issue, or searching. Write it, and
   every `Q` item, as if the user has not read Results, Assumptions or Closed:
-  never point to them, and restate any fact from them that the item needs. Give what is
-  being decided and why it needs them, in plain words (a number, issue/PR
-  reference or label is not context; a link never replaces the explanation);
-  the options and what each does, with the exact command for anything they must
-  run; your recommendation and why; what the answer unblocks and how to answer
-  ("reply N3: 2", or its buttons -- next bullet). A re-listed item repeats its
-  full explanation every time -- never "unchanged" or "see above". Short, but
-  complete. This too applies to every end-of-turn report.
+  never point to them, and restate any fact from them that the item needs. A
+  re-listed item repeats its full explanation every time -- never "unchanged" or
+  "see above". Short, but complete. This too applies to every end-of-turn
+  report. Give, in plain words:
+  - what the thing is, what it is for and how it stands today, with exact names
+    (a number, issue/PR reference or label is not context; a link never replaces
+    the explanation);
+  - what is being decided, why it came up and why it needs the user;
+  - the options and what each does, what each can cost or break, and whether it
+    can be undone, with the exact command for anything they must run;
+  - your recommendation and why;
+  - what the answer unblocks and how to answer ("reply N3: 2", or its buttons --
+    see **Offer each Needs-you decision as buttons**).
+- **Put the whole Needs-you item in the message, also beside a card or buttons.**
+  The fields of a card are too short for the facts, so an item split between a
+  card and a message loses them. If the app asks for a short message, or asks
+  you not to repeat a card: shorten the other sections, and keep every part of
+  the item. If you pass on an item from another agent or thread: send every
+  part, not a summary, because the user may read only your message. If a part is
+  missing from an item you write or pass on: look it up, or ask the agent that
+  knows, before you send it. If you cannot get it: say in the item what is
+  unknown.
 - **Keep one topic in one item.** When a result or an assumption leads to
   something the user must decide or do, write it once, as the `N` item, with
   the facts behind it, and leave out the separate `R` or `A` item, because a
@@ -93,39 +109,3 @@
   recommendation in every Needs-you item, stay. Do not apply it to code,
   commands or quoted output. Do not apply it to text a person publishes or
   sends as their own: that text keeps the person's own style.
-
-## Requesting a Change to These Rules
-
-Any session, in any project, chat or agent, can ask for a change to these
-shared rules. File the request in `IntelliTect-Samples/IntelliSDLC.ai`, because
-a fix made there reaches every project. An edit to a local or generated copy is
-overwritten.
-
-- **Know when to file.** If the user asks for a change to these rules, or says
-  that a session did not follow one: correct the current work, then file. If
-  you find a gap yourself: suggest the change in your report, and file it when
-  the user agrees. If the rule fits only one project: put it in that project's
-  own instruction file instead. If it fits only one person: follow **Personal
-  rules** above. The rule in **Repositories you do not own**
-  still applies: ask before filing when the user does not maintain
-  IntelliSDLC.ai.
-- **Leave private details out**, because that repository is public. Describe
-  the situation in general terms, without the names of private projects,
-  people, customers or machines, and without private paths, links or content.
-  Reword a user's quote that holds any of them. Before you send, search the
-  title and body for the current project, repository, owner and machine names,
-  because a public post cannot be recalled. If one appears: reword it.
-- **Give three parts:** `Change` (what agents do today, and what to do
-  instead), `Why` (what went wrong), and `Source` (whether the user asked or
-  you suggest it, and which agent in which kind of session). If an open
-  `instruction-request` issue already covers it: comment there instead.
-- **Send it with GitHub access:**
-  `gh api repos/IntelliTect-Samples/IntelliSDLC.ai/issues -f 'title=<title>' -F 'body=@<file>' -f 'labels[]=instruction-request'`.
-  If the session's repository scope refuses it and a tool can attach a
-  repository (`add_repo` in a Claude cloud session): attach it and retry once.
-- **If you cannot read or file issues there, give the user a link** that opens the filled-in form, and ask
-  them to submit it. URL-encode each value, and keep the link under 6,000
-  characters, because GitHub rejects a long one:
-  `https://github.com/IntelliTect-Samples/IntelliSDLC.ai/issues/new?template=instruction-request.yml&title=<title>&change=<change>&why=<why>&source=<source>`.
-- **Report it.** List the filed issue's link and its text under Results, or the unsubmitted
-  form's link under Needs you.
