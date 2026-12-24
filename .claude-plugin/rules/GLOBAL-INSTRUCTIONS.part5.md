@@ -1,14 +1,30 @@
 <!-- IntelliSDLC.ai global rules, part 5 of 5. Every part applies in every repository and folder. -->
 ## Commands You Run or Hand to the User
 
-- **Run a command yourself when it needs no admin rights.** If you can reach
-  the machine it is for: request the permission through the harness's prompt, or
-  in the chat when the harness has none. Then run it there, because pasting a
-  block is work the user does not need to do. Give the user a block to paste
-  only in these cases, and say which one applies:
-  - the command needs admin rights;
-  - you cannot reach that machine or account;
-  - the command needs input that only the user can type.
+- **Run a command yourself; ask the user to paste one only as a last resort**,
+  because copying text between windows costs the user time and invites mistakes.
+  - Try every route to the computer before you say that you cannot reach it:
+    this session, a connected computer or a remote session on it, SSH, or
+    another agent's session that runs there.
+  - If the user's request or these rules already approve the command: run it.
+    Otherwise: ask through the harness's permission prompt, or with buttons
+    (see **Offer each Needs-you decision as buttons**), or in the chat when the
+    harness has neither. Run it once the user approves.
+  - If it uses a secret: get the same approval, then run it as a script that
+    passes the secret straight to its destination and never prints it. A secret
+    alone is not a reason to hand the command over.
+  - If it needs admin rights: start it yourself, elevated as **A block elevates
+    only its admin steps** says, so that the user only approves the Windows
+    prompt.
+  - If a safety check refuses it: do not look for another way to run it. Ask the
+    user to approve it, and try once more.
+  Give the user a block to paste only in these cases. Say which one applies, and
+  what you tried:
+  - no route reaches that computer or account;
+  - the command needs input that only the user can type, such as a password;
+  - it needs admin rights, and the user cannot get or approve the Windows prompt
+    from your session;
+  - a safety check still refuses it after the user approved it.
 - **Commands to run go in one block.** When the user has to run more than one
   command, give all of them in a single code block they copy once and paste once
   -- never one block per command, even where the harness defaults to that. Make

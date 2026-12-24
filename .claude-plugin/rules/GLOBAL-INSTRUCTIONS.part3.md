@@ -64,7 +64,9 @@
   part, not a summary, because the user may read only your message. If a part is
   missing from an item you write or pass on: look it up, or ask the agent that
   knows, before you send it. If you cannot get it: say in the item what is
-  unknown.
+  unknown. If an item you pass on asks the user to paste a command: check first
+  whether you or another agent can run it, as **Run a command yourself** says.
+  Pass on the paste only when one of the cases there applies.
 - **Keep one topic in one item.** When a result or an assumption leads to
   something the user must decide or do, write it once, as the `N` item, with
   the facts behind it, and leave out the separate `R` or `A` item, because a
@@ -82,9 +84,11 @@
   item number (`N3`) in the question. Put the recommended option first, with
   "(Recommended)" in its label. Ask up to four questions in one dialog, and the
   next four in a new dialog after each dialog is answered. Use buttons only for a
-  choice between two and four options; an item that is a command to run, a
-  typed value, or more than four options stays text only. Each question stands
-  on its own, because the dialog can hide the report.
+  choice between two and four options. Whether to run a command that you can run
+  is such a choice: offer "Run it" and "Do not run it". An item that is a
+  command only the user can run, a typed value, or more than four options stays
+  text only. Each question stands on its own, because the dialog can hide the
+  report.
 - **Keep the text list, and respect a typed or skipped answer.** Keep the
   numbered Needs-you list in the report text too, as the record, and so the user
   can still reply by item number in chat. Never ask the user to type an option

@@ -577,23 +577,43 @@ Describe 'The global floor gives commands to run in one block (issue #606)' {
     }
 }
 
-Describe 'The global floor runs a non-admin command instead of handing it over (issue #659)' {
+Describe 'The global floor runs a command instead of handing it over (issues #659, #676)' {
 
     BeforeAll {
-        $script:GlobalSelf = Get-Bullet -Text $script:GlobalRun -LeadIn 'Run a command yourself when it needs no admin rights'
+        $script:GlobalSelf = (Get-Bullet -Text $script:GlobalRun -LeadIn 'Run a command yourself; ask the user to paste one only as a last resort') -replace '\s+', ' '
     }
 
-    It 'asks for the permission and runs it on a machine it can reach, and says why' {
-        $script:GlobalSelf | Should -Match '(?is)If\s+you\s+can\s+reach\s+the\s+machine\s+it\s+is\s+for:\s+request\s+the\s+permission\s+through\s+the\s+harness''s\s+prompt'
-        $script:GlobalSelf | Should -Match '(?is)in\s+the\s+chat\s+when\s+the\s+harness\s+has\s+none\.\s+Then\s+run\s+it'
-        $script:GlobalSelf | Should -Match '(?is)because\s+pasting'
+    It 'says why pasting is the last resort' {
+        $script:GlobalSelf | Should -MatchExactly 'last resort\*\*, because copying text between windows costs the user time'
     }
 
-    It 'hands over a block only for elevation, no access, or input only the user can type, and says which' {
-        $script:GlobalSelf | Should -Match '(?is)only\s+in\s+these\s+cases,\s+and\s+say\s+which\s+one\s+applies'
-        $script:GlobalSelf | Should -Match '(?is)the\s+command\s+needs\s+admin\s+rights;'
-        $script:GlobalSelf | Should -Match '(?is)cannot\s+reach\s+that\s+machine\s+or\s+account'
-        $script:GlobalSelf | Should -Match '(?is)input\s+that\s+only\s+the\s+user\s+can\s+type'
+    It 'tries every route to the computer before it calls the computer unreachable' {
+        $script:GlobalSelf | Should -MatchExactly '- Try every route to the computer before you say that you cannot reach it: this session, a connected computer or a remote session on it, SSH, or another agent''s session that runs there\.'
+    }
+
+    It 'runs an approved command, and otherwise asks by prompt, buttons or chat, then runs it' {
+        $script:GlobalSelf | Should -MatchExactly '- If the user''s request or these rules already approve the command: run it\. Otherwise: ask through the harness''s permission prompt, or with buttons \(see \*\*Offer each Needs-you decision as buttons\*\*\), or in the chat when the harness has neither\. Run it once the user approves\.'
+    }
+
+    It 'does not hand a command over because it uses a secret, and never prints the secret' {
+        $script:GlobalSelf | Should -MatchExactly '- If it uses a secret: get the same approval, then run it as a script that passes the secret straight to its destination and never prints it\. A secret alone is not a reason to hand the command over\.'
+    }
+
+    It 'starts an admin command itself, so the user only approves the Windows prompt' {
+        $script:GlobalSelf | Should -MatchExactly '- If it needs admin rights: start it yourself, elevated as \*\*A block elevates only its admin steps\*\* says, so that the user only approves the Windows prompt\.'
+    }
+
+    It 'does not work around a safety check that refuses the command' {
+        $script:GlobalSelf | Should -MatchExactly '- If a safety check refuses it: do not look for another way to run it\. Ask the user to approve it, and try once more\.'
+    }
+
+    It 'hands over a block only in four cases, and says which one and what it tried' {
+        $script:GlobalSelf | Should -MatchExactly 'Give the user a block to paste only in these cases\. Say which one applies, and what you tried: - no route reaches that computer or account; - the command needs input that only the user can type, such as a password; - it needs admin rights, and the user cannot get or approve the Windows prompt from your session; - a safety check still refuses it after the user approved it\.'
+    }
+
+    It 'checks a paste request from another agent before it passes the request on' {
+        $whole = (Get-Bullet -Text (Get-Content -Raw (Join-Path $PSScriptRoot '../../../GLOBAL-INSTRUCTIONS.md')) -LeadIn 'Put the whole Needs-you item in the message') -replace '\s+', ' '
+        $whole | Should -MatchExactly '\. If an item you pass on asks the user to paste a command: check first whether you or another agent can run it, as \*\*Run a command yourself\*\* says\. Pass on the paste only when one of the cases there applies\.'
     }
 }
 

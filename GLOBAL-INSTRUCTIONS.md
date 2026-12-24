@@ -261,7 +261,9 @@ block handed to the user to paste is interactive by definition.
   part, not a summary, because the user may read only your message. If a part is
   missing from an item you write or pass on: look it up, or ask the agent that
   knows, before you send it. If you cannot get it: say in the item what is
-  unknown.
+  unknown. If an item you pass on asks the user to paste a command: check first
+  whether you or another agent can run it, as **Run a command yourself** says.
+  Pass on the paste only when one of the cases there applies.
 - **Keep one topic in one item.** When a result or an assumption leads to
   something the user must decide or do, write it once, as the `N` item, with
   the facts behind it, and leave out the separate `R` or `A` item, because a
@@ -279,9 +281,11 @@ block handed to the user to paste is interactive by definition.
   item number (`N3`) in the question. Put the recommended option first, with
   "(Recommended)" in its label. Ask up to four questions in one dialog, and the
   next four in a new dialog after each dialog is answered. Use buttons only for a
-  choice between two and four options; an item that is a command to run, a
-  typed value, or more than four options stays text only. Each question stands
-  on its own, because the dialog can hide the report.
+  choice between two and four options. Whether to run a command that you can run
+  is such a choice: offer "Run it" and "Do not run it". An item that is a
+  command only the user can run, a typed value, or more than four options stays
+  text only. Each question stands on its own, because the dialog can hide the
+  report.
 - **Keep the text list, and respect a typed or skipped answer.** Keep the
   numbered Needs-you list in the report text too, as the record, and so the user
   can still reply by item number in chat. Never ask the user to type an option
@@ -345,14 +349,30 @@ overwritten.
 
 ## Commands You Run or Hand to the User
 
-- **Run a command yourself when it needs no admin rights.** If you can reach
-  the machine it is for: request the permission through the harness's prompt, or
-  in the chat when the harness has none. Then run it there, because pasting a
-  block is work the user does not need to do. Give the user a block to paste
-  only in these cases, and say which one applies:
-  - the command needs admin rights;
-  - you cannot reach that machine or account;
-  - the command needs input that only the user can type.
+- **Run a command yourself; ask the user to paste one only as a last resort**,
+  because copying text between windows costs the user time and invites mistakes.
+  - Try every route to the computer before you say that you cannot reach it:
+    this session, a connected computer or a remote session on it, SSH, or
+    another agent's session that runs there.
+  - If the user's request or these rules already approve the command: run it.
+    Otherwise: ask through the harness's permission prompt, or with buttons
+    (see **Offer each Needs-you decision as buttons**), or in the chat when the
+    harness has neither. Run it once the user approves.
+  - If it uses a secret: get the same approval, then run it as a script that
+    passes the secret straight to its destination and never prints it. A secret
+    alone is not a reason to hand the command over.
+  - If it needs admin rights: start it yourself, elevated as **A block elevates
+    only its admin steps** says, so that the user only approves the Windows
+    prompt.
+  - If a safety check refuses it: do not look for another way to run it. Ask the
+    user to approve it, and try once more.
+  Give the user a block to paste only in these cases. Say which one applies, and
+  what you tried:
+  - no route reaches that computer or account;
+  - the command needs input that only the user can type, such as a password;
+  - it needs admin rights, and the user cannot get or approve the Windows prompt
+    from your session;
+  - a safety check still refuses it after the user approved it.
 - **Commands to run go in one block.** When the user has to run more than one
   command, give all of them in a single code block they copy once and paste once
   -- never one block per command, even where the harness defaults to that. Make
