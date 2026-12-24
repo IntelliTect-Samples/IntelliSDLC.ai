@@ -189,13 +189,14 @@ that ran the unit tests, or say which of these cases applied, so that the user
 can see the condition was checked.
 
 **Hosted CI that cannot run is not "CI red".** When hosted CI cannot run at all
-(billing block, quota, outage), a recorded local run of the same checks
+(used-up build minutes, billing block, outage), a recorded local run of the same checks
 satisfies the CI gate -- provided the repository's switch to local CI is
 developer-confirmed and recorded, and the PR carries the local runner's output
 with real counts pasted in. The developer confirms the switch once; a session does not
 decide it on its own. The confirmation must be verifiable by any
 session or reviewer -- a linked, timestamped developer comment cited in the PR,
-or the repository's own committed instructions or config. A personal or
+the repository's own committed instructions or config, or the **CI Fallback**
+list in the user's personal rules (below). A personal or
 session-local memory note does not count. While a repository is on local CI,
 hosted CI is rechecked daily and the repository switches back as soon as it
 works; that belongs to the shared local-CI runner and is not implemented by hand
@@ -205,9 +206,15 @@ pre-existing on `main`.
 
 **Where the local run happens -- the fallback machines.** A repository names
 its fallback machines, in order, in the **Local CI Fallback** section of its
-`.github/instructions/project.instructions.md`. That committed list is the
-developer's standing confirmation, so a session does not ask again each time
-hosted CI cannot run. When hosted CI cannot run at all:
+`.github/instructions/project.instructions.md`. If it lists none: use the
+**CI Fallback** section of the user's personal rules, which is
+`agents/INSTRUCTIONS.md` in the private GitHub repository
+`<login>/personal-config`. Read it there if the session did not load it. Either
+committed list is the developer's standing confirmation, so a session does not
+ask again each time hosted CI cannot run. Use these machines only for a PR that
+the user or one of the user's sessions wrote, because the run executes the PR's
+code on the user's computer. For any other PR: wait for hosted CI. When hosted
+CI cannot run at all:
 
 1. Run the same checks on the first listed machine. If it is blocked, try the
    next one, in the listed order. A machine is blocked when the run cannot
@@ -221,7 +228,7 @@ hosted CI cannot run. When hosted CI cannot run at all:
    say so each time. Put it in a numbered Results item of the end-of-turn
    report, and in the PR next to that run's output. The owner asked to hear
    about each use of such a machine.
-4. If the repository lists no fallback machine and no developer comment names
+4. If neither list names a fallback machine and no developer comment names
    where to run, or every listed machine is blocked: do not merge. List the PR
    under **Needs you**, with what blocked each machine.
 

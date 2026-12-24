@@ -173,7 +173,7 @@ Describe 'the hosted-CI exception names where the local run happens (issue #653)
         $text | Should -Match '(?i)finishes\s+with\s+failures\s+is\s+a\s+failed\s+check'
         $text | Should -Match '(?i)report-on-use'
         $text | Should -Match '(?i)name\s+the\s+machine'
-        $text | Should -Match '(?i)(no\s+machine\s+is\s+listed|lists\s+no\s+fallback\s+machine)'
+        $text | Should -Match '(?i)(neither\s+list\s+names\s+a\s+machine|neither\s+list\s+names\s+a\s+fallback\s+machine)'
         $text | Should -Match '(?i)no\s+developer\s+comment\s+names\s+where\s+to\s+run'
         $text | Should -Match '(?i)(all\s+are|every\s+listed\s+machine\s+is)\s+blocked'
         $text | Should -Match '(?i)do\s+not\s+merge'
@@ -215,10 +215,41 @@ Describe 'the hosted-CI exception names where the local run happens (issue #653)
         $text | Should -Match '(?i)real\s+counts'
         $text | Should -Match '(?i)cite\s+the\s+error\s+GitHub\s+showed'
         $text | Should -Match '(?i)report-on-use'
-        $text | Should -Match '(?i)no\s+machine\s+is\s+listed'
+        $text | Should -Match '(?i)neither\s+list\s+names\s+a\s+machine'
         $text | Should -Match '(?i)do\s+not\s+merge'
         $text | Should -Match '(?i)Needs\s+you'
         $text | Should -Match '(?i)ran\s+and\s+failed\s+is\s+still\s+a\s+stop'
+    }
+
+    It '<File> falls back to the list in the user''s personal rules (issue #672)' -ForEach @(
+        @{ File = 'CLAUDE.md'; Heading = 'Merging\s+a\s+Finished\s+PR' }
+        @{ File = 'GLOBAL-INSTRUCTIONS.md'; Heading = 'Merging\s+a\s+Finished\s+PR' }
+    ) {
+        $text = Get-Section -Path (Join-Path $script:RepoRoot $File) -HeadingPattern $Heading
+        $text | Should -Match '(?i)used-up\s+build\s+minutes'
+        $text | Should -Match '(?i)lists?\s+none:\s+use\s+the\s+\*\*CI\s+Fallback\*\*'
+        $text | Should -Match '(?i)user''s\s+personal\s+rules'
+        $text | Should -Match '(?i)agents/INSTRUCTIONS\.md'
+        $text | Should -Match '(?i)<login>/personal-config'
+        $text | Should -Match '(?i)read\s+it\s+there\s+if'
+        $text | Should -Match '(?i)only\s+(for\s+)?a\s+PR\s+that\s+the\s+user\s+or\s+one\s+of\s+the\s+user''s\s+sessions\s+wrote'
+        $text | Should -Match '(?i)any\s+other\s+PR'
+        $text | Should -Match '(?i)wait(s)?\s+for\s+hosted\s+CI'
+    }
+
+    It '<Name> carries the personal-rules fallback in its short form (issue #672)' -ForEach @(
+        @{ Name = 'copilot-instructions.md Merge Step' }
+        @{ Name = 'dev-loop.agent.md Phase 8' }
+    ) {
+        $text = $script:Sections[$Name]
+        $text | Should -Match '(?i)lists\s+none:\s+use\s+the\s+\*\*CI\s+Fallback\*\*\s+list\s+in\s+the\s+user''s\s+personal\s+rules'
+        $text | Should -Match '(?i)only\s+a\s+PR\s+that\s+the\s+user\s+or\s+one\s+of\s+the\s+user''s\s+sessions\s+wrote'
+    }
+
+    It 'the template and the README say where the personal list goes (issue #672)' {
+        $template = Get-Section -Path (Join-Path $script:RepoRoot '.github/instructions/project.instructions.md.template') -HeadingPattern 'Local\s+CI\s+Fallback'
+        $template | Should -Match '(?i)\*\*CI\s+Fallback\*\*\s+list\s+in\s+the\s+user''s\s+personal\s+rules'
+        Get-Content -LiteralPath (Join-Path $script:RepoRoot 'README.md') -Raw | Should -Match '(?i)\*\*CI\s+Fallback\*\*\s+section'
     }
 
     It 'the project.instructions.md template has a Local CI Fallback section for the machine list' {

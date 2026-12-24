@@ -116,13 +116,17 @@ do not merge, and list the PR under **Needs you**. In the report, name the CI jo
 that ran the unit tests, or say which of these cases applied, so that the user
 can see the condition was checked.
 
-**When hosted CI cannot run at all** (billing block, quota, outage), run the
-same checks on the fallback machines that the repository's committed
-instructions list. Try them in the listed order, and merge on a passing run.
+**When hosted CI cannot run at all** (used-up build minutes, billing block,
+outage), run the same checks on the fallback machines that the repository's
+committed instructions list. If they list none: use the **CI Fallback** list in
+the user's personal rules (`agents/INSTRUCTIONS.md` in
+`<login>/personal-config`; read it there if it is not loaded). Run only a PR
+that the user or one of the user's sessions wrote, because the run executes its
+code on the user's computer; any other PR waits for hosted CI. Try the machines in the listed order, and merge on a passing run.
 Try the next machine only when one is blocked: a run that finishes with
 failures is a failed check. Name the machine and paste its output, with real
 counts, in the PR. Cite the error GitHub showed for this PR. Report each use of
-a machine the list marks as report-on-use. If no machine is listed, or all are
+a machine the list marks as report-on-use. If neither list names a machine, or all are
 blocked: do not merge, and list the PR under **Needs you**. A hosted run that
 ran and failed is still a stop. A repository that has pulled IntelliSDLC.ai
 states the full rule in its `CLAUDE.md`.

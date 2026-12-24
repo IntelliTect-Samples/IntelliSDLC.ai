@@ -677,13 +677,15 @@ Never merge with unresolved review threads. **Hosted CI that cannot run is not
 checks satisfies the gate, provided the switch to local CI is
 developer-confirmed and recorded and the PR carries the runner's output with
 real counts. The confirmation must be verifiable by any session or reviewer -- a
-linked, timestamped developer comment cited in the PR, or the repository's own
-committed instructions or config; a personal or session-local memory note does
+linked, timestamped developer comment cited in the PR, the repository's own
+committed instructions or config, or the user's personal rules; a personal or session-local memory note does
 not count. When hosted CI cannot run, run the checks on the **fallback machines** that
-`project.instructions.md` lists under **Local CI Fallback**. Try them in the
+`project.instructions.md` lists under **Local CI Fallback**. If it lists none:
+use the **CI Fallback** list in the user's personal rules. Run only a PR that the
+user or one of the user's sessions wrote there. Try the machines in the
 listed order; a run that finishes with failures is a failed check, not a
 blocked machine. Name the machine in the PR. Report each use of a machine
-marked report-on-use. If no machine is listed and no developer comment names
+marked report-on-use. If neither list names a machine and no developer comment names
 where to run, or all are blocked: do not merge, and list the PR under **Needs
 you**. See **Where the local run happens** in `CLAUDE.md`. While on local CI, hosted CI is rechecked daily and the repository
 switches back as soon as it works -- the shared local-CI runner's job, not
