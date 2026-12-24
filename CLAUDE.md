@@ -189,20 +189,19 @@ that ran the unit tests, or say which of these cases applied, so that the user
 can see the condition was checked.
 
 **Hosted CI that cannot run is not "CI red".** When hosted CI cannot run at all
-(used-up build minutes, billing block, outage), a recorded local run of the same checks
-satisfies the CI gate -- provided the repository's switch to local CI is
+(used-up build minutes, billing block, outage), a recorded local run of the same
+checks satisfies the CI gate -- provided the repository's switch to local CI is
 developer-confirmed and recorded, and the PR carries the local runner's output
-with real counts pasted in. The developer confirms the switch once; a session does not
-decide it on its own. The confirmation must be verifiable by any
+with real counts pasted in. The developer confirms the switch once; a session
+does not decide it on its own. The confirmation must be verifiable by any
 session or reviewer -- a linked, timestamped developer comment cited in the PR,
 the repository's own committed instructions or config, or the **CI Fallback**
-list in the user's personal rules (below). A personal or
-session-local memory note does not count. While a repository is on local CI,
-hosted CI is rechecked daily and the repository switches back as soon as it
-works; that belongs to the shared local-CI runner and is not implemented by hand
-in a session. If hosted CI ran and failed, that is still a hard stop
--- unless the identical failure is shown, with evidence in the PR, to be
-pre-existing on `main`.
+list in the user's personal rules (below). A personal or session-local memory
+note does not count. While a repository is on local CI, hosted CI is rechecked
+daily and the repository switches back as soon as it works; that belongs to the
+shared local-CI runner and is not implemented by hand in a session. If hosted CI
+ran and failed, that is still a hard stop -- unless the identical failure is
+shown, with evidence in the PR, to be pre-existing on `main`.
 
 **Where the local run happens -- the fallback machines.** A repository names
 its fallback machines, in order, in the **Local CI Fallback** section of its
