@@ -196,24 +196,25 @@ with real counts pasted in. The developer confirms the switch once; a session
 does not decide it on its own. The confirmation must be verifiable by any
 session or reviewer -- a linked, timestamped developer comment cited in the PR,
 the repository's own committed instructions or config, or the **CI Fallback**
-list in the user's personal rules (below). A personal or session-local memory
-note does not count. While a repository is on local CI, hosted CI is rechecked
-daily and the repository switches back as soon as it works; that belongs to the
-shared local-CI runner and is not implemented by hand in a session. If hosted CI
-ran and failed, that is still a hard stop -- unless the identical failure is
-shown, with evidence in the PR, to be pre-existing on `main`.
+list in the user's personal rules, which is committed and which the user's
+sessions can read (below). A personal or session-local memory note does not
+count. While a repository is on local CI, hosted CI is rechecked daily and the
+repository switches back as soon as it works; that belongs to the shared
+local-CI runner and is not implemented by hand in a session. If hosted CI ran
+and failed, that is still a hard stop -- unless the identical failure is shown,
+with evidence in the PR, to be pre-existing on `main`.
 
-**Where the local run happens -- the fallback machines.** A repository names
-its fallback machines, in order, in the **Local CI Fallback** section of its
-`.github/instructions/project.instructions.md`. If it lists none: use the
-**CI Fallback** section of the user's personal rules, which is
+**Where the local run happens -- the fallback machines.** A repository names its
+fallback machines, in order, in the **Local CI Fallback** section of its
+`.github/instructions/project.instructions.md`. If it lists none: use the **CI
+Fallback** section of the user's personal rules, which is
 `agents/INSTRUCTIONS.md` in the private GitHub repository
 `<login>/personal-config`. Read it there if the session did not load it. Either
-committed list is the developer's standing confirmation, so a session does not
-ask again each time hosted CI cannot run. Use these machines only for a PR that
-the user or one of the user's sessions wrote, because the run executes the PR's
-code on the user's computer. For any other PR: wait for hosted CI. When hosted
-CI cannot run at all:
+list is committed, so it is the developer's standing confirmation, and a session
+does not ask again each time hosted CI cannot run. Do not run a PR from a fork
+on a machine from either list: anyone can open one, and the run executes its
+code on the user's computer. A fork PR waits for hosted CI. When hosted CI
+cannot run at all:
 
 1. Run the same checks on the first listed machine. If it is blocked, try the
    next one, in the listed order. A machine is blocked when the run cannot
@@ -228,8 +229,9 @@ CI cannot run at all:
    report, and in the PR next to that run's output. The owner asked to hear
    about each use of such a machine.
 4. If neither list names a fallback machine and no developer comment names
-   where to run, or every listed machine is blocked: do not merge. List the PR
-   under **Needs you**, with what blocked each machine.
+   where to run, or you cannot read the personal list, or every listed machine is
+   blocked: do not merge. List the PR under **Needs you**, with what blocked each
+   machine or the read.
 
 **Stop and ask only when:**
 

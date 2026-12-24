@@ -342,8 +342,8 @@ current.
 
 A rule that fits only you, such as which of your computers to use first, or
 which ones run the CI checks when hosted CI cannot (a **CI Fallback** section,
-machines in order), does not belong in these shared, public rules. Keep it in a private repository of
-your own:
+machines in order), does not belong in these shared, public rules. Keep it in a
+private repository of your own:
 
 1. Create a private GitHub repository named `personal-config` in your own
    account. The updater looks for that name, so there is nothing to configure.

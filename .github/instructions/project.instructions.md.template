@@ -77,13 +77,13 @@ secrets file required for run, etc.), document them here.
 
 <!--
 Where to run the CI checks when hosted CI cannot run at all (used-up build
-minutes, billing block, outage). List the machines in the order to try them. Mark a machine
-"report-on-use" when the owner wants to hear each time it was used. This
-committed list is the standing developer confirmation that the shared
-"Hosted CI that cannot run is not CI red" rule needs; see **Where the local
-run happens** in CLAUDE.md. Leave the list empty to have sessions use the
-**CI Fallback** list in the user's personal rules, or stop and ask when that
-has none.
+minutes, billing block, outage). List the machines in the order to try them.
+Mark a machine "report-on-use" when the owner wants to hear each time it was
+used. This committed list is the standing developer confirmation that the shared
+"Hosted CI that cannot run is not CI red" rule needs; see **Where the local run
+happens** in CLAUDE.md. Leave the list empty to have sessions use the **CI
+Fallback** list in the user's personal rules, or stop and ask when that has
+none.
 
 1. <first machine> -- <how to reach it, the command that runs the checks>
 2. <second machine> -- <how to reach it, the command that runs the checks> -- report-on-use
