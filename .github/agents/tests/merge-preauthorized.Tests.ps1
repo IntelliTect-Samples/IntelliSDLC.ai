@@ -232,9 +232,10 @@ Describe 'the hosted-CI exception names where the local run happens (issue #653)
         $text | Should -Match '(?i)agents/INSTRUCTIONS\.md'
         $text | Should -Match '(?i)<login>/personal-config'
         $text | Should -Match '(?i)read\s+it\s+there\s+if'
-        $text | Should -Match '(?i)only\s+(for\s+)?a\s+PR\s+that\s+the\s+user\s+or\s+one\s+of\s+the\s+user''s\s+sessions\s+wrote'
-        $text | Should -Match '(?i)any\s+other\s+PR'
-        $text | Should -Match '(?i)wait(s)?\s+for\s+hosted\s+CI'
+        $text | Should -Match '(?i)do\s+not\s+run\s+a\s+PR\s+from\s+a\s+fork'
+        $text | Should -Match '(?i)executes\s+its\s+code\s+on\s+the\s+user''s\s+computer'
+        $text | Should -Match '(?i)fork\s+PR\s+waits\s+for\s+hosted\s+CI'
+        $text | Should -Match '(?i)you\s+cannot\s+read\s+the\s+personal\s+list'
     }
 
     It '<Name> carries the personal-rules fallback in its short form (issue #672)' -ForEach @(
@@ -243,12 +244,28 @@ Describe 'the hosted-CI exception names where the local run happens (issue #653)
     ) {
         $text = $script:Sections[$Name]
         $text | Should -Match '(?i)lists\s+none:\s+use\s+the\s+\*\*CI\s+Fallback\*\*\s+list\s+in\s+the\s+user''s\s+personal\s+rules'
-        $text | Should -Match '(?i)only\s+a\s+PR\s+that\s+the\s+user\s+or\s+one\s+of\s+the\s+user''s\s+sessions\s+wrote'
+        $text | Should -Match '(?i)do\s+not\s+run\s+a\s+PR\s+from\s+a\s+fork'
+        $text | Should -Match '(?i)executes\s+its\s+code\s+on\s+the\s+user''s\s+computer'
+        $text | Should -Match '(?i)fork\s+PR\s+waits\s+for\s+hosted\s+CI'
+        $text | Should -Match '(?i)you\s+cannot\s+read\s+the\s+personal\s+list'
+    }
+
+    It '<Name> accepts the committed personal list as the confirmation (issue #672)' -ForEach @(
+        @{ Name = 'CLAUDE.md merge section' }
+        @{ Name = 'copilot-instructions.md Merge Step' }
+        @{ Name = 'dev-loop.agent.md Phase 8' }
+    ) {
+        $script:Sections[$Name] | Should -Match '(?i)personal\s+rules,\s+which\s+is\s+committed\s+and\s+which\s+the\s+user''s\s+sessions\s+can\s+read'
+    }
+
+    It 'CLAUDE.md treats either list as the standing confirmation (issue #672)' {
+        $script:Sections['CLAUDE.md merge section'] | Should -Match '(?i)either\s+list\s+is\s+committed,\s+so\s+it\s+is\s+the\s+developer''s\s+standing\s+confirmation'
     }
 
     It 'the template and the README say where the personal list goes (issue #672)' {
         $template = Get-Section -Path (Join-Path $script:RepoRoot '.github/instructions/project.instructions.md.template') -HeadingPattern 'Local\s+CI\s+Fallback'
         $template | Should -Match '(?i)\*\*CI\s+Fallback\*\*\s+list\s+in\s+the\s+user''s\s+personal\s+rules'
+        $template | Should -Match '(?i)stop\s+and\s+ask\s+when\s+that\s+has\s+none'
         Get-Content -LiteralPath (Join-Path $script:RepoRoot 'README.md') -Raw | Should -Match '(?i)\*\*CI\s+Fallback\*\*\s+section'
     }
 
