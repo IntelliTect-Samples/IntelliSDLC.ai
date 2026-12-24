@@ -848,12 +848,15 @@ Example:
   - **N1.** Whether `app auth` may refresh an expired token: you answered yes,
     once per request, and the change now refreshes it once.
 - **Needs you**:
-  - **N2.** How long an `app auth` token should last: the issue did not say,
-    so the change kept the existing 3600s (1 hour) default. Options: **1** keep
-    1 hour; **2** shorten to 15 minutes -- more refreshes, but a leaked token
-    is usable for less time. Either can be changed in a later release.
-    Recommend **1** until a security requirement asks for shorter. Your answer settles the default before the next release.
-    Reply `N2: 1` or `N2: 2`.
+  - **N2.** How long should a sign-in token from `app auth` last? `app auth` is
+    the new command that signs a user in, and its token lets them work without
+    signing in again. The issue did not give a lifetime, and how much risk to
+    accept is your choice. Today it is 1 hour (3600s), the existing default.
+    Options: **1** keep 1 hour, so a leaked token works for up to an hour;
+    **2** shorten to 15 minutes, which limits a leak but refreshes more often. A
+    later release can change either. Recommend **1** until a security
+    requirement asks for shorter. Your answer settles the default for the next
+    release. Reply `N2: 1` or `N2: 2`.
 - **Evidence (local)**: file:///D:/Git/repo/.evidence/phase-5b-20260101T000000Z/evidence.md
 - **Evidence (PR)**: https://github.com/owner/repo/pull/57#issuecomment-1234567
 - **Questions**:
@@ -1002,8 +1005,9 @@ Self-contained:
   issue a new one. Options: **1** renew it -- create a token with package-write
   scope, then run `gh secret set REGISTRY_TOKEN --repo owner/repo` and paste it
   when prompted; **2** turn the nightly publish off until someone renews it,
-  so users get no new builds until then. Both can be undone. Recommend **1**: it takes a few minutes and keeps the nightly feed current.
-  Unblocks tonight's publish. Reply `N2: 1` once the secret is set, or `N2: 2`.
+  so users get no new builds until then. Both can be undone, and neither costs
+  money. Recommend **1**: it takes a few minutes and keeps the nightly feed
+  current. Unblocks tonight's publish. Reply `N2: 1` once the secret is set, or `N2: 2`.
 ```
 
 ##### PR Summary Formatting
