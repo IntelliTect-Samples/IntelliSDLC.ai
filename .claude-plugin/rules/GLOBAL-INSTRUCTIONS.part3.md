@@ -1,4 +1,4 @@
-<!-- IntelliSDLC.ai global rules, part 3 of 5. Every part applies in every repository and folder. -->
+<!-- IntelliSDLC.ai global rules, part 3 of 6. Every part applies in every repository and folder. -->
 ## Reporting
 
 - **Surface assumptions.** When you continue without the user and resolve an
@@ -85,10 +85,10 @@
   "(Recommended)" in its label. Ask up to four questions in one dialog, and the
   next four in a new dialog after each dialog is answered. Use buttons only for a
   choice between two and four options. Whether to run a command that you can run
-  is such a choice: offer "Run it" and "Do not run it". An item that is a
-  command only the user can run, a typed value, or more than four options stays
-  text only. Each question stands on its own, because the dialog can hide the
-  report.
+  is such a choice: offer "Run it (Recommended)" and "Do not run it". An item
+  that is a command only the user can run, a typed value, or more than four
+  options stays text only. Each question stands on its own, because the dialog
+  can hide the report.
 - **Keep the text list, and respect a typed or skipped answer.** Keep the
   numbered Needs-you list in the report text too, as the record, and so the user
   can still reply by item number in chat. Never ask the user to type an option

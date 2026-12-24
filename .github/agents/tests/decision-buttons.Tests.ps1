@@ -107,7 +107,7 @@ Describe 'the global floor: offer each Needs-you decision as buttons (issue #622
     # "A command to run stays text only" ruled out the run button the owner
     # asked for, so agents handed over a block to paste instead.
     It 'offers a command the agent can run as buttons (issue #676)' {
-        $script:AskFlat | Should -MatchExactly '\. Whether to run a command that you can run is such a choice: offer "Run it" and "Do not run it"\.'
+        $script:AskFlat | Should -MatchExactly '\. Whether to run a command that you can run is such a choice: offer "Run it \(Recommended\)" and "Do not run it"\.'
         $script:AskFlat | Should -Not -Match 'a command to run, a typed value'
     }
 
