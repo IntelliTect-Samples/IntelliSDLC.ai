@@ -471,9 +471,10 @@ autonomous assumptions.
 - **Needs you** -- every decision, question, approval, or command the user must
   act on, each one self-contained: what is being decided and why it needs the
   user, in plain words (a number, issue/PR reference or label is not context,
-  and a link never replaces the explanation); the options and what each does,
-  with the exact command for anything the user must run; the recommendation
-  and why; what the answer unblocks and how to answer (`N3: 2`, or a note that
+  and a link never replaces the explanation); how the thing stands today, with
+  exact names; the options and what each does, what each can cost or break, and
+  whether it can be undone, with the exact command for anything the user must
+  run; the recommendation and why; what the answer unblocks and how to answer (`N3: 2`, or a note that
   its buttons follow where the harness shows clickable choices). Omit when
   nothing needs the user.
 - **Evidence (local)** -- clickable `file:///` URL to
@@ -517,7 +518,10 @@ fits.
 alone, without scrolling back, opening an issue, or searching. A re-listed item
 repeats its full explanation every time -- never "unchanged", "see above", or
 the number plus a terse label. Like the numbering, this binds every
-end-of-turn report, whatever its layout. See **Self-Contained Needs-You Items**.
+end-of-turn report, whatever its layout. A card or buttons do not replace the
+item: the message still carries every part, also when the app asks for a short
+message. An item passed on from another agent or thread keeps every part too.
+See **Self-Contained Needs-You Items**.
 
 **Keep one topic in one item**: when a result or an assumption leads to
 something the user must decide or do, write it once, as the `N` item, with the

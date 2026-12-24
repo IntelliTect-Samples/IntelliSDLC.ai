@@ -221,11 +221,13 @@ block handed to the user to paste is interactive by definition.
   - **Assumptions**:
     - **A1.** Only Safari 17 and later matter, so older versions are untested.
   - **Needs you**:
-    - **N1.** The library that writes the export files needs a paid license
-      from 1 March, and only you can buy it. Options: **1** buy it for $99 a
-      year; **2** use the free library, which cannot write PDF files. Recommend
-      **1**, because customers export PDF files. Your answer decides which
-      library the next release ships. Reply `N1: 1` or `N1: 2`.
+    - **N1.** Which library writes the export files after 1 March? The app uses
+      ExportKit on a free trial, which ends then, and only you can buy the
+      license. Options: **1** buy it for $99 a year, which you can cancel at each
+      renewal; **2** move to the free library, which cannot write PDF files, and
+      which a later release can undo. Recommend **1**, because customers export
+      PDF files. Your answer decides which library the next release ships.
+      Reply `N1: 1` or `N1: 2`.
   - **Questions**:
     - **Q1.** "Does export work offline?" Yes. It runs in the browser.
   ```
@@ -238,14 +240,28 @@ block handed to the user to paste is interactive by definition.
 - **Every Needs-you item stands on its own.** The user must decide from the item
   alone, without scrolling back, opening an issue, or searching. Write it, and
   every `Q` item, as if the user has not read Results, Assumptions or Closed:
-  never point to them, and restate any fact from them that the item needs. Give what is
-  being decided and why it needs them, in plain words (a number, issue/PR
-  reference or label is not context; a link never replaces the explanation);
-  the options and what each does, with the exact command for anything they must
-  run; your recommendation and why; what the answer unblocks and how to answer
-  ("reply N3: 2", or its buttons -- next bullet). A re-listed item repeats its
-  full explanation every time -- never "unchanged" or "see above". Short, but
-  complete. This too applies to every end-of-turn report.
+  never point to them, and restate any fact from them that the item needs. A
+  re-listed item repeats its full explanation every time -- never "unchanged" or
+  "see above". Short, but complete. This too applies to every end-of-turn
+  report. Give, in plain words:
+  - what the thing is, what it is for and how it stands today, with exact names
+    (a number, issue/PR reference or label is not context; a link never replaces
+    the explanation);
+  - what is being decided, why it came up and why it needs the user;
+  - the options and what each does, what each can cost or break, and whether it
+    can be undone, with the exact command for anything they must run;
+  - your recommendation and why;
+  - what the answer unblocks and how to answer ("reply N3: 2", or its buttons --
+    see **Offer each Needs-you decision as buttons**).
+- **Put the whole Needs-you item in the message, also beside a card or buttons.**
+  The fields of a card are too short for the facts, so an item split between a
+  card and a message loses them. If the app asks for a short message, or asks
+  you not to repeat a card: shorten the other sections, and keep every part of
+  the item. If you pass on an item from another agent or thread: send every
+  part, not a summary, because the user may read only your message. If a part is
+  missing from an item you write or pass on: look it up, or ask the agent that
+  knows, before you send it. If you cannot get it: say in the item what is
+  unknown.
 - **Keep one topic in one item.** When a result or an assumption leads to
   something the user must decide or do, write it once, as the `N` item, with
   the facts behind it, and leave out the separate `R` or `A` item, because a

@@ -146,7 +146,7 @@ Describe 'every rule that says how to answer points at the buttons (issue #622)'
 
     It 'the global Needs-you bullet' {
         $needs = Get-Flat (Get-Bullet -Text $script:Reporting -LeadIn 'Every Needs-you item stands on its own')
-        $needs | Should -MatchExactly '\("reply N3: 2", or its buttons -- next bullet\)'
+        $needs | Should -MatchExactly '\("reply N3: 2", or its buttons -- see \*\*Offer each Needs-you decision as buttons\*\*\)'
     }
 
     It 'the canonical Self-Contained Needs-You Items section' {

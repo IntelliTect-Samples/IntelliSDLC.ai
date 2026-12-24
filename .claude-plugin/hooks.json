@@ -22,6 +22,10 @@
           },
           {
             "type": "command",
+            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/rules/GLOBAL-INSTRUCTIONS.part5.md\""
+          },
+          {
+            "type": "command",
             "command": "pwsh -NoProfile -NonInteractive -File \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/hooks/Show-SharedSettingsDrift.ps1\"",
             "timeout": 30
           },
