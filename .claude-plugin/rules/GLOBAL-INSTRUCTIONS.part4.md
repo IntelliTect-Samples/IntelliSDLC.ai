@@ -1,4 +1,4 @@
-<!-- IntelliSDLC.ai global rules, part 4 of 5. Every part applies in every repository and folder. -->
+<!-- IntelliSDLC.ai global rules, part 4 of 6. Every part applies in every repository and folder. -->
 ## Requesting a Change to These Rules
 
 Any session, in any project, chat or agent, can ask for a change to these

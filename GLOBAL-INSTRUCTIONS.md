@@ -282,10 +282,10 @@ block handed to the user to paste is interactive by definition.
   "(Recommended)" in its label. Ask up to four questions in one dialog, and the
   next four in a new dialog after each dialog is answered. Use buttons only for a
   choice between two and four options. Whether to run a command that you can run
-  is such a choice: offer "Run it" and "Do not run it". An item that is a
-  command only the user can run, a typed value, or more than four options stays
-  text only. Each question stands on its own, because the dialog can hide the
-  report.
+  is such a choice: offer "Run it (Recommended)" and "Do not run it". An item
+  that is a command only the user can run, a typed value, or more than four
+  options stays text only. Each question stands on its own, because the dialog
+  can hide the report.
 - **Keep the text list, and respect a typed or skipped answer.** Keep the
   numbered Needs-you list in the report text too, as the record, and so the user
   can still reply by item number in chat. Never ask the user to type an option
@@ -351,28 +351,39 @@ overwritten.
 
 - **Run a command yourself; ask the user to paste one only as a last resort**,
   because copying text between windows costs the user time and invites mistakes.
-  - Try every route to the computer before you say that you cannot reach it:
-    this session, a connected computer or a remote session on it, SSH, or
-    another agent's session that runs there.
-  - If the user's request or these rules already approve the command: run it.
-    Otherwise: ask through the harness's permission prompt, or with buttons
-    (see **Offer each Needs-you decision as buttons**), or in the chat when the
-    harness has neither. Run it once the user approves.
-  - If it uses a secret: get the same approval, then run it as a script that
-    passes the secret straight to its destination and never prints it. A secret
-    alone is not a reason to hand the command over.
-  - If it needs admin rights: start it yourself, elevated as **A block elevates
-    only its admin steps** says, so that the user only approves the Windows
-    prompt.
-  - If a safety check refuses it: do not look for another way to run it. Ask the
-    user to approve it, and try once more.
+  - Try to reach the computer before you say that you cannot. List the user's
+    computers if a tool can. Then try each route you have:
+    - this session;
+    - a connected computer, or a remote session on it;
+    - SSH;
+    - a session or thread that you can start or message, and that can reach it.
+      A chat with no command tool of its own still has this route.
+    Say "I cannot reach it" only after these failed, with the error each one
+    gave. A route that waits for the user's approval has not failed.
+  - If the user asked for this command, or a rule here says to do it without
+    asking: run it. Otherwise ask once: through the harness's permission prompt;
+    if it has none, with buttons (see **Offer each Needs-you decision as
+    buttons**); if it has neither, in the chat. If the user approves: run it. If
+    the user declines: do not run it, and do not hand it over.
+  - If it uses a secret: get approval as above. Then run a script that reads the
+    secret where it is stored, or generates it, and passes it straight to its
+    destination. Keep the secret out of the chat, the command text and the
+    output, because transcripts keep them. A secret that a script can read is
+    not a reason to hand the command over.
+  - If it needs admin rights on Windows: start it yourself, elevated as **A block
+    elevates only its admin steps** says, so that the user only approves the
+    Windows prompt. Your session cannot answer a console question: if sudo is
+    off, ask the user in the chat, and leave out the pause.
+  - If the harness's permission check refuses it: do not send it by another
+    route or agent, because a refusal is not an unreachable computer. Tell the
+    user what refused it and why, and ask them to approve it. Then try once more.
   Give the user a block to paste only in these cases. Say which one applies, and
   what you tried:
   - no route reaches that computer or account;
   - the command needs input that only the user can type, such as a password;
   - it needs admin rights, and the user cannot get or approve the Windows prompt
     from your session;
-  - a safety check still refuses it after the user approved it.
+  - the permission check still refuses it after the user approved it.
 - **Commands to run go in one block.** When the user has to run more than one
   command, give all of them in a single code block they copy once and paste once
   -- never one block per command, even where the harness defaults to that. Make

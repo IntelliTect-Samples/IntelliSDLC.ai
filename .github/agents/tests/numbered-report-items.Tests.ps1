@@ -587,28 +587,36 @@ Describe 'The global floor runs a command instead of handing it over (issues #65
         $script:GlobalSelf | Should -MatchExactly 'last resort\*\*, because copying text between windows costs the user time'
     }
 
-    It 'tries every route to the computer before it calls the computer unreachable' {
-        $script:GlobalSelf | Should -MatchExactly '- Try every route to the computer before you say that you cannot reach it: this session, a connected computer or a remote session on it, SSH, or another agent''s session that runs there\.'
+    It 'tries each route to the computer first' {
+        $script:GlobalSelf | Should -MatchExactly '- Try to reach the computer before you say that you cannot\. List the user''s computers if a tool can\. Then try each route you have: - this session; - a connected computer, or a remote session on it; - SSH; - a session or thread that you can start or message, and that can reach it\. A chat with no command tool of its own still has this route\.'
     }
 
-    It 'runs an approved command, and otherwise asks by prompt, buttons or chat, then runs it' {
-        $script:GlobalSelf | Should -MatchExactly '- If the user''s request or these rules already approve the command: run it\. Otherwise: ask through the harness''s permission prompt, or with buttons \(see \*\*Offer each Needs-you decision as buttons\*\*\), or in the chat when the harness has neither\. Run it once the user approves\.'
+    It 'calls a computer unreachable only with the errors, and not while an approval is waiting' {
+        $script:GlobalSelf | Should -MatchExactly 'Say "I cannot reach it" only after these failed, with the error each one gave\. A route that waits for the user''s approval has not failed\.'
     }
 
-    It 'does not hand a command over because it uses a secret, and never prints the secret' {
-        $script:GlobalSelf | Should -MatchExactly '- If it uses a secret: get the same approval, then run it as a script that passes the secret straight to its destination and never prints it\. A secret alone is not a reason to hand the command over\.'
+    It 'runs a command that the user or a rule already approved' {
+        $script:GlobalSelf | Should -MatchExactly '- If the user asked for this command, or a rule here says to do it without asking: run it\.'
     }
 
-    It 'starts an admin command itself, so the user only approves the Windows prompt' {
-        $script:GlobalSelf | Should -MatchExactly '- If it needs admin rights: start it yourself, elevated as \*\*A block elevates only its admin steps\*\* says, so that the user only approves the Windows prompt\.'
+    It 'otherwise asks once, by prompt, then buttons, then chat, and respects the answer' {
+        $script:GlobalSelf | Should -MatchExactly 'Otherwise ask once: through the harness''s permission prompt; if it has none, with buttons \(see \*\*Offer each Needs-you decision as buttons\*\*\); if it has neither, in the chat\. If the user approves: run it\. If the user declines: do not run it, and do not hand it over\.'
     }
 
-    It 'does not work around a safety check that refuses the command' {
-        $script:GlobalSelf | Should -MatchExactly '- If a safety check refuses it: do not look for another way to run it\. Ask the user to approve it, and try once more\.'
+    It 'moves a secret with a script, and keeps it out of the transcript' {
+        $script:GlobalSelf | Should -MatchExactly '- If it uses a secret: get approval as above\. Then run a script that reads the secret where it is stored, or generates it, and passes it straight to its destination\. Keep the secret out of the chat, the command text and the output, because transcripts keep them\. A secret that a script can read is not a reason to hand the command over\.'
+    }
+
+    It 'starts an admin command itself, without a console question' {
+        $script:GlobalSelf | Should -MatchExactly '- If it needs admin rights on Windows: start it yourself, elevated as \*\*A block elevates only its admin steps\*\* says, so that the user only approves the Windows prompt\. Your session cannot answer a console question: if sudo is off, ask the user in the chat, and leave out the pause\.'
+    }
+
+    It 'does not work around a permission check that refuses the command' {
+        $script:GlobalSelf | Should -MatchExactly '- If the harness''s permission check refuses it: do not send it by another route or agent, because a refusal is not an unreachable computer\. Tell the user what refused it and why, and ask them to approve it\. Then try once more\.'
     }
 
     It 'hands over a block only in four cases, and says which one and what it tried' {
-        $script:GlobalSelf | Should -MatchExactly 'Give the user a block to paste only in these cases\. Say which one applies, and what you tried: - no route reaches that computer or account; - the command needs input that only the user can type, such as a password; - it needs admin rights, and the user cannot get or approve the Windows prompt from your session; - a safety check still refuses it after the user approved it\.'
+        $script:GlobalSelf | Should -MatchExactly 'Give the user a block to paste only in these cases\. Say which one applies, and what you tried: - no route reaches that computer or account; - the command needs input that only the user can type, such as a password; - it needs admin rights, and the user cannot get or approve the Windows prompt from your session; - the permission check still refuses it after the user approved it\.'
     }
 
     It 'checks a paste request from another agent before it passes the request on' {
