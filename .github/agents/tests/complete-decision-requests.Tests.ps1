@@ -68,4 +68,14 @@ Describe 'what an item carries includes the state, the risk and the way back (is
         $flat | Should -MatchExactly 'how the thing stands today, with exact names; the options and what each does, what each can cost or break, and whether it can be undone, with the exact command'
         $flat | Should -MatchExactly 'A card or buttons do not replace the item: the message still carries every part, also when the app asks for a short message\. An item passed on from another agent or thread keeps every part too\.'
     }
+
+    It 'the Needs you row of the summary format' {
+        Get-Flat '.github/copilot-instructions.md' | Should -MatchExactly 'the current state, the options with their risks and whether each can be undone, the recommendation, and how to answer\.'
+    }
+
+    It 'the /wrap-up skill, which ships where these files may be absent' {
+        $flat = Get-Flat '.claude/skills/wrap-up/SKILL.md'
+        $flat | Should -MatchExactly 'what it is, how it stands today and why it needs the owner, in plain words; the options, what each can cost or break, and whether it can be undone, with the exact command'
+        $flat | Should -MatchExactly 'Write the whole item in the message, also when buttons or a card carry the choice\.'
+    }
 }
