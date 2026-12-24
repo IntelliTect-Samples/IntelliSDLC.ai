@@ -16,7 +16,9 @@
     asking: run it. Otherwise ask once: through the harness's permission prompt;
     if it has none, with buttons (see **Offer each Needs-you decision as
     buttons**); if it has neither, in the chat. If the user approves: run it. If
-    the user declines: do not run it, and do not hand it over.
+    the user declines: do not run it, and do not hand it over. If no user is
+    present, or you are a subagent: do not run it, and return it as a Needs-you
+    item.
   - If it uses a secret: get approval as above. Then run a script that reads the
     secret where it is stored, or generates it, and passes it straight to its
     destination. Keep the secret out of the chat, the command text and the
@@ -25,17 +27,18 @@
   - If it needs admin rights on Windows: start it yourself, elevated as **A block
     elevates only its admin steps** says, so that the user only approves the
     Windows prompt. Your session cannot answer a console question: if sudo is
-    off, ask the user in the chat, and leave out the pause.
-  - If the harness's permission check refuses it: do not send it by another
-    route or agent, because a refusal is not an unreachable computer. Tell the
-    user what refused it and why, and ask them to approve it. Then try once more.
-  Give the user a block to paste only in these cases. Say which one applies, and
-  what you tried:
-  - no route reaches that computer or account;
-  - the command needs input that only the user can type, such as a password;
-  - it needs admin rights, and the user cannot get or approve the Windows prompt
-    from your session;
-  - the permission check still refuses it after the user approved it.
+    off, ask the user, as above, whether to turn it on. Leave out the pause.
+  - If the harness's permission check, not the user, refuses it: do not send it
+    by another route or agent, because a refusal is not an unreachable computer.
+    Tell the user what refused it and why, and ask them to approve it. If they
+    approve: try once more. If they decline: do not run it.
+  - Give the user a block to paste only in these cases. Say which one applies,
+    and what you tried:
+    - no route reaches that computer or account;
+    - the command needs input that only the user can type, such as a password;
+    - it needs admin rights, and the user cannot get or approve the Windows
+      prompt from your session;
+    - the permission check still refuses it after the user approved it.
 - **Commands to run go in one block.** When the user has to run more than one
   command, give all of them in a single code block they copy once and paste once
   -- never one block per command, even where the harness defaults to that. Make

@@ -584,7 +584,7 @@ Describe 'The global floor runs a command instead of handing it over (issues #65
     }
 
     It 'says why pasting is the last resort' {
-        $script:GlobalSelf | Should -MatchExactly 'last resort\*\*, because copying text between windows costs the user time'
+        $script:GlobalSelf | Should -MatchExactly 'last resort\*\*, because copying text between windows costs the user time and invites mistakes\.'
     }
 
     It 'tries each route to the computer first' {
@@ -600,7 +600,7 @@ Describe 'The global floor runs a command instead of handing it over (issues #65
     }
 
     It 'otherwise asks once, by prompt, then buttons, then chat, and respects the answer' {
-        $script:GlobalSelf | Should -MatchExactly 'Otherwise ask once: through the harness''s permission prompt; if it has none, with buttons \(see \*\*Offer each Needs-you decision as buttons\*\*\); if it has neither, in the chat\. If the user approves: run it\. If the user declines: do not run it, and do not hand it over\.'
+        $script:GlobalSelf | Should -MatchExactly 'Otherwise ask once: through the harness''s permission prompt; if it has none, with buttons \(see \*\*Offer each Needs-you decision as buttons\*\*\); if it has neither, in the chat\. If the user approves: run it\. If the user declines: do not run it, and do not hand it over\. If no user is present, or you are a subagent: do not run it, and return it as a Needs-you item\.'
     }
 
     It 'moves a secret with a script, and keeps it out of the transcript' {
@@ -608,15 +608,15 @@ Describe 'The global floor runs a command instead of handing it over (issues #65
     }
 
     It 'starts an admin command itself, without a console question' {
-        $script:GlobalSelf | Should -MatchExactly '- If it needs admin rights on Windows: start it yourself, elevated as \*\*A block elevates only its admin steps\*\* says, so that the user only approves the Windows prompt\. Your session cannot answer a console question: if sudo is off, ask the user in the chat, and leave out the pause\.'
+        $script:GlobalSelf | Should -MatchExactly '- If it needs admin rights on Windows: start it yourself, elevated as \*\*A block elevates only its admin steps\*\* says, so that the user only approves the Windows prompt\. Your session cannot answer a console question: if sudo is off, ask the user, as above, whether to turn it on\. Leave out the pause\.'
     }
 
     It 'does not work around a permission check that refuses the command' {
-        $script:GlobalSelf | Should -MatchExactly '- If the harness''s permission check refuses it: do not send it by another route or agent, because a refusal is not an unreachable computer\. Tell the user what refused it and why, and ask them to approve it\. Then try once more\.'
+        $script:GlobalSelf | Should -MatchExactly '- If the harness''s permission check, not the user, refuses it: do not send it by another route or agent, because a refusal is not an unreachable computer\. Tell the user what refused it and why, and ask them to approve it\. If they approve: try once more\. If they decline: do not run it\.'
     }
 
     It 'hands over a block only in four cases, and says which one and what it tried' {
-        $script:GlobalSelf | Should -MatchExactly 'Give the user a block to paste only in these cases\. Say which one applies, and what you tried: - no route reaches that computer or account; - the command needs input that only the user can type, such as a password; - it needs admin rights, and the user cannot get or approve the Windows prompt from your session; - the permission check still refuses it after the user approved it\.'
+        $script:GlobalSelf | Should -MatchExactly '- Give the user a block to paste only in these cases\. Say which one applies, and what you tried: - no route reaches that computer or account; - the command needs input that only the user can type, such as a password; - it needs admin rights, and the user cannot get or approve the Windows prompt from your session; - the permission check still refuses it after the user approved it\.'
     }
 
     It 'checks a paste request from another agent before it passes the request on' {
