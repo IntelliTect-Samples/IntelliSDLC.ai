@@ -13,7 +13,7 @@ description: "Writes the IntelliSDLC.ai global rules to .claude/rules/intellisdl
 #
 #   1. checks out the default branch of the caller;
 #   2. writes the rules to .claude/rules/intellisdlc-global.md;
-#   3. when the file changed, takes the next step towards landing it:
+#   3. takes the next step towards landing a changed file:
 #      Publish-GlobalRules.ps1 commits it to the branch chore/sync-global-rules,
 #      starts the caller's CI there, and puts that commit on the default branch
 #      only in a later run, after the job `ci-green` passed on it (issue #691).
@@ -43,17 +43,14 @@ runs:
         ref: ${{ steps.repo.outputs.default }}
 
     - name: Write .claude/rules/intellisdlc-global.md
-      id: write
       shell: pwsh
       env:
         ACTION_PATH: ${{ github.action_path }}
       run: |
         $r = & (Join-Path $env:ACTION_PATH '../../../Sync-GlobalRules.ps1') -RepoRoot $PWD
         Write-Output "Rules file: $($r.Status)"
-        "status=$($r.Status)" >> $env:GITHUB_OUTPUT
 
     - name: Land the change through CI
-      if: steps.write.outputs.status != 'Unchanged'
       shell: pwsh
       env:
         ACTION_PATH: ${{ github.action_path }}

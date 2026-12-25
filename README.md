@@ -457,6 +457,8 @@ permissions:
   pull-requests: write
 jobs:
   sync:
+    # Not after CI of a fork's branch that has the same name.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch'
     uses: IntelliTect-Samples/IntelliSDLC.ai/.github/workflows/sync-global-rules.yml@deployed
 ```
 
@@ -473,8 +475,9 @@ commit that CI passed on:
    `chore/sync-global-rules`, and starts CI there
    (`.github/actions/sync-global-rules/Publish-GlobalRules.ps1`).
 3. When CI ends, the next run checks the job `ci-green` on that commit. If it
-   passed: the run fast-forwards the default branch to that commit. If it did
-   not pass: the run fails, the default branch stays as it is, and the next
+   passed: the run fast-forwards the default branch to that commit. If the
+   default branch moved meanwhile: the next daily run tests the update again.
+   If the job did not pass: the run fails, the default branch stays as it is, and the next
    daily run starts CI again.
 
 **What your CI needs.** The file is `.github/workflows/ci.yml`. It has a
@@ -490,8 +493,8 @@ repository setting **Allow GitHub Actions to create and approve pull requests**.
 
 **When GitHub starts no hosted job** (used-up build minutes, a billing block),
 that workflow fails, and the file goes stale. If the repository has its own
-self-hosted runner: replace everything from `permissions` down with the lines
-below. The sync then falls back to that runner. Put the runner's labels in
+self-hosted runner: keep the `on:` block, and replace everything from
+`permissions` down with the lines below. The sync then falls back to that runner. Put the runner's labels in
 `fromJSON`, for example `["self-hosted","Linux"]`. If it has no such runner:
 keep the workflow above. Until hosted jobs start again, run
 `./Sync-GlobalRules.ps1 -RepoRoot <repository>` from a clone of this
@@ -506,6 +509,7 @@ concurrency:
   group: sync-global-rules
 jobs:
   hosted-runner-probe:       # sets no output when GitHub refuses to start it
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true

@@ -12,9 +12,10 @@ The Sync Global Rules action pushes `.claude/rules/intellisdlc-global.md` straig
 
 - **One step for each run.** A run never waits for CI, because the sync and the CI can need the same self-hosted runner, and would then block each other. Each run reads the state and takes the next step: push the update to `chore/sync-global-rules` and start CI; or, when the job `ci-green` passed on that commit, fast-forward the default branch to it. The caller's `workflow_run` trigger starts the second run when CI ends.
 - **CI starts through `workflow_dispatch`,** because a push with a workflow's own token starts no CI. The CI file is `.github/workflows/ci.yml`, and its summary job is `ci-green`, as the repositories agreed.
-- **The tested commit is the landed commit.** The branch must hold exactly the update on top of the current default branch. Otherwise the run replaces it and CI runs again.
+- **The tested commit is the landed commit.** The branch must hold exactly the update on top of the current default branch. Otherwise the run replaces it and CI runs again. A default branch that moves during the last run gets nothing; the next run tests the update again. GitHub's merge call pins only the pull request's commit, so a move in the second between that check and the merge stays possible.
 - **A default branch that takes only pull requests:** open a pull request from the tested commit, and merge it pinned to that commit.
 - **No usable CI, or an older caller without `actions: write`:** leave the update on the branch and show a warning. Nothing lands. The reusable workflow asks for no permissions itself, because GitHub would refuse to start it for an older caller.
+- **The default branch already has the rules:** remove a leftover branch, because it could bring back older rules.
 - **CI failed:** the `workflow_run` run fails and says why. The next daily run starts CI again, because the cause can be temporary.
 
 Rejected: opening a pull request always, because most repositories do not let Actions open one, and it starts no CI. Waiting for CI in the same run, because of the shared runner.

@@ -1,4 +1,4 @@
-#Requires -Version 7
+#Requires -Version 7.2
 <#
 .SYNOPSIS
     Lands the synced global rules file on the default branch, only after the
@@ -10,7 +10,8 @@
     self-hosted runner. Each run looks at the state it finds and takes the next
     step:
 
-      1. The file on the default branch is current: nothing to do.
+      1. The file on the default branch is current: remove a leftover branch,
+         because it could bring back older rules.
       2. The branch chore/sync-global-rules does not hold this update on top of
          the default branch: commit the file there, and push the branch.
       3. CI never ran on that commit: start .github/workflows/ci.yml on the
@@ -18,8 +19,9 @@
       4. CI is still running: leave it to a later run. The caller's
          workflow_run trigger starts one when CI ends.
       5. The job `ci-green` passed on that commit: fast-forward the default
-         branch to it. If the branch refuses the push: merge it through a pull
-         request.
+         branch to it. If the branch moved since the CI run: leave it to the
+         next run, which tests the update again. If the branch refuses the
+         push: merge the commit through a pull request.
 
     If the repository has no such CI, or the caller does not let this run start
     it, the update stays on the branch, and the run shows a warning.
@@ -41,8 +43,8 @@
     failure, so it must not start the next run.
 
 .OUTPUTS
-    [pscustomobject] with Status (Current, NoCi, CiStarted, CiRunning, Landed
-    or Merged) and Commit.
+    [pscustomobject] with Status (Current, NoCi, CiStarted, CiRunning, Outdated,
+    Landed or Merged) and Commit.
 #>
 [CmdletBinding()]
 param(
@@ -111,10 +113,16 @@ function Get-SyncCommit([string]$Base) {
     $parents[0]
 }
 
+function Remove-SyncBranch {
+    # Fails when there is no such branch, which is the usual case.
+    Invoke-Git 'push', 'origin', '--delete', $Branch -AllowFailure | Out-Null
+}
+
 # -f: some repositories ignore .claude/; this one file must still land.
 Invoke-Git 'add', '-f', '--', $File | Out-Null
 if ((Invoke-Git 'diff', '--cached', '--quiet' -AllowFailure).Ok) {
     Write-Host "$File is current on $DefaultBranch."
+    Remove-SyncBranch
     return New-Result 'Current'
 }
 
@@ -147,7 +155,11 @@ $passed = $false
 if ($run) {
     $jobs = Invoke-GitHubApi "repos/$Repository/actions/runs/$($run.id)/jobs?per_page=100"
     if (-not $jobs.Ok) { throw "Could not read the jobs of $($run.html_url): $($jobs.Text)" }
-    $passed = @($jobs.Data.jobs | Where-Object { $_.name -ceq $CiJob -and $_.conclusion -ceq 'success' }).Count -gt 0
+    $summary = @($jobs.Data.jobs | Where-Object { $_.name -ceq $CiJob })
+    if (-not $summary) {
+        return Stop-WithoutCi "$CiWorkflow has no job named $CiJob. $($run.html_url)" $commit
+    }
+    $passed = @($summary | Where-Object { $_.conclusion -ceq 'success' }).Count -gt 0
     if (-not $passed -and $EventName -eq 'workflow_run') {
         throw "The job $CiJob did not pass on $commit, so $DefaultBranch stays as it is: $($run.html_url)"
     }
@@ -172,6 +184,13 @@ if ($push.Ok) {
     Write-Host "CI passed. Fast-forwarded $DefaultBranch to $commit."
 }
 else {
+    # A pull request pins only its own commit. On a branch that moved, it would
+    # land a combination that CI never tested.
+    $tip = ((Invoke-Git 'ls-remote', 'origin', "refs/heads/$DefaultBranch").Text -split '\s')[0]
+    if ($tip -cne $base) {
+        Write-Host "$DefaultBranch moved to $tip after CI ran. The next run tests the update again."
+        return New-Result 'Outdated' $commit
+    }
     Write-Host "$DefaultBranch refused the push; using a pull request. $($push.Text)"
     $owner = ($Repository -split '/')[0]
     $open = Invoke-GitHubApi "repos/$Repository/pulls?state=open&head=${owner}:$Branch&base=$DefaultBranch"
@@ -196,5 +215,5 @@ else {
     $status = 'Merged'
 }
 
-Invoke-Git 'push', 'origin', '--delete', $Branch -AllowFailure | Out-Null
+Remove-SyncBranch
 New-Result $status $commit
