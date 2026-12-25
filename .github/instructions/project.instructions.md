@@ -168,8 +168,18 @@ version pin does not help. `Invoke-PesterSuite.ps1` resolves the files itself
 and passes those. This is issue #304: the job reported success while running
 zero tests for three months.
 
-The root-level `*.Tests.ps1` are not covered by the CI job and must be run by
-hand: `Invoke-Pester -Path (Resolve-Path .\Pull-SDLC.ai.Tests.ps1).Path`.
+CI runs each suite on one platform only, so a green run says nothing about the
+other one:
+
+- The root-level `*.Tests.ps1` run on Windows, in the job "Pester tests (repo
+  root, Windows)".
+- The suites under `.github/` run on Ubuntu, in the job "Pester tests
+  (.github/)".
+
+If a change behaves differently on the platform that its suite does not run on:
+run that suite there by hand, and give the platform and the counts in the PR. If
+you cannot reach that platform: say so in the PR, under **Not covered**. Example:
+`Invoke-Pester -Path (Resolve-Path ./Pull-SDLC.ai.Tests.ps1).Path`.
 
 ## Local CI Fallback
 
@@ -205,10 +215,6 @@ The shared rules are in **Issue Queue -- Priority Labels and Claims**
   pointing at the same repository, and the org was renamed from
   `IntelliTect-Dev`, so `gh`'s guess about which repository is meant is not
   reliable.
-- **Root-level `*.Tests.ps1` run in CI on Windows only**, in the job "Pester
-  tests (repo root, Windows)". Suites under `.github/` run on Ubuntu only. When
-  you change a script for the other platform too: run its suite there by hand,
-  and name that scope in the PR.
 - **Never run `Cleanup-Worktree.ps1 -Sweep` here.** Many sessions work this
   repository concurrently; the sweep prunes branches and refs that other
   sessions' worktrees still depend on. Clean up your own worktree by name.

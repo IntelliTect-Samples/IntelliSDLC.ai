@@ -4452,6 +4452,24 @@ Describe 'Invoke-PullSDLC when upstream cannot be read (issue #697)' {
         git -C $script:unreadConsumer status --porcelain | Should -BeNullOrEmpty
     }
 
+    It 'fails the same way from the protected branch, and leaves no scratch worktree' {
+        # There the sync runs in .worktrees/sdlc-sync, with the same -RemoteUrl.
+        $origin = Join-Path $script:unreadRoot 'origin.git'
+        git init -q --bare -b main $origin
+        git -C $script:unreadConsumer branch -m main
+        git -C $script:unreadConsumer remote add origin $origin
+        git -C $script:unreadConsumer push -q origin main
+        $syncArgs = $script:unreadArgs
+        $syncArgs.Remove('NoAutoWorktree')
+
+        $rc = Invoke-PullSDLC @syncArgs -NoAutoPR
+
+        $rc | Should -Be 8
+        git -C $script:unreadConsumer remote get-url sdlc.ai | Should -Be $syncArgs.RemoteUrl
+        Join-Path $script:unreadConsumer '.worktrees/sdlc-sync' | Should -Not -Exist
+        git -C $script:unreadConsumer branch --list 'chore/sdlc-sync' | Should -BeNullOrEmpty
+    }
+
     It 'fails when upstream has no branch of that name' {
         $upstream = Join-Path $script:unreadRoot 'upstream'
         git init -q -b other $upstream
@@ -4563,7 +4581,7 @@ Describe 'Invoke-SetupGitHubSsh' -Skip:(-not $IsWindows) {
         Invoke-SetupGitHubSsh -SkipKeyUpload | Out-Null
         $unset = @($script:gitCalls | Where-Object { $_ -match 'unset-all' })
         $unset.Count | Should -Be 1
-        $unset[0] | Should -Match '--fixed-value .*pushInsteadOf https://github\.com/$'
+        $unset[0] | Should -Match ([regex]::Escape('pushInsteadOf ^https://github\.com/$') + '$')
     }
 
     It 'adds missing url.insteadOf entries without duplicating existing ones' {
