@@ -67,11 +67,20 @@ Describe '<File> makes deployment continuous' -ForEach @(
         )
     }
 
-    It 'covers a merge that deploys, a separate step, and no documented deployment' {
+    It 'makes green CI start the deployment, with no agent in the step' {
         Assert-Clause $script:Text @(
-            'If the merge deploys by itself: merge, and follow the deployment to its end.'
-            'If the repository documents a separate deployment step: run it after the merge.'
-            'If it documents no deployment: stop after the merge, and do not invent a step.'
+            'Continuous: green CI on the default branch deploys, with no agent in the step, because a deployment that needs an agent waits for a session and for its permission prompts.'
+            'If the deployment starts by itself: merge, and follow it to its end.'
+            'If someone must run a documented step: run it after the merge, and request the automated step.'
+            'If the project is live, but documents no deployment: stop after the merge, do not invent a step, and request the automated step.'
+            'If nothing is deployed: stop after the merge.'
+        )
+    }
+
+    It 'says how to request the automated step, and what the step must do' {
+        Assert-Clause $script:Text @(
+            'To request the automated step: file an issue in the project, unless one is open, and link it in the report.'
+            'Ask for a step that starts only when CI passed on the commit, checks the result, and restores the earlier version when that check fails.'
         )
     }
 
@@ -379,8 +388,10 @@ Describe 'every other merge checkpoint carries the rule' {
 
     It 'the project template has a Deployment section that shows how to opt out' {
         Assert-Clause (Get-Section -File '.github/instructions/project.instructions.md.template' -HeadingPattern 'Deployment\s*$') @(
+            'How green CI on the default branch deploys the change to users: the workflow or the server job that does it.'
+            'If someone must still run a command after the merge: give the command, and link the issue that automates it.'
             'Name the health check and the rollback.'
-            'Agents deploy after every merge without asking. To opt out, start this section with a line that says when, or on whose word, to deploy:'
+            'Every merge is deployed without asking. To opt out, start this section with a line that says when, or on whose word, to deploy:'
             'Deployment is timed: deploy only after the owner approves the release.'
             'Leave this section empty when nothing is deployed.'
         )

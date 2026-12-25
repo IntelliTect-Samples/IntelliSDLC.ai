@@ -210,10 +210,19 @@ deployments are easier to check and to undo.
   the release." Without such a statement, deployment is continuous. If the user
   asks for timed deployment in one project: add that section there, so that
   later sessions follow it.
-- **Continuous: deploy after each merge.** If the merge deploys by itself:
-  merge, and follow the deployment to its end. If the repository documents a
-  separate deployment step: run it after the merge. If it documents no
-  deployment: stop after the merge, and do not invent a step.
+- **Continuous: green CI on the default branch deploys, with no agent in the
+  step**, because a deployment that needs an agent waits for a session and for
+  its permission prompts.
+  - If the deployment starts by itself: merge, and follow it to its end.
+  - If someone must run a documented step: run it after the merge, and request
+    the automated step.
+  - If the project is live, but documents no deployment: stop after the merge,
+    do not invent a step, and request the automated step.
+  - If nothing is deployed: stop after the merge.
+  - To request the automated step: file an issue in the project, unless one is
+    open, and link it in the report. Ask for a step that starts only when CI
+    passed on the commit, checks the result, and restores the earlier version
+    when that check fails.
 - **Timed: wait for the time, event or person it names.** If the merge itself
   deploys: hold the merge until then. Otherwise: merge, and hold only the
   deployment. If it waits for a person: list it under **Needs you**. Otherwise:
