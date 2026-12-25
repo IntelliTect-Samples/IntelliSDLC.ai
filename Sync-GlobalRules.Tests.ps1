@@ -106,8 +106,7 @@ Describe 'Sync Global Rules action' {
         (Resolve-Path (Join-Path (Split-Path $Action) $Matches[1])).Path | Should -Be (Resolve-Path $Script).Path
     }
 
-    It 'publishes a changed file through the script that waits for CI (issue #691)' {
-        $Yaml | Should -Match "if: steps\.write\.outputs\.status != 'Unchanged'"
+    It 'publishes the file through the script that waits for CI (issue #691)' {
         $Yaml | Should -Match "Join-Path \`$env:ACTION_PATH 'Publish-GlobalRules\.ps1'"
         Join-Path (Split-Path $Action) 'Publish-GlobalRules.ps1' | Should -Exist
     }
@@ -131,6 +130,8 @@ Describe 'Cloud-session wiring in this repository' {
         $readme = Get-Content -Raw (Join-Path $PSScriptRoot 'README.md')
         [regex]::Matches($readme, '(?m)^\s+actions: write').Count | Should -Be 2
         $readme | Should -Match '(?m)^  workflow_run:.*\n\s+workflows: \[CI\].*\n\s+types: \[completed\]\n\s+branches: \[chore/sync-global-rules\]'
+        # Without this, a fork's branch of the same name starts the sync.
+        [regex]::Matches($readme, "github\.event\.workflow_run\.event == 'workflow_dispatch'").Count | Should -Be 2
     }
 
     It 'documents the caller that falls back to a self-hosted runner' {

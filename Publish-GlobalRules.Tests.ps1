@@ -29,7 +29,7 @@ BeforeAll {
 
     <# GitHub as the script sees it: the CI run on the commit, and the pull requests. #>
     function script:Set-GitHub {
-        param($Run, [string]$CiGreen = 'success', [int]$RunsError, [int]$DispatchError, [string]$MergeMethod = 'rebase', [int]$PullError)
+        param($Run, [string]$CiGreen = 'success', [int]$RunsError, [int]$DispatchError, [string]$MergeMethod = 'rebase', [int]$PullError, $OpenPull, [string]$JobName = 'ci-green')
         # Script blocks, because a closure does not see functions of this file.
         $answer = { param($data) @{ Exit = 0; Text = ($data | ConvertTo-Json -Depth 5 -Compress) } }
         $failure = { param($status) @{ Exit = 1; Text = "gh: refused (HTTP $status)" } }
@@ -37,10 +37,10 @@ BeforeAll {
         $global:SyncTestGitHub.Answer = {
             param($line)
             if ($line -match '/runs\?') { if ($RunsError) { & $failure $RunsError } else { & $answer @{ workflow_runs = @($Run | Where-Object { $_ }) } } }
-            elseif ($line -match '/jobs\?') { & $answer @{ jobs = @(@{ name = 'test'; conclusion = 'success' }, @{ name = 'ci-green'; conclusion = $CiGreen }) } }
+            elseif ($line -match '/jobs\?') { & $answer @{ jobs = @(@{ name = 'test'; conclusion = 'success' }, @{ name = $JobName; conclusion = $CiGreen }) } }
             elseif ($line -match '/dispatches') { if ($DispatchError) { & $failure $DispatchError } else { @{ Exit = 0; Text = '' } } }
             elseif ($line -match '/merge ') { if ($line -match "merge_method=$MergeMethod ") { & $answer @{ merged = $true } } else { & $failure 405 } }
-            elseif ($line -match 'pulls\?') { @{ Exit = 0; Text = '[]' } }
+            elseif ($line -match 'pulls\?') { @{ Exit = 0; Text = (ConvertTo-Json -Compress @($OpenPull | Where-Object { $_ })) } }
             elseif ($PullError) { & $failure $PullError }
             else { & $answer @{ number = 7; html_url = 'https://example.com/pull/7' } }
         }.GetNewClosure()
@@ -114,6 +114,25 @@ Describe 'Publish-GlobalRules.ps1' {
         Set-GitHub
         (Invoke-Publish).Status | Should -Be 'Current'
         $SyncTestGitHub.Calls.Count | Should -Be 0
+    }
+
+    It 'removes a leftover branch when the default branch has the rules' {
+        Set-GitHub
+        Invoke-Publish | Out-Null
+        Set-GitHub -Run $Green
+        Invoke-Publish | Out-Null
+        Invoke-TestGit -C $Seed push -q origin "main:$Branch"
+        Invoke-Publish | Out-Null
+        Get-Tip $Branch | Should -BeNullOrEmpty
+    }
+
+    It 'keeps the update on its branch, and starts no other run, when ci.yml has no ci-green job' {
+        Set-GitHub
+        Invoke-Publish | Out-Null
+        Set-GitHub -Run $Green -JobName 'build'
+        (Invoke-Publish 'schedule').Status | Should -Be 'NoCi'
+        Get-Tip main | Should -Be $Before
+        ($SyncTestGitHub.Calls -match 'dispatches').Count | Should -Be 0
     }
 
     It 'does nothing more while CI is <State>' -ForEach @{ State = 'queued' }, @{ State = 'in_progress' } {
@@ -203,6 +222,31 @@ Describe 'Publish-GlobalRules.ps1' {
             Set-GitHub -Run $Green -MergeMethod 'squash'
             (Invoke-Publish 'workflow_run').Status | Should -Be 'Merged'
             $SyncTestGitHub.Calls[-1] | Should -Be "api -X PUT repos/o/r/pulls/7/merge -f merge_method=squash -f sha=$Tested"
+        }
+
+        It 'uses the pull request that is already open' {
+            Set-GitHub -Run $Green -OpenPull @{ number = 9; html_url = 'u' }
+            (Invoke-Publish 'workflow_run').Status | Should -Be 'Merged'
+            ($SyncTestGitHub.Calls -match 'pulls/9/merge').Count | Should -Be 1
+            ($SyncTestGitHub.Calls -match 'title=').Count | Should -Be 0
+        }
+
+        It 'fails when GitHub accepts no merge method' {
+            Set-GitHub -Run $Green -MergeMethod 'none'
+            { Invoke-Publish 'workflow_run' } | Should -Throw '*GitHub refused to merge*'
+        }
+
+        It 'merges nothing when the default branch moved during the run' {
+            Remove-Item (Join-Path $Remote 'hooks/update')
+            Set-GitHub -Run $Green
+            # The move happens while the script asks for the jobs, after its checkout.
+            $inner = $SyncTestGitHub.Answer
+            $move = { Add-CommitToMain }
+            $global:SyncTestGitHub.Answer = { param($line) if ($line -match '/jobs\?') { & $move }; & $inner $line }.GetNewClosure()
+            (Invoke-Publish 'workflow_run').Status | Should -Be 'Outdated'
+            ($SyncTestGitHub.Calls -match 'pulls').Count | Should -Be 0
+            git -C $Remote cat-file -e "main:$File" 2>$null
+            $LASTEXITCODE | Should -Not -Be 0
         }
 
         It 'fails and names the setting when Actions may not open a pull request' {
