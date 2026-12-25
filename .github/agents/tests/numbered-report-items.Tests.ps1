@@ -668,10 +668,21 @@ Describe 'The global floor describes a command instead of showing it (issue #628
 
     It 'starts code that may need approval with the description, because a phone prompt shows only the code (issue #678)' {
         $flat = $script:GlobalDescribe -replace '\s+', ' '
-        $flat | Should -MatchExactly 'Some apps, such as a phone app, show only the code in that prompt, and the prompt can cover your messages\. So if a command may need the user''s approval: also start its code with the description, as comments \(`#` in PowerShell and bash\)\.'
+        $flat | Should -MatchExactly 'Some apps, such as a phone app, show only the code in that prompt, and the prompt can cover your messages\. So if you will run a command that may need the user''s approval: also start its code with the description, as comments\.'
+        $flat | Should -MatchExactly '\. Leave them out of a command that runs without asking, because they can stop an allow rule from matching\.'
         $flat | Should -MatchExactly 'Put the purpose in the first line, and keep the lines short, because a phone shows only the top\. Check that the comments match the code, because the user approves what they say\.'
+        # A comment on the same line, or inside a quoted payload, can cancel or break the command.
+        $flat | Should -MatchExactly '\. Give each comment its own line above the code, outside any quoted or encoded part, and use no quote marks in it, so that it cannot change what runs\.'
+        $flat | Should -MatchExactly '\. Use the comment mark of the shell that runs the text: `#` in PowerShell and bash, `REM` in cmd\.'
+        $flat | Should -MatchExactly '\. If the call cannot carry comments: send the whole description in a message just before it\.'
         # The example has each part: purpose, reason, read or change, place, account, admin or not.
-        $flat | Should -MatchExactly '```powershell # Checks that last night''s update finished, # because the report needs its result\. # Only reads: the update log, the scheduled task\. # Runs on PC1 as PC1\\me, not as admin\. ```'
+        $flat | Should -MatchExactly '```powershell # Checks that the update from last night finished, # because the report needs its result\. # Only reads: the update log\. # Runs on PC1 as PC1\\me, not as admin\. if \('
+        # The example is code that parses, and its comments hold no quote marks.
+        $code = [regex]::Match($script:GlobalDescribe, '(?s)```powershell\r?\n(.*?)```').Groups[1].Value
+        $errors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseInput($code, [ref]$null, [ref]$errors)
+        $errors | Should -BeNullOrEmpty
+        ($code -split '\r?\n' | Where-Object { $_ -match '^\s*#' }) -join '' | Should -Not -Match '[''"`]'
     }
 
     It 'gives an example that has every part it asks for (issue #659)' {
