@@ -369,6 +369,10 @@ function Test-PluginInstalls {
         when that record's folder is a deleted worktree. So that record must
         be at $Commit. The repository's other old records are only named.
         Returns nothing when every record is current.
+
+        A deploy between the clone's fetch and the marketplace update makes
+        the records newer than $Commit. That run reports Failed; the next one,
+        which the next session starts, clears it.
     #>
     param([Parameter(Mandatory)][string]$ConfigDir, [Parameter(Mandatory)][string]$Commit)
     $groups = Get-PluginInstalls -ConfigDir $ConfigDir |
