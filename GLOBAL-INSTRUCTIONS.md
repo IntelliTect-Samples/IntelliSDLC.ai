@@ -415,7 +415,8 @@ overwritten.
   # because the report needs its result.
   # Only reads: the update log.
   # Runs on PC1 as PC1\me, not as admin.
-  if ("$env:COMPUTERNAME\$env:USERNAME" -ne 'PC1\me') { throw 'Wrong computer or account.' }
+  $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+  if ($env:COMPUTERNAME -ne 'PC1' -or $me -ne 'PC1\me') { throw "Wrong place: $env:COMPUTERNAME, $me" }
   Get-Content C:\Logs\update.log -Tail 20
   ```
   With buttons, put the description in the question. If the question or access

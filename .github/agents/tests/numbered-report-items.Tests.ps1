@@ -676,7 +676,7 @@ Describe 'The global floor describes a command instead of showing it (issue #628
         $flat | Should -MatchExactly '\. Use the comment mark of the shell that runs the text: `#` in PowerShell and bash, `REM` in cmd\.'
         $flat | Should -MatchExactly '\. If the call cannot carry comments: send the whole description in a message just before it\.'
         # The example has each part: purpose, reason, read or change, place, account, admin or not.
-        $flat | Should -MatchExactly '```powershell # Checks that the update from last night finished, # because the report needs its result\. # Only reads: the update log\. # Runs on PC1 as PC1\\me, not as admin\. if \('
+        $flat | Should -MatchExactly '```powershell # Checks that the update from last night finished, # because the report needs its result\. # Only reads: the update log\. # Runs on PC1 as PC1\\me, not as admin\. \$me = \[Security\.Principal\.WindowsIdentity\]::GetCurrent\(\)\.Name if \(\$env:COMPUTERNAME -ne ''PC1'' -or \$me -ne ''PC1\\me''\) \{ throw'
         # The example is code that parses, and its comments hold no quote marks.
         $code = [regex]::Match($script:GlobalDescribe, '(?s)```powershell\r?\n(.*?)```').Groups[1].Value
         $errors = $null
