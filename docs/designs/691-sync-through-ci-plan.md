@@ -1,7 +1,7 @@
 # Land the synced global rules only after green CI
 
 - Issue: https://github.com/IntelliTect-Samples/IntelliSDLC.ai/issues/691
-- PR:    (pending)
+- PR:    https://github.com/IntelliTect-Samples/IntelliSDLC.ai/pull/692
 - Slug:  691-sync-through-ci
 
 ## Overview
