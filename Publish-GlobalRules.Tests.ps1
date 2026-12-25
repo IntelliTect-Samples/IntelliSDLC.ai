@@ -30,7 +30,7 @@ BeforeAll {
 
     <# GitHub as the script sees it: the CI run on the commit, and the pull requests. #>
     function script:Set-GitHub {
-        param($Run, [string]$CiGreen = 'success', [int]$RunsError, [int]$DispatchError, [string]$MergeMethod = 'rebase', [int]$PullError, $OpenPull, [string]$JobName = 'ci-green')
+        param($Run, [string]$CiGreen = 'success', [int]$RunsError, [int]$DispatchError, [string]$MergeMethod = 'rebase', [int]$PullError, $OpenPull, [string]$JobName = 'ci-green', $Required, [int]$StatusError)
         # Script blocks, because a closure does not see functions of this file.
         $answer = { param($data) @{ Exit = 0; Text = ($data | ConvertTo-Json -Depth 5 -Compress) } }
         $failure = { param($status) @{ Exit = 1; Text = "gh: refused (HTTP $status)" } }
@@ -39,6 +39,8 @@ BeforeAll {
             param($line)
             if ($line -match '/runs\?') { if ($RunsError) { & $failure $RunsError } else { & $answer @{ workflow_runs = @($Run | Where-Object { $_ }) } } }
             elseif ($line -match '/jobs\?') { & $answer @{ jobs = @(@{ name = 'test'; conclusion = 'success' }, @{ name = $JobName; conclusion = $CiGreen }) } }
+            elseif ($line -match '/rules/branches/main') { @{ Exit = 0; Text = (ConvertTo-Json -Depth 6 -Compress @(@{ type = 'deletion' }, @{ type = 'required_status_checks'; parameters = @{ required_status_checks = @($Required | Where-Object { $_ }) } })) } }
+            elseif ($line -match '/statuses/') { if ($StatusError) { & $failure $StatusError } else { & $answer @{ state = 'success' } } }
             elseif ($line -match '/dispatches') { if ($DispatchError) { & $failure $DispatchError } else { @{ Exit = 0; Text = '' } } }
             elseif ($line -match '/merge ') { if ($line -match "merge_method=$MergeMethod ") { & $answer @{ merged = $true } } else { & $failure 405 } }
             elseif ($line -match 'pulls\?') { @{ Exit = 0; Text = (ConvertTo-Json -Compress @($OpenPull | Where-Object { $_ })) } }
@@ -246,6 +248,64 @@ Describe 'Publish-GlobalRules.ps1' {
         It 'fails when GitHub accepts no merge method' {
             Set-GitHub -Run $Green -MergeMethod 'none'
             { Invoke-Publish } | Should -Throw '*GitHub refused to merge*rebase:*squash:*merge:*'
+        }
+
+        # GitHub does not count a job of a workflow_dispatch run for a required
+        # check, but it counts a commit status (issue #700).
+        It 'lands the tested commit when the default branch requires ci-green' {
+            # This branch refuses the push until the commit has the status.
+            $flag = (Join-Path $Remote 'has-status') -replace '\\', '/'
+            [IO.File]::WriteAllText((Join-Path $Remote 'hooks/update'), "#!/bin/sh`n[ `"`$1`" != refs/heads/main ] || [ -e '$flag' ]`n")
+            Set-GitHub -Run $Green -Required @{ context = 'ci-green'; integration_id = 15368 }
+            $inner = $SyncTestGitHub.Answer
+            $global:SyncTestGitHub.Answer = { param($line) if ($line -match '/statuses/') { New-Item $flag | Out-Null }; & $inner $line }.GetNewClosure()
+            (Invoke-Publish).Status | Should -Be 'Landed'
+            Get-Tip main | Should -Be $Tested
+            $SyncTestGitHub.Calls -match '/statuses/' |
+                Should -Match "^api -X POST repos/o/r/statuses/$Tested -f state=success -f context=ci-green -f target_url=https://example\.com/run/1 "
+            ($SyncTestGitHub.Calls -match 'pulls').Count | Should -Be 0
+        }
+
+        It 'reports only a required check whose job passed in that run, before it uses a pull request' {
+            Set-GitHub -Run $Green -Required @{ context = 'test' }, @{ context = 'license/cla' }
+            (Invoke-Publish).Status | Should -Be 'Merged'
+            $statuses = @($SyncTestGitHub.Calls -match '/statuses/')
+            $statuses.Count | Should -Be 1
+            $statuses[0] | Should -Match 'context=test '
+        }
+
+        It 'does not report a check that another app must set' {
+            Set-GitHub -Run $Green -Required @{ context = 'test'; integration_id = 99 }
+            Invoke-Publish | Out-Null
+            ($SyncTestGitHub.Calls -match '/statuses/').Count | Should -Be 0
+        }
+
+        It 'does not report a required check when one of its jobs did not pass' {
+            Set-GitHub -Run $Green -Required @{ context = 'test' }
+            $inner = $SyncTestGitHub.Answer
+            $global:SyncTestGitHub.Answer = {
+                param($line)
+                if ($line -match '/jobs\?') {
+                    $jobs = @{ name = 'ci-green'; conclusion = 'success' }, @{ name = 'test'; conclusion = 'success' }, @{ name = 'test'; conclusion = 'skipped' }
+                    @{ Exit = 0; Text = (@{ jobs = $jobs } | ConvertTo-Json -Depth 5 -Compress) }
+                }
+                else { & $inner $line }
+            }.GetNewClosure()
+            Invoke-Publish | Out-Null
+            ($SyncTestGitHub.Calls -match '/statuses/').Count | Should -Be 0
+        }
+
+        It 'reports nothing when ci-green did not pass' {
+            Set-GitHub -Run $Green -CiGreen 'failure' -Required @{ context = 'test' }
+            { Invoke-Publish } | Should -Throw '*ci-green did not pass*'
+            ($SyncTestGitHub.Calls -match '/statuses/').Count | Should -Be 0
+        }
+
+        It 'fails and names the permission when the caller may not report a check' {
+            Set-GitHub -Run $Green -Required @{ context = 'ci-green' } -StatusError 403
+            { Invoke-Publish } | Should -Throw '*statuses: write*'
+            Get-Tip main | Should -Be $Before
+            Get-Tip $Branch | Should -Be $Tested
         }
 
         It 'merges nothing when the default branch moved during the run' {

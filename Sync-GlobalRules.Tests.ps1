@@ -126,9 +126,10 @@ Describe 'Cloud-session wiring in this repository' {
             Should -Match ([regex]::Escape('uses: IntelliTect-Samples/IntelliSDLC.ai/.github/workflows/sync-global-rules.yml@deployed'))
     }
 
-    It 'documents the second daily run and the permission that both callers need (issues #691, #694)' {
+    It 'documents the second daily run and the permissions that both callers need (issues #691, #694, #700)' {
         $readme = Get-Content -Raw (Join-Path $PSScriptRoot 'README.md')
         [regex]::Matches($readme, '(?m)^\s+actions: write').Count | Should -Be 2
+        [regex]::Matches($readme, '(?m)^\s+statuses: write').Count | Should -Be 2   # issue #700
         # The first run starts CI and the second one lands the update. GitHub
         # starts no workflow_run for a CI run that a workflow's token started.
         $readme | Should -Match "(?m)^    - cron: '17 9,10 \* \* \*'"

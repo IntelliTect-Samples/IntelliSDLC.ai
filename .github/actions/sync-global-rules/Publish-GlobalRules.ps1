@@ -23,7 +23,11 @@
       5. The job `ci-green` passed on that commit: fast-forward the default
          branch to it. If the branch moved since the CI run: leave it to the
          next run, which tests the update again. If the branch refuses the
-         push: merge the commit through a pull request.
+         push: report the checks that it requires, and that passed in this CI
+         run, as commit statuses, and push again. GitHub does not count a job
+         of a run that a workflow_dispatch started, also when it passed (issue
+         #700). If the branch still refuses: merge the commit through a pull
+         request.
       6. The job did not pass: start CI again, because the cause can be
          temporary, and fail this run, because nobody else reports it.
 
@@ -120,6 +124,31 @@ function Remove-SyncBranch {
     Invoke-Git 'push', 'origin', '--delete', $Branch -AllowFailure | Out-Null
 }
 
+function Publish-RequiredCheck([object[]]$Jobs, [string]$Commit, [string]$RunUrl) {
+    <# Reports each check that the default branch requires, when every job of that
+       name passed in the CI run on $Commit. Never reports a check without such a
+       job, so GitHub still refuses a commit that CI did not pass. #>
+    $rules = Invoke-GitHubApi "repos/$Repository/rules/branches/${DefaultBranch}?per_page=100"
+    if (-not $rules.Ok) {
+        Write-Host "Could not read the rules of ${DefaultBranch}: $($rules.Text)"
+        return
+    }
+    $gitHubActions = 15368   # the app that sets a status with a workflow's token
+    $required = @($rules.Data | Where-Object { $_.type -ceq 'required_status_checks' } |
+            ForEach-Object { $_.parameters.required_status_checks } |
+            Where-Object { -not $_.integration_id -or $_.integration_id -eq $gitHubActions } |
+            ForEach-Object { $_.context } | Select-Object -Unique)
+    foreach ($name in $required) {
+        $named = @($Jobs | Where-Object { $_.name -ceq $name })
+        if (-not $named -or ($named | Where-Object { $_.conclusion -cne 'success' })) { continue }
+        $status = Invoke-GitHubApi '-X', 'POST', "repos/$Repository/statuses/$Commit", '-f', 'state=success', '-f', "context=$name", `
+            '-f', "target_url=$RunUrl", '-f', 'description=Passed in the CI run that the rules sync started'
+        if ($status.Status -eq 403) { throw "$DefaultBranch requires the check $name. To report it, the caller workflow must grant `"statuses: write`". $($status.Text)" }
+        if (-not $status.Ok) { throw "Could not report the check ${name}: $($status.Text)" }
+        Write-Host "Reported $name, which passed in $RunUrl."
+    }
+}
+
 # -f: some repositories ignore .claude/; this one file must still land.
 Invoke-Git 'add', '-f', '--', $File | Out-Null
 if ((Invoke-Git 'diff', '--cached', '--quiet' -AllowFailure).Ok) {
@@ -181,11 +210,9 @@ if (-not $passed) {
 }
 
 $status = 'Landed'
-$push = Invoke-Git 'push', 'origin', "${commit}:refs/heads/$DefaultBranch" -AllowFailure
-if ($push.Ok) {
-    Write-Host "CI passed. Fast-forwarded $DefaultBranch to $commit."
-}
-else {
+$pushArguments = 'push', 'origin', "${commit}:refs/heads/$DefaultBranch"
+$push = Invoke-Git $pushArguments -AllowFailure
+if (-not $push.Ok) {
     # A pull request pins only its own commit. On a branch that moved, it would
     # land a combination that CI never tested.
     $tip = ((Invoke-Git 'ls-remote', 'origin', "refs/heads/$DefaultBranch").Text -split '\s')[0]
@@ -193,6 +220,13 @@ else {
         Write-Host "$DefaultBranch moved to $tip after CI ran. The next run tests the update again."
         return New-Result 'Outdated' $commit
     }
+    Publish-RequiredCheck $jobs.Data.jobs $commit $run.html_url
+    $push = Invoke-Git $pushArguments -AllowFailure
+}
+if ($push.Ok) {
+    Write-Host "CI passed. Fast-forwarded $DefaultBranch to $commit."
+}
+else {
     Write-Host "$DefaultBranch refused the push; using a pull request. $($push.Text)"
     $owner = ($Repository -split '/')[0]
     $open = Invoke-GitHubApi "repos/$Repository/pulls?state=open&head=${owner}:$Branch&base=$DefaultBranch"
