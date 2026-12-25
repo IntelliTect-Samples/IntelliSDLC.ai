@@ -270,6 +270,38 @@ Describe 'Get-SettingsGuardDecision' {
         $d.hookSpecificOutput.permissionDecisionReason | Should -Match ([regex]::Escape('+ Bash(curl *)'))
     }
 
+    It 'says in the reason what the edit does: <name>' -ForEach @(
+        @{ name = 'content that is not JSON'; before = '{}'; tool = 'Write'; change = @{ content = '{ "permissions": ' }; expected = @('! the new content is not valid JSON') }
+        @{ name = 'a permission setting outside the three lists'; before = '{"permissions":{"defaultMode":"default"}}'; tool = 'Write'; change = @{ content = '{"permissions":{"defaultMode":"bypassPermissions"}}' }; expected = @('permissions (other than allow/ask/deny)', '-> {"defaultMode":"bypassPermissions"}') }
+        @{ name = 'a removed setting'; before = '{"model":"opus"}'; tool = 'Write'; change = @{ content = '{}' }; expected = @('~ model: "opus" -> removed') }
+        @{ name = 'a removed deny rule'; before = '{"permissions":{"deny":["Bash(rm *)"]}}'; tool = 'Write'; change = @{ content = '{"permissions":{}}' }; expected = @('- deny: Bash(rm *)') }
+        @{ name = 'a write to an empty file'; before = ''; tool = 'Write'; change = @{ content = '{"model":"opus"}' }; expected = @('~ model: not set -> "opus"') }
+        @{ name = 'an edit that replaces every match'; before = '{"a":"x","b":"x"}'; tool = 'Edit'; change = @{ old_string = '"x"'; new_string = '"y"'; replace_all = $true }; expected = @('~ a: "x" -> "y"', '~ b: "x" -> "y"') }
+        @{ name = 'an edit that replaces the first match only'; before = '{"a":"x","b":"x"}'; tool = 'Edit'; change = @{ old_string = '"x"'; new_string = '"y"' }; expected = @('~ a: "x" -> "y"'); absent = '~ b' }
+        @{ name = 'several edits, each on the result of the one before'; before = '{"a":"x"}'; tool = 'MultiEdit'; change = @{ edits = @(@{ old_string = '"x"'; new_string = '"y"' }, @{ old_string = '"y"'; new_string = '"z"' }) }; expected = @('~ a: "x" -> "z"') }
+    ) {
+        $edited = New-TestHome
+        try {
+            $file = Get-SettingsFile $edited
+            New-Item -ItemType Directory -Force -Path (Split-Path $file) | Out-Null
+            Set-Content -LiteralPath $file -Value $before -NoNewline
+
+            $d = Get-Decision $edited (New-HookInput $tool ($change + @{ file_path = $file }) $Root)
+
+            $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
+            $reason = $d.hookSpecificOutput.permissionDecisionReason
+            foreach ($text in $expected) { $reason | Should -Match ([regex]::Escape($text)) }
+            if ($absent) { $reason | Should -Not -Match ([regex]::Escape($absent)) }
+        }
+        finally { Remove-Item -Recurse -Force $edited -ErrorAction SilentlyContinue }
+    }
+
+    It 'asks for an edit of the record of managed rules, and says what a later sync does with it' {
+        $d = Get-Decision $H (New-HookInput 'Edit' @{ file_path = (Get-ManifestFile $H); old_string = 'a'; new_string = 'b' } $Root)
+        $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
+        $d.hookSpecificOutput.permissionDecisionReason | Should -Match 'a later sync removes the rules'
+    }
+
     It 'asks for a shell write to the user settings file: <name>' -ForEach @(
         @{ name = 'jq through a temp file'; tool = 'Bash'; cmd = "jq '.a=1' ~/.claude/settings.json > /tmp/s && mv /tmp/s ~/.claude/settings.json" }
         @{ name = 'redirect to $HOME'; tool = 'Bash'; cmd = 'echo {} > $HOME/.claude/settings.json' }

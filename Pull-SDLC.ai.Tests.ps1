@@ -1306,6 +1306,17 @@ Describe 'Get-UpstreamOps' {
 
 Describe 'Invoke-UpstreamOp' {
 
+    It 'stops with the reason when git cannot give the content, and leaves the file as it was' {
+        $fx = New-DiffReplayFixture -Root (Join-Path $TestDrive ("op-" + [guid]::NewGuid().ToString('N'))) `
+            -Seed { 'v1' | Out-File -Encoding utf8 CLAUDE.md -NoNewline } `
+            -Tweak { 'v2' | Out-File -Encoding utf8 CLAUDE.md -NoNewline }
+        $file = Join-Path $fx.Consumer 'CLAUDE.md'
+        Set-Content -LiteralPath $file -Value 'mine' -NoNewline
+        { Invoke-UpstreamOp -Op @{ Op = 'M'; Path = 'CLAUDE.md'; OldPath = $null } -Ref 'sdlc.ai/no-such-branch' -RepoRoot $fx.Consumer } |
+            Should -Throw '*sdlc.ai/no-such-branch:CLAUDE.md failed*'
+        Get-Content -LiteralPath $file -Raw | Should -Be 'mine'
+    }
+
     BeforeEach {
         $script:fixtureRoot = Join-Path $TestDrive ("op-" + [guid]::NewGuid().ToString('N'))
     }
@@ -4409,6 +4420,82 @@ Describe 'Add-GitConfigValueIfMissing' {
     }
 }
 
+Describe 'Invoke-PullSDLC when upstream cannot be read (issue #697)' {
+    # A sync that reads nothing must not say "Already up to date" and exit 0:
+    # the caller would believe that the repository has the current rules.
+    BeforeEach {
+        $script:unreadRoot = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $script:unreadConsumer = Join-Path $script:unreadRoot 'consumer'
+        New-Item -ItemType Directory -Path $script:unreadConsumer -Force | Out-Null
+        Push-Location $script:unreadConsumer
+        try {
+            git init -q -b feature .
+            git config user.email c@c.c
+            git config user.name c
+            git commit -q --allow-empty -m 'consumer seed'
+        }
+        finally { Pop-Location }
+        $script:unreadArgs = @{
+            RepoRoot = $script:unreadConsumer; Bootstrap = $true; NoPrompt = $true; NoAutoWorktree = $true
+            RemoteUrl = (Join-Path $script:unreadRoot 'missing.git')
+            ErrorVariable = 'problems'; ErrorAction = 'SilentlyContinue'; WarningAction = 'SilentlyContinue'
+        }
+    }
+
+    It 'fails, names the remote and writes no files when the fetch fails' {
+        $syncArgs = $script:unreadArgs
+        $rc = Invoke-PullSDLC @syncArgs
+
+        $rc | Should -Be 8
+        "$problems" | Should -Match 'could not fetch'
+        "$problems" | Should -Match ([regex]::Escape($script:unreadArgs.RemoteUrl))
+        git -C $script:unreadConsumer status --porcelain | Should -BeNullOrEmpty
+    }
+
+    It 'fails when upstream has no branch of that name' {
+        $upstream = Join-Path $script:unreadRoot 'upstream'
+        git init -q -b other $upstream
+        git -C $upstream -c user.email=u@u.u -c user.name=u commit -q --allow-empty -m 'upstream seed'
+        $syncArgs = $script:unreadArgs
+        $syncArgs.RemoteUrl = $upstream
+
+        $rc = Invoke-PullSDLC @syncArgs
+
+        $rc | Should -Be 8
+        "$problems" | Should -Match 'sdlc\.ai/main'
+    }
+
+    It 'fails under -NoFetch when upstream was never fetched' {
+        $syncArgs = $script:unreadArgs
+        $rc = Invoke-PullSDLC @syncArgs -NoFetch
+
+        $rc | Should -Be 8
+        "$problems" | Should -Match 'sdlc\.ai/main'
+    }
+}
+
+Describe 'The bootstrap prompt without console input (issue #697)' {
+    It 'stops, names -Bootstrap and leaves the existing files alone' {
+        $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $upstream = Join-Path $root 'upstream'; $consumer = Join-Path $root 'consumer'
+        foreach ($dir in $upstream, $consumer) {
+            git init -q -b main $dir
+            Set-Content -LiteralPath (Join-Path $dir 'CLAUDE.md') -Value "rules of $(Split-Path -Leaf $dir)"
+            git -C $dir add -A
+            git -C $dir -c user.email=t@t.t -c user.name=t commit -q -m seed
+        }
+        git -C $consumer checkout -q -b feature
+        $sync = "Set-Location '$consumer'; & '$(Join-Path $PSScriptRoot 'Pull-SDLC.ai.ps1')' -RemoteUrl '$upstream' -NoAutoWorktree -NoSelfUpdate; exit `$LASTEXITCODE"
+
+        $output = ($null | & pwsh -NoProfile -Command $sync 2>&1 | ForEach-Object { "$_" }) -join ' '
+
+        $LASTEXITCODE | Should -Not -Be 0
+        $output | Should -Match 'no console input'
+        $output | Should -Match '-Bootstrap'
+        Get-Content -LiteralPath (Join-Path $consumer 'CLAUDE.md') | Should -Be 'rules of consumer'
+    }
+}
+
 Describe 'Invoke-SetupGitHubSsh' -Skip:(-not $IsWindows) {
     BeforeEach {
         $script:gitCalls = New-Object System.Collections.Generic.List[string]
@@ -4463,6 +4550,20 @@ Describe 'Invoke-SetupGitHubSsh' -Skip:(-not $IsWindows) {
         }
         Invoke-SetupGitHubSsh -SkipKeyUpload | Out-Null
         ($script:gitCalls | Where-Object { $_ -match 'unset-all.*pushInsteadOf' }) | Should -Not -BeNullOrEmpty
+    }
+
+    It 'removes only the legacy value and keeps other pushInsteadOf values' {
+        Mock -CommandName Get-GitConfigAllValues -MockWith {
+            param($Key)
+            switch ($Key) {
+                'url.git@ssh.github.com:.pushInsteadOf' { return @('https://github.com/', 'https://example.com/mine/') }
+                default { return @() }
+            }
+        }
+        Invoke-SetupGitHubSsh -SkipKeyUpload | Out-Null
+        $unset = @($script:gitCalls | Where-Object { $_ -match 'unset-all' })
+        $unset.Count | Should -Be 1
+        $unset[0] | Should -Match '--fixed-value .*pushInsteadOf https://github\.com/$'
     }
 
     It 'adds missing url.insteadOf entries without duplicating existing ones' {
@@ -4844,6 +4945,29 @@ Describe 'Get-UpstreamOps upstream-private filtering' {
         # project-* is always-local, so Get-UpstreamOps drops it as always-local
         # (not because it is upstream-private). Assert it is not shipped either way.
         ($ops | Where-Object { $_.Path -eq '.github/skills/project-foo/tests/bar.Tests.ps1' }) | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Get-UpstreamOps for a rename with one side that is not shipped (issue #697)' {
+    # git reports one R row, so dropping the row also dropped the half that
+    # consumers need: a new managed file never arrived, or an old one stayed.
+    BeforeEach { $script:fixtureRoot = Join-Path $TestDrive ("fxhalf-" + [guid]::NewGuid().ToString('N')) }
+
+    It 'renames <old> to <new>: only <op> <path>' -ForEach @(
+        @{ old = '.github/skills/a/tests/guide.md'; new = '.github/skills/a/guide.md'; op = 'A'; path = '.github/skills/a/guide.md' }
+        @{ old = '.github/skills/a/guide.md'; new = '.github/skills/a/tests/guide.md'; op = 'D'; path = '.github/skills/a/guide.md' }
+        @{ old = '.github/skills/project-a/guide.md'; new = '.github/skills/a/guide.md'; op = 'A'; path = '.github/skills/a/guide.md' }
+        @{ old = '.github/skills/a/guide.md'; new = '.github/skills/project-a/guide.md'; op = 'D'; path = '.github/skills/a/guide.md' }
+    ) {
+        $from = $old; $to = $new
+        $body = "aaaaaaaa`nbbbbbbbb`ncccccccc`ndddddddd`neeeeeeee`n" * 4
+        $fx = New-DiffReplayFixture -Root $script:fixtureRoot `
+            -Seed { New-Item -ItemType Directory -Path (Split-Path $from) -Force | Out-Null; $body | Out-File -Encoding utf8 $from -NoNewline } `
+            -Tweak { New-Item -ItemType Directory -Path (Split-Path $to) -Force | Out-Null; git mv $from $to }
+
+        $ops = @(Get-UpstreamOps -Anchor $fx.AnchorSha -Ref 'sdlc.ai/main' -ManagedPaths @('.github/skills/') -RepoRoot $fx.Consumer)
+
+        @($ops | ForEach-Object { "$($_.Op) $($_.Path)" }) | Should -Be @("$op $path")
     }
 }
 

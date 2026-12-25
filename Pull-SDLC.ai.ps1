@@ -1478,6 +1478,9 @@ function Confirm-SyncBootstrap {
     param(
         [Parameter(Mandatory)]$Cmdlet
     )
+    if ([Console]::IsInputRedirected) {
+        throw 'This run has no console input, so nobody can accept the bootstrap. Rerun with -Bootstrap to accept it: it overwrites the upstream-managed files.'
+    }
     # The caller has already warned, in detail, what a bootstrap would do, so
     # keep the prompt itself short rather than repeating all of it.
     $query = 'Proceed with bootstrap?'
@@ -1588,6 +1591,10 @@ function Get-UpstreamOps {
     }
     finally { Pop-Location }
 
+    $isShipped = {
+        param($Path)
+        -not ((Test-IsAlwaysLocalPath -Path $Path) -or (Test-IsMergePath -Path $Path) -or (Test-IsUpstreamPrivatePath -Path $Path))
+    }
     $ops = New-Object System.Collections.Generic.List[hashtable]
     if (-not $raw) { return @() }
     foreach ($line in $raw) {
@@ -1613,19 +1620,22 @@ function Get-UpstreamOps {
             }
         }
         if ($null -eq $entry) { continue }
-        # Drop ops whose primary path is always-local or merge-managed. For
-        # R/C, also drop if the OldPath is always-local or merge-managed
-        # (don't delete consumer-owned or merged files).
-        if (Test-IsAlwaysLocalPath -Path $entry.Path) { continue }
-        if (Test-IsMergePath -Path $entry.Path) { continue }
-        if ($entry.OldPath -and (Test-IsAlwaysLocalPath -Path $entry.OldPath)) { continue }
-        if ($entry.OldPath -and (Test-IsMergePath -Path $entry.OldPath)) { continue }
-        # Never ship upstream-private paths (tests/ and fixtures/ dirs under the
-        # agent/skill trees). These exercise the toolkit's own internals and are
-        # not wanted in consumer repos (issue #226). A consumer that synced
-        # before this carve-out is cleaned up separately by Get-UpstreamPrivatePruneOps.
-        if (Test-IsUpstreamPrivatePath -Path $entry.Path) { continue }
-        if ($entry.OldPath -and (Test-IsUpstreamPrivatePath -Path $entry.OldPath)) { continue }
+        # Drop a path that is not shipped to consumers: always-local,
+        # merge-managed (don't delete consumer-owned or merged files), or
+        # upstream-private -- tests/ and fixtures/ dirs under the agent/skill
+        # trees exercise the toolkit's own internals (issue #226). A consumer
+        # that synced before that carve-out is cleaned up separately by
+        # Get-UpstreamPrivatePruneOps.
+        $shipsNew = & $isShipped $entry.Path
+        $shipsOld = $entry.OldPath -and (& $isShipped $entry.OldPath)
+        if ($entry.OldPath -and $shipsNew -ne $shipsOld) {
+            # One row holds both halves of a rename. Keep the shipped half, or
+            # the new file never arrives, or the old one stays (issue #697).
+            if ($shipsNew) { $entry = @{ Op = 'A'; Path = $entry.Path; OldPath = $null } }
+            elseif ($entry.Op -eq 'R') { $entry = @{ Op = 'D'; Path = $entry.OldPath; OldPath = $null } }
+            else { continue }
+        }
+        elseif (-not $shipsNew) { continue }
         $ops.Add($entry) | Out-Null
     }
     return $ops.ToArray()
@@ -3142,7 +3152,8 @@ function Invoke-SetupGitHubSsh {
     $legacy = @(Get-GitConfigAllValues -Key $legacyKey)
     if ($legacy -contains 'https://github.com/') {
         if ($PSCmdlet.ShouldProcess($legacyKey, 'git config --global --unset-all')) {
-            & git config --global --unset-all $legacyKey 2>$null
+            # Only this value: the key can hold rewrites of the user's own.
+            & git config --global --fixed-value --unset-all $legacyKey 'https://github.com/' 2>$null
             Write-Host "  [del]  Removed legacy $legacyKey" -ForegroundColor Green
         }
     }
@@ -3266,7 +3277,7 @@ function Invoke-PullSDLC {
         commit). Returns nothing; throws on hard errors. Honors -WhatIf.
     .OUTPUTS
         An integer status code: 0 = success, 1 = bootstrap declined,
-        2 = drift detected without -Force.
+        2 = drift detected without -Force, 8 = upstream could not be read.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     param(
@@ -3499,11 +3510,21 @@ function Invoke-PullSDLC {
         if (-not $NoFetch) {
             Write-Information "Fetching $RemoteName ..."
             git fetch $RemoteName --quiet
+            if ($LASTEXITCODE -ne 0) {
+                # Going on would compare with an old copy of upstream, or with
+                # none, and report "Already up to date" (issue #697).
+                Write-Error "ERROR: could not fetch '$RemoteName' ($(git remote get-url $RemoteName 2>$null)). Nothing was synced. Check the network, the URL and your access, then rerun. To use the copy fetched earlier, rerun with -NoFetch." -ErrorAction Continue
+                return 8
+            }
+        }
+        $mergeRef = "$RemoteName/$Branch"
+        $null = git rev-parse --verify --quiet "$mergeRef^{commit}" 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "ERROR: '$mergeRef' does not exist, so there is nothing to sync from. Check -Branch and -RemoteName, or rerun without -NoFetch." -ErrorAction Continue
+            return 8
         }
     }
     finally { Pop-Location }
-
-    $mergeRef = "$RemoteName/$Branch"
 
     $anchorInfo = Resolve-SyncAnchor -RepoRoot $RepoRoot -Bootstrap:$Bootstrap -NoPrompt:$NoPrompt
     if ($null -eq $anchorInfo) {
