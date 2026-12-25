@@ -58,6 +58,25 @@ Commit messages follow Conventional Commits: `type(scope): description`
 
 ## How Work Gets Done
 
+- **Follow the dev loop for every change, in every repository**, because a
+  skipped phase lets an unchecked change through.
+  - Read `.github/agents/dev-loop.agent.md` in the repository. If it has none:
+    read the public copy at
+    <https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/.github/agents/dev-loop.agent.md>,
+    and the files it names under the same `deployed/` address. If you can read
+    neither: follow the phases listed here. If a script it names is missing: do
+    that step by hand, and say so in the report.
+  - Run every phase, sized to the change: design in the issue, worktree, plan,
+    tests first, refactor, functional test, evidence, code review, PR with
+    independent review, merge, cleanup. If a phase does not apply: name it in
+    the report, with the reason.
+  - Ask the user to approve the design or the plan only when a real choice is
+    open: the request does not settle it, and it changes the goal, the scope,
+    the cost or the risk, it cannot be undone, or another rule reserves it for
+    the user, such as a new command-line option. Otherwise the request is the
+    approval: record the design in the issue and carry on.
+  - End with green CI, as **Merging a Finished PR Is Pre-Authorized** below
+    says.
 - **Behavior-first testing.** Every behavior change ships with a test that fails
   for a behavioral reason when the change is reverted. Default to test-first.
 - **Evidence over claims -- check every change.** Have a way to check the work
@@ -97,24 +116,36 @@ model is available, stop and say so rather than self-reviewing.
 
 ## Merging a Finished PR Is Pre-Authorized
 
-When the gates hold -- independent review done and recorded, tests green, CI
-green, and CI runs the unit tests -- in a repository the user owns or maintains,
-**merge the PR with the repository's allowed merge method, close its issue, and
-clean up the worktree and branch without asking**, then report. Stop and ask only
-when the PR or issue is labelled `hold`, the review evidence is missing, the PR
-belongs to someone else, or the change is outside the agreed design. That list
-governs merging; it does not stop a rebase of your own or another session's PR.
-When the merge would deploy a project whose deployment is timed, hold it as
-**Deployment Is Continuous** below says.
+When the gates hold -- independent review done and recorded, tests green, and CI
+green on the PR's latest commit, with the unit tests when the repository holds
+code -- in a repository the user owns or maintains, **merge the PR with the
+repository's allowed merge method, close its issue, and clean up the worktree
+and branch without asking**, then report. Stop and ask only when the PR or issue
+is labelled `hold`, the review evidence is missing, the PR belongs to someone
+else, or the change is outside the agreed design. That list governs merging; it
+does not stop a rebase of your own or another session's PR. When the merge would
+deploy a project whose deployment is timed, hold it as **Deployment Is
+Continuous** below says.
 
-**When CI runs no unit tests**, or the repository has no CI, green checks prove
-too little to merge on. If the repository has unit tests: add them to CI first,
-in this PR or in one before it. If it has no unit tests yet: add tests for the
-behavior the PR changes, and run them in CI. If it holds no code to test, such as
-a documentation repository: the checks it has are enough. If you cannot add them:
-do not merge, and list the PR under **Needs you**. In the report, name the CI job
-that ran the unit tests, or say which of these cases applied, so that the user
-can see the condition was checked.
+**Merge only when CI ran on the PR's latest commit and passed**, because a check
+that did not run proves nothing. This covers every change, including a
+documentation-only or generated-file change. If the repository holds code, CI
+must run its unit tests. If CI is still running: wait for it. If CI did not run
+on that commit, for example because of a path filter or because a workflow
+opened the PR: make it run there first. The only substitute is a passing run on
+the fallback machines below, when hosted CI cannot run at all.
+
+**When the repository has no CI, or its CI leaves out these checks**, add them
+first, in this PR or in one before it:
+
+- If the repository holds code: make CI build it and run its unit tests. If it
+  has no unit tests: add tests for the behavior the PR changes.
+- If it holds no code, such as a documentation repository: make CI check what it
+  holds, such as links, formatting or file syntax.
+- If you cannot add them: do not merge, and list the PR under **Needs you**.
+
+In the report, name the CI job that ran the checks, so that the user can see the
+condition was checked.
 
 **When hosted CI cannot run at all** (used-up build minutes, billing block,
 outage), run the same checks on the fallback machines that the repository's

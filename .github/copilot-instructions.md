@@ -661,11 +661,13 @@ Complete Summary Format** below -- the report replaces the permission prompt and
 is not optional. The independent review is mandatory; the permission is not. See
 **Merging a Finished PR Is Pre-Authorized** in `CLAUDE.md`.
 
-**The CI gate needs unit tests, and the merge covers the deployment.** The gate
-holds only when CI runs the unit tests; `CLAUDE.md` says what to do when it
-runs none. Deploy after the merge without asking. When the merge would deploy a
-project whose deployment is timed, hold it. See **Deployment Is Continuous** in
-`CLAUDE.md`.
+**The CI gate needs a passing run, and the merge covers the deployment.** The
+gate holds only when CI ran on the PR's latest commit and passed, for every
+change, including a documentation-only or generated-file change. If the
+repository holds code, CI must run its unit tests. `CLAUDE.md` says what to do
+when the repository has no CI, or when CI leaves out these checks. Deploy after
+the merge without asking. When the merge would deploy a project whose deployment
+is timed, hold it. See **Deployment Is Continuous** in `CLAUDE.md`.
 
 **This repo only allows rebase merges:**
 
@@ -694,10 +696,10 @@ repository lists none and you cannot read the personal list, or all are blocked:
 do not merge, and list the PR under **Needs you**. See **Where the local run
 happens** in `CLAUDE.md`. While on local CI, hosted CI is rechecked daily and
 the repository switches back as soon as it works -- the shared local-CI runner's
-job, not implemented by hand. If hosted CI ran and failed, that is a hard stop
-unless the identical failure is shown, with evidence in the PR, to be
-pre-existing on `main`. If any post-merge check fails, route back to Phase 3
-(TDD) on a new branch.
+job, not implemented by hand. If hosted CI ran and failed, that is a hard stop,
+also when the same failure is pre-existing on `main`: fix it first, in this PR
+or in one before it. If any post-merge check fails, route back to Phase 3 (TDD)
+on a new branch.
 
 **Stop and ask only when** the PR or its issue carries the `hold` label; the
 reviewer's model is not recorded; the PR belongs to another session or another

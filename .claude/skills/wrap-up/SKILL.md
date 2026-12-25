@@ -62,8 +62,8 @@ For each PR this session owns, merge **only if every exit criterion holds**:
 - the CI gate is satisfied -- hosted CI is green, or, where the instructions
   allow it because hosted CI cannot run, the recorded local run with real counts
   is in the PR;
-- CI runs the unit tests, or the shared instructions allow the merge without
-  them;
+- that run covers the PR's latest commit and includes the unit tests. If the
+  repository holds no code, it checks what the repository holds;
 - no unresolved review threads;
 - neither the PR nor its issue is labelled `hold`;
 - the merge does not deploy a project whose deployment is timed. A merge that

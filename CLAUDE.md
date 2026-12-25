@@ -177,16 +177,25 @@ implemented, the PR and issue links, the result display, **Assumptions**, and
 anything that needs the user. The report replaces the permission prompt; it is
 not optional.
 
-The CI gate holds when CI is green and CI runs the unit tests.
+**Merge only when CI ran on the PR's latest commit and passed**, because a check
+that did not run proves nothing. This covers every change, including a
+documentation-only or generated-file change. If the repository holds code, CI
+must run its unit tests. If CI is still running: wait for it. If CI did not run
+on that commit, for example because of a path filter or because a workflow
+opened the PR: make it run there first. The only substitute is a passing run on
+the fallback machines below, when hosted CI cannot run at all.
 
-**When CI runs no unit tests**, or the repository has no CI, green checks prove
-too little to merge on. If the repository has unit tests: add them to CI first,
-in this PR or in one before it. If it has no unit tests yet: add tests for the
-behavior the PR changes, and run them in CI. If it holds no code to test, such as
-a documentation repository: the checks it has are enough. If you cannot add them:
-do not merge, and list the PR under **Needs you**. In the report, name the CI job
-that ran the unit tests, or say which of these cases applied, so that the user
-can see the condition was checked.
+**When the repository has no CI, or its CI leaves out these checks**, add them
+first, in this PR or in one before it:
+
+- If the repository holds code: make CI build it and run its unit tests. If it
+  has no unit tests: add tests for the behavior the PR changes.
+- If it holds no code, such as a documentation repository: make CI check what it
+  holds, such as links, formatting or file syntax.
+- If you cannot add them: do not merge, and list the PR under **Needs you**.
+
+In the report, name the CI job that ran the checks, so that the user can see the
+condition was checked.
 
 **Hosted CI that cannot run is not "CI red".** When hosted CI cannot run at all
 (used-up build minutes, billing block, outage), a recorded local run of the same
@@ -201,8 +210,8 @@ sessions can read (below). A personal or session-local memory note does not
 count. While a repository is on local CI, hosted CI is rechecked daily and the
 repository switches back as soon as it works; that belongs to the shared
 local-CI runner and is not implemented by hand in a session. If hosted CI ran
-and failed, that is still a hard stop -- unless the identical failure is shown,
-with evidence in the PR, to be pre-existing on `main`.
+and failed, that is still a hard stop, also when the same failure is
+pre-existing on `main`: fix it first, in this PR or in one before it.
 
 **Where the local run happens -- the fallback machines.** A repository names its
 fallback machines, in order, in the **Local CI Fallback** section of its
@@ -371,7 +380,8 @@ Always run `dotnet build` and `dotnet test` after every code change. Fix all err
 
 ## Development Workflow
 
-Follow the full dev loop for any feature:
+Follow the full dev loop for every change, sized to the change. If a phase does
+not apply: name it in the report, with the reason.
 
 ```
 Sync Instructions → Brainstorm+Issue → Worktree → Plan → [TDD → Refactor → Functional Test → Code Review+Fix → PR+Independent Review+Dry Run]* → Merge → Cleanup
@@ -388,9 +398,11 @@ See `.github/copilot-instructions.md` -> **Skills & Agents** for the complete re
   reload instructions so the current session uses the most recent rules.
 
 - **Plan tracking:** Brainstorm (Phase 0) is delegated to the `@plan` agent,
-  which produces the GitHub issue that captures the design. Update that issue
-  with the implementation checklist in Phase 2. Link the PR with
-  `Closes #<issue-number>` so merging auto-closes the issue.
+  which produces the GitHub issue that captures the design. It asks the user
+  only when a real choice is open (**Hard Gate** in
+  `.github/agents/plan.agent.md`). Update that issue with the implementation
+  checklist in Phase 2. Link the PR with `Closes #<issue-number>` so merging
+  auto-closes the issue.
 - **Issue-before-implementation:** When using plan mode before a dev loop, create
   the GitHub issue at the end of planning (before implementation starts). The dev
   loop then references the existing issue instead of creating a new one.
