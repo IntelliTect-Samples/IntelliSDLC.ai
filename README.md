@@ -488,7 +488,8 @@ the caller lacks `actions: write`: the update stays on its branch, and the run
 shows a warning that names the cause.
 
 **A default branch that takes only pull requests** refuses the fast-forward. The
-run then opens a pull request from the same commit and merges it. That needs the
+run then opens a pull request from the same commit and merges it. A rebase or
+squash merge gives the same files a new commit. That needs the
 repository setting **Allow GitHub Actions to create and approve pull requests**.
 
 **When GitHub starts no hosted job** (used-up build minutes, a billing block),
