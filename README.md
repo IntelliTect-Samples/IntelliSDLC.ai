@@ -460,6 +460,37 @@ branch is not `main`, change `branches: [main]` to its name. Each run:
    so a branch that requires those checks keeps it pending until someone
    closes and reopens it.
 
+**When GitHub starts no hosted job** (used-up build minutes, a billing block),
+that workflow fails, and the file goes stale. If the repository has its own
+self-hosted runner: replace the `permissions` and `jobs` above with these, so
+that the sync falls back to it. Set the runner's labels in `fromJSON`. Only the
+action can fall back: GitHub does not let a reusable workflow of another owner
+use your runner. The runner needs bash, git, PowerShell 7 and `gh`.
+
+```yaml
+permissions: {}
+concurrency:
+  group: sync-global-rules
+jobs:
+  hosted-runner-probe:       # sets no output when GitHub refuses to start it
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    outputs:
+      hosted: ${{ steps.hosted.outputs.hosted }}
+    steps:
+      - id: hosted
+        run: echo "hosted=true" >> "$GITHUB_OUTPUT"
+  sync:
+    needs: hosted-runner-probe
+    runs-on: ${{ needs.hosted-runner-probe.outputs.hosted == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted"]') }}
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: IntelliTect-Samples/IntelliSDLC.ai/.github/actions/sync-global-rules@deployed
+```
+
 A local session that also has the plugin loads the rules twice: once from the
 plugin and once from the rules file. The rules file can lag the plugin by up
 to one day, until the next run. This repository loads the rules through an
@@ -607,7 +638,8 @@ consumer project, either:
 | `GLOBAL-INSTRUCTIONS.md` | The working rules for every repository and folder, used by the global install, the plugin and the Sync Global Rules workflow (**upstream-only -- not distributed** by `Pull-SDLC.ai.ps1`) |
 | `Update-IntelliSDLC.ps1` | The machine updater: keeps a machine's clone, shared settings, plugin installs and rules copies on `deployed`, and registers its scheduled task (issue #642; **upstream-only -- not distributed**) |
 | `Sync-GlobalRules.ps1` | Write `GLOBAL-INSTRUCTIONS.md` to a repository's `.claude/rules/intellisdlc-global.md`, for cloud sessions (issue #638; **upstream-only -- not distributed**) |
-| `.github/workflows/sync-global-rules.yml` | Reusable workflow that runs `Sync-GlobalRules.ps1` in an opted-in repository and commits the result (issue #638; **upstream-only -- called, not distributed**) |
+| `.github/actions/sync-global-rules/action.yml` | Composite action that runs `Sync-GlobalRules.ps1` in an opted-in repository and commits the result (issue #681; **upstream-only -- used, not distributed**) |
+| `.github/workflows/sync-global-rules.yml` | Reusable workflow that runs that action on a hosted runner (issue #638; **upstream-only -- called, not distributed**) |
 | `.github/ISSUE_TEMPLATE/instruction-request.yml` | Issue form for a request to change the shared instructions (issue #655; **upstream-only -- not distributed**) |
 | `.claude-plugin/*` | The Claude Code plugin marketplace: `marketplace.json`, `plugin.json` (the portable-skill list), `hooks.json`, and `rules/`, the parts of the global rules that `Split-GlobalRules.ps1` writes for the session-start hook (**upstream-only -- not distributed**) |
 | `run.ps1` | Project-agnostic .NET runner -- **upstream-managed** (issue #462), so consumers receive fixes to it. A consumer that has changed it is left alone rather than overwritten or blocked |

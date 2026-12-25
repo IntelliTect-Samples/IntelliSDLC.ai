@@ -32,7 +32,7 @@ Describe 'Test-RootTestsNeeded' {
         'Sync-SharedSettings.ps1', 'README.md', '.gitattributes', '.githooks/pre-commit', 'templates/x',
         '.github/ci/Deploy.psm1', '.claude-plugin/hooks/SharedSettings.psm1', '.claude/skills/wrap-up/SKILL.md',
         '.claude/settings.json', '.github/skills/x/SKILL.md', '.github/workflows/root-tests.yml',
-        '.github/workflows/sync-global-rules.yml', '.claude/CLAUDE.md'
+        '.github/workflows/sync-global-rules.yml', '.github/actions/sync-global-rules/action.yml', '.claude/CLAUDE.md'
     ) {
         Test-RootTestsNeeded -ChangedPath @($_) | Should -BeTrue
     }

@@ -35,6 +35,7 @@ $script:RootTestPatterns = @(
     '^\.github/skills/'
     '^\.github/workflows/root-tests\.yml$'
     '^\.github/workflows/sync-global-rules\.yml$' # pinned by Sync-GlobalRules.Tests.ps1
+    '^\.github/actions/sync-global-rules/'      # pinned there, too
     '^\.claude/CLAUDE\.md$'                     # its import is pinned by Sync-GlobalRules.Tests.ps1
 )
 

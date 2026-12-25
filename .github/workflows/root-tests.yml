@@ -16,7 +16,8 @@ name: "Root Tests"
 # (Test-RootTestsNeeded), where it is unit-tested: every root-level file, the
 # .githooks/, templates/, .github/ci/, .claude-plugin/, .claude/skills/ and
 # .github/skills/ trees, .claude/settings.json, .claude/CLAUDE.md,
-# sync-global-rules.yml, and this workflow file.
+# sync-global-rules.yml, .github/actions/sync-global-rules/, and this workflow
+# file.
 #
 # Known gap: Pull-SDLC.ai.Tests.ps1 also asserts that EVERY tracked file is
 # stored with LF (issue #274). A CRLF blob added elsewhere skips these jobs;
