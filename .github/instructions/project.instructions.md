@@ -205,9 +205,10 @@ The shared rules are in **Issue Queue -- Priority Labels and Claims**
   pointing at the same repository, and the org was renamed from
   `IntelliTect-Dev`, so `gh`'s guess about which repository is meant is not
   reliable.
-- **Root-level `*.Tests.ps1` are not run by CI** (issue #309). A green CI run
-  says nothing about `Pull-SDLC.ai.Tests.ps1` and its siblings; run them by
-  hand and name that scope in the PR.
+- **Root-level `*.Tests.ps1` run in CI on Windows only**, in the job "Pester
+  tests (repo root, Windows)". Suites under `.github/` run on Ubuntu only. When
+  you change a script for the other platform too: run its suite there by hand,
+  and name that scope in the PR.
 - **Never run `Cleanup-Worktree.ps1 -Sweep` here.** Many sessions work this
   repository concurrently; the sweep prunes branches and refs that other
   sessions' worktrees still depend on. Clean up your own worktree by name.
