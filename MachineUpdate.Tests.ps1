@@ -542,6 +542,21 @@ Describe 'Update-PluginInstalls' {
         }
     }
 
+    It 'checks the local and the project install of one repository apart' {
+        $dir = New-TestDir
+        $config = Join-Path $dir '.claude'
+        $repo = Join-Path $dir 'repo'
+        Invoke-TestGit @('init', '--quiet', $repo) | Out-Null
+        Set-InstalledPlugins $config @(
+            @{ scope = 'project'; projectPath = $repo; version = 'dddddddddddd' },
+            @{ scope = 'local'; projectPath = $repo; version = 'aaaaaaaaaaaa' }
+        )
+
+        $results = @(Update-PluginInstalls -Claude (New-FakeClaude $dir).Path -ConfigDir $config -Commit $Commit)
+
+        @($results | Where-Object Status -EQ 'Failed').Action | Should -BeLike '*(local *'
+    }
+
     It 'does not fail for a repository whose folders are all deleted' {
         $dir = New-TestDir
         $config = Join-Path $dir '.claude'
