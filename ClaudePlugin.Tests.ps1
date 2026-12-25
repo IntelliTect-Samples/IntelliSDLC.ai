@@ -262,7 +262,7 @@ Describe 'Command description hook (issue #680)' {
         $script:ReadOnly = @(
             '# What: checks that the update from last night finished.'
             '# Why: the report needs its result.'
-            '# Changes: nothing, it only reads.'
+            '# Changes: nothing, it only reads the update log.'
             '# Where: PC1, as PC1\me, not as admin.'
         )
         function Invoke-Require([string]$Command, [string]$Tool = 'PowerShell', [string]$Shell = 'pwsh') {
@@ -287,17 +287,18 @@ Describe 'Command description hook (issue #680)' {
         $shell = if ($_ -eq 'bash') { Get-HookBash } else { 'pwsh' }
         $message = Get-Denial (Invoke-Require 'Remove-Item C:\Temp\x' -Shell $shell)
         $message | Should -Match 'Missing: What, Why, Changes, Risk, Undo, Where\.'
-        $message | Should -Match 'has not refused this command'
+        $message | Should -Match 'this check refused the command, not the user'
         $message | Should -Match '(?m)^# Undo: '
     }
 
     It 'lets the prompt appear, and never approves, when the explanation is complete: <Name>' -ForEach @(
         @{ Name = 'a change'; Lines = 'Full'; Mark = '#' }
         @{ Name = 'a read, without Risk and Undo'; Lines = 'ReadOnly'; Mark = '#' }
-        @{ Name = 'REM comments'; Lines = 'Full'; Mark = 'REM' }
+        @{ Name = 'REM comments, in a tool that can run cmd'; Lines = 'Full'; Mark = 'REM'; Tool = 'mcp__remote-devices__SSH__run_command' }
+        @{ Name = 'Windows line ends'; Lines = 'Full'; Mark = '#'; End = "`r`n" }
     ) {
         $lines = (Get-Variable $Lines -Scope Script -ValueOnly) -replace '^#', $Mark
-        $r = Invoke-Require (($lines + 'do-it') -join "`n")
+        $r = Invoke-Require (($lines + 'do-it') -join ($End ? $End : "`n")) -Tool ($Tool ? $Tool : 'PowerShell')
         $r.ExitCode | Should -Be 0
         $r.Text.Trim() | Should -BeNullOrEmpty
     }
@@ -309,8 +310,11 @@ Describe 'Command description hook (issue #680)' {
     }
 
     It 'refuses <Name>' -ForEach @(
-        @{ Name = 'a one-word purpose'; Pattern = '^# What:.*'; New = '# What: script'; Missing = 'What' }
-        @{ Name = 'a place that does not say admin or not'; Pattern = ', not as admin'; New = ''; Missing = 'Where \(as admin or not\)' }
+        @{ Name = 'a purpose too short to explain anything'; Pattern = '^# What:.*'; New = '# What: script'; Missing = 'What \(too short: use a full sentence of four words or more\)' }
+        @{ Name = 'a reason too short to explain anything'; Pattern = '^# Why:.*'; New = '# Why: tests fail'; Missing = 'Why \(too short: use a full sentence of four words or more\)' }
+        @{ Name = 'a change described as nothing much'; Pattern = '^# (Changes:|Risk:|Undo:).*'; New = '# Changes: nothing permanent, deletes temp files'; Missing = 'Risk, Undo' }
+        @{ Name = 'REM lines in PowerShell, which would run them'; Pattern = '^#'; New = 'REM'; Missing = 'What, Why, Changes, Risk, Undo, Where' }
+        @{ Name = 'a place that does not say admin or not'; Pattern = ', not as admin'; New = ''; Missing = 'Where \(say: as admin, or: not as admin\)' }
     ) {
         $lines = @($Full | Where-Object { $_ -ne '# with the new one.' }) -replace $Pattern, $New
         Get-Denial (Invoke-Require (($lines + 'do-it') -join "`n")) | Should -Match "Missing: $Missing\."

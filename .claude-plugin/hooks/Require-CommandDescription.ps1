@@ -16,12 +16,14 @@ $ErrorActionPreference = 'Stop'
 function Get-DescriptionPart {
     # The labelled parts in the comment lines above the first line of code. A
     # comment line without a label continues the part before it.
-    param([string]$Command)
+    param([string]$Command, [string]$Tool)
+    # REM is a comment only in cmd, which the Bash and PowerShell tools never run.
+    $mark = if ($Tool -in 'Bash', 'PowerShell', 'Monitor') { '#+' } else { '(?:#+|@?REM\b|::)' }
     $parts = @{}
     $label = $null
     foreach ($line in $Command -split '\r?\n') {
         if ($line -match '^\s*$') { continue }
-        if ($line -notmatch '^\s*(?:#+|@?REM\b|::)\s*(?<text>.*)$') { break }
+        if ($line -notmatch "^\s*$mark\s*(?<text>.*)$") { break }
         $text = $Matches.text.Trim()
         if ($text -match '^(?<label>What|Why|Changes|Risk|Undo|Where)\s*:\s*(?<rest>.*)$') {
             $label = $Matches.label
@@ -35,28 +37,30 @@ function Get-DescriptionPart {
 function Get-MissingPart {
     param([hashtable]$Part)
     $required = @('What', 'Why', 'Changes')
-    if ("$($Part.Changes)" -notmatch '^nothing\b') { $required += 'Risk', 'Undo' }
+    if ("$($Part.Changes)" -notmatch '^nothing(\s*,\s*(it\s+)?only reads\b.*)?\.?$') { $required += 'Risk', 'Undo' }
     $required += 'Where'
     foreach ($name in $required) {
-        # One word, such as "What: script", explains nothing.
-        $minimum = if ($name -in 'What', 'Why') { 4 } else { 1 }
-        if (@("$($Part[$name])" -split '\s+' -ne '').Count -lt $minimum) { $name }
+        $words = @("$($Part[$name])" -split '\s+' -ne '').Count
+        if ($words -eq 0) { $name }
+        # A label such as "What: run script" explains nothing.
+        elseif ($name -in 'What', 'Why' -and $words -lt 4) { "$name (too short: use a full sentence of four words or more)" }
     }
-    if ($Part.Where -and $Part.Where -notmatch '\badmin\b') { 'Where (as admin or not)' }
+    if ($Part.Where -and $Part.Where -notmatch '\b(admin(istrator)?|elevated)\b') { 'Where (say: as admin, or: not as admin)' }
 }
 
 try {
     # Read stdin as UTF-8: [Console]::In uses the OEM code page for redirected input on Windows.
     $reader = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.UTF8Encoding]::new($false))
-    $command = ($reader.ReadToEnd() | ConvertFrom-Json -AsHashtable).tool_input.command
+    $hookInput = $reader.ReadToEnd() | ConvertFrom-Json -AsHashtable
+    $command = $hookInput.tool_input.command
     if (-not $command) { exit 0 }
-    $missing = @(Get-MissingPart (Get-DescriptionPart $command))
+    $missing = @(Get-MissingPart (Get-DescriptionPart -Command $command -Tool "$($hookInput.tool_name)"))
     if ($missing.Count -eq 0) { exit 0 }
 
     [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
     $message = @"
-IntelliSDLC.ai: the user was not asked yet, and has not refused this command. The approval prompt shows only the code, and the user does not read code. Missing: $($missing -join ', ').
-Send the same command again, starting with the full explanation in plain words, as comment lines above the code (# in PowerShell and bash, REM in cmd):
+IntelliSDLC.ai: this check refused the command, not the user. The approval prompt shows only the code, and the user does not read code. Missing: $($missing -join ', ').
+Send the same command again, starting with the full explanation in plain words, as comment lines above the first line of code (REM in place of # in cmd):
 # What: what it does, naming the real things it touches.
 # Why: why the current task needs it.
 # Changes: what it changes, or: nothing, it only reads.
