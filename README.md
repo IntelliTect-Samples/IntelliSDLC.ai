@@ -461,7 +461,7 @@ jobs:
 
 It runs when the file lands or changes on `main`, then twice a day, one hour
 apart. If your default branch is not `main`, change `branches: [main]` to its
-name. If your CI can take longer than an hour: move the second run later. The
+name. If your CI can take longer than an hour: change the `10` to a later hour. The
 second run is a schedule and not a `workflow_run` trigger, because GitHub starts
 no `workflow_run` for CI that a workflow started with its own token. The update reaches the default branch only on a
 commit that CI passed on:
@@ -530,8 +530,9 @@ jobs:
 ```
 
 A local session that also has the plugin loads the rules twice: once from the
-plugin and once from the rules file. The rules file can lag the plugin by up
-to one day, until the next run, plus the time CI takes. This repository loads the rules through an
+plugin and once from the rules file. The rules file can lag the plugin by a
+little over one day, or two days when CI takes longer than the gap between the
+two runs. This repository loads the rules through an
 `@../GLOBAL-INSTRUCTIONS.md` import in `.claude/CLAUDE.md`, not the workflow,
 so a local session here with the plugin also loads them twice.
 
