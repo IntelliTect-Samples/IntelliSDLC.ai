@@ -68,9 +68,11 @@ belongs in the file.
 
 1. If there is more than one project: run one small project first. From its time
    per tested mutant, estimate the full run and tell the user the estimate.
-2. StrykerJS runs every test against each static mutant. If its log says that
-   static mutants take most of the time: set `"ignoreStatic": true`, and report
-   them as not run. Otherwise: keep `"ignoreStatic": false`.
+2. StrykerJS runs every test against each static mutant. After its first test
+   run, its log warns when these mutants are slow, and gives their share of the
+   time. If the share is more than half: stop the run, set
+   `"ignoreStatic": true`, start again, estimate again, and report the static
+   mutants as not run. Otherwise: keep `"ignoreStatic": false`.
 3. If the estimate is 4 hours or less: run everything. If it is more: run
    project by project, the most important code first. Step 2 of the skill says
    which code is important.
@@ -84,8 +86,8 @@ belongs in the file.
 
 A nonzero exit code can mean only that the score is below the configured
 threshold. If the JSON report exists and is complete: continue. If Stryker stops
-on one file that it cannot process: leave that file out of `mutate`, run again,
-and report the file as not run. Otherwise: stop this step and report the error.
+on a file that it cannot process: add `!<file>` to `mutate`, run again, and
+report the file as not run. Otherwise: stop this step and report the error.
 
 ## 3. Analyze the JSON report
 
@@ -102,8 +104,9 @@ Prepare the data:
   the name, or the file and the line. Join their results.
 - If several runs share tests: join the runs before you judge a test. Match the
   tests by file and name, because the IDs can change between runs. If a test
-  belongs to a project that Stryker has not run yet: do not put it in A, B or C,
-  because that run can still show its value.
+  can reach a production project that Stryker has not run yet: do not put it in
+  A, B or C, because that run can still show its value. List it in the report as
+  not judged.
 
 Put each test into the first group that fits:
 

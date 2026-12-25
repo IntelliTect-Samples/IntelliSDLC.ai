@@ -48,16 +48,20 @@ branch, and say so in the report. Step 5 only analyzes, and then asks the user.
    the code returns today, because a test copied from the output passes on a
    defect.
 4. For each operation that deletes, replaces or sends data, test these inputs
-   too: a mistyped number or date, and an empty list or value. Expect an error
-   and no change, because a wrong value can remove a limit, and an empty one can
-   select everything.
+   too: a mistyped number or date, and an empty list or value. Expect no
+   change, and an error unless the documentation says otherwise. A wrong value
+   can remove a limit, and an empty one can select everything.
 5. If the project has a command line: test the commands in the test process,
-   with a fake service, a temporary folder and no real sign-in. If a module or
-   script wraps another command line: test that each option it passes exists
-   there, and that its dry run changes nothing.
+   with a fake service, a temporary folder and no real sign-in, because a test
+   of the inner functions does not show that the command reads its arguments
+   correctly. If a module or script wraps another command line: test that each
+   option it passes exists there. If the wrapper has a dry run: test that it
+   changes nothing.
 6. If the code handles dates or times: run the suite once in a distant time zone
-   (for example `TZ=Pacific/Auckland`). .NET on Windows ignores `TZ`, so use a
-   fake `TimeProvider` there.
+   (for example `TZ=Pacific/Auckland`), because a date that is right in one zone
+   can be a day off in another. .NET on Windows ignores `TZ`, so use a fake
+   `TimeProvider` there. If the code reads the clock directly: list it as not
+   checked.
 7. Check that each new test can fail: break the code that it protects, watch
    the test fail, and restore the code. A test that already failed on a defect
    has passed this check.
