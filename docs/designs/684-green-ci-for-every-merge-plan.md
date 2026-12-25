@@ -1,7 +1,7 @@
 # Merge only with green CI, follow the dev loop for every change, and ask only about real choices
 
 - Issue: https://github.com/IntelliTect-Samples/IntelliSDLC.ai/issues/684
-- PR:    (filled in once the PR exists)
+- PR:    https://github.com/IntelliTect-Samples/IntelliSDLC.ai/pull/687
 - Slug:  684-green-ci-for-every-merge
 
 ## Overview
@@ -44,13 +44,13 @@ Unchanged: the independent review, the `hold` label, PRs by other authors, timed
 
 ## Acceptance Criteria
 
-- [ ] `GLOBAL-INSTRUCTIONS.md` and `CLAUDE.md` state the merge gate, the no-CI cases and the fallback limit
-- [ ] No file still says that a repository without code may merge on "the checks it has"
-- [ ] No file still allows a merge when hosted CI ran and failed
-- [ ] `GLOBAL-INSTRUCTIONS.md` makes every change follow the dev loop, and links the public copy
-- [ ] The dev loop and the plan agent ask only when a real choice is open
-- [ ] The merge step, the phase gate and `/wrap-up` agree with the rule
-- [ ] A Pester test pins each clause, and fails when the clause is reverted
+- [x] `GLOBAL-INSTRUCTIONS.md` and `CLAUDE.md` state the merge gate, the no-CI cases and the fallback limit
+- [x] No file still says that a repository without code may merge on "the checks it has"
+- [x] No file still allows a merge when hosted CI ran and failed
+- [x] `GLOBAL-INSTRUCTIONS.md` makes every change follow the dev loop, and links the public copy
+- [x] The dev loop and the plan agent ask only when a real choice is open
+- [x] The merge step, the phase gate and `/wrap-up` agree with the rule
+- [x] A Pester test pins each clause, and fails when the clause is reverted
 
 ## Implementation Checklist
 
@@ -71,4 +71,4 @@ Unchanged: the independent review, the `hold` label, PRs by other authors, timed
       `dev-loop.agent.md`, the phase gate and `/wrap-up`.
 - [x] Run `pwsh -File .github/ci/Invoke-PesterSuite.ps1 -Path ./.github` and
       `Invoke-Pester -Path ./ClaudePlugin.Tests.ps1`. Expected: no failures.
-- [ ] Old-rules / new-rules comparison, evidence, independent review, PR.
+- [x] Old-rules / new-rules comparison, evidence, independent review, PR.
