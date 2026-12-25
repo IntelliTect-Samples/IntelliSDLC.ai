@@ -65,10 +65,10 @@ of the project: ask the user what it is for.
 For each operation from step 1 that has no live test, use the first case that
 fits:
 
-- If running it is not reasonable, because the operation costs money, reaches
-  other people or cannot be undone: write it as an opt-in test, as that section
-  says, and leave its switch off. List the operation in the report as not
-  tested live.
+- If running it is not reasonable even with a test account or a local instance,
+  because the operation costs money, reaches other people or cannot be undone:
+  write it as an opt-in test, as **Provider and Service Boundaries** says, and
+  leave its switch off. List the operation in the report as not tested live.
 - If a test account or a local instance of the service is available: add a live
   test and run it. Look for one in the project's documentation, its secret
   store and its test configuration. If the local instance is not running: start

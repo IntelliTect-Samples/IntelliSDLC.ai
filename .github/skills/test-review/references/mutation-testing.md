@@ -72,9 +72,9 @@ belongs in the file.
    project by project, the most important code first. Step 2 of the skill says
    which code is important.
 3. After each run, write the run record `run.json` in the project's report
-   folder: the full commit, the exact command, the configuration, the tool
-   version, the tests left out, and whether the run finished. The Stryker.NET
-   report does not record its options, so without this file nobody can tell
+   folder: the full commit, or a note that the results match no commit, the
+   exact command, the configuration, the tool version, the tests left out, and
+   whether the run finished. The Stryker.NET report does not record its options, so without this file nobody can tell
    later whether bail was off.
 4. Check that the repository is unchanged (`git status`), and remove what the
    run left in it.
