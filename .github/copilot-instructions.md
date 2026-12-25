@@ -602,6 +602,7 @@ Reusable process definitions invoked on demand. Skills enforce methodology and d
 | `evidence-capture` | Produce a runtime artifact for every change + AI review loop verifying it visibly matches the issue intent (max 3 iterations, then escalate) |
 | `code-review-workflow` | Independent review by severity using a parallel panel of non-author vendor models; defines the advisory triage & convergence protocol the authoring model follows |
 | `systematic-debugging` | 4-phase root cause investigation -- no fixes without understanding |
+| `test-review` | Review a project's tests -- coverage, missing unit and live tests, defect fixes, then mutation testing (Stryker) to find tests that prove nothing |
 | `dev-loop-phase-gate` | Verify phase completion before proceeding -- quality gate enforcement |
 | `security-review` | Scan code for vulnerabilities, exposed secrets, and insecure dependencies (vendored from [github/awesome-copilot](https://github.com/github/awesome-copilot)) |
 
