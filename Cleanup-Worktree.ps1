@@ -118,7 +118,8 @@
 .PARAMETER Branch
     Name of the feature branch to clean up (e.g. feat/42-user-auth).
     If omitted and the current working directory is inside a worktree, the
-    branch checked out in that worktree is used.
+    branch checked out in that worktree is used. With -WorktreePath, the branch
+    checked out in that worktree is used instead.
 
 .PARAMETER WorktreePath
     Explicit path to the worktree to remove. If omitted, it is resolved from
@@ -332,6 +333,22 @@ function Test-WorktreeInSafeLocation {
     return $false
 }
 
+function Test-SameFolder {
+    <#
+    .SYNOPSIS
+        Whether two paths name the same folder, however each is written.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Other)
+
+    $resolved = foreach ($p in $Path, $Other) {
+        $onDisk = Resolve-Path -LiteralPath $p -ErrorAction SilentlyContinue
+        ConvertTo-NormalizedPath -Path ($onDisk ? $onDisk.Path : $p)
+    }
+    return $resolved[0] -eq $resolved[1]
+}
+
 function Get-WorktreeList {
     $raw = & git worktree list --porcelain
     if ($LASTEXITCODE -ne 0) { throw 'git worktree list failed.' }
@@ -361,7 +378,12 @@ function Get-WorktreeList {
     worktree clean while a multi-gigabyte store sits inside it. The standard
     "what would I lose?" check is structurally blind to the only thing worth
     protecting, which is how a 71 MB raw HAR was permanently destroyed
-    (issue #371). This enumerates IGNORED entries instead.
+    (issue #371). This enumerates IGNORED entries, and UNTRACKED ones too:
+    a capture that no ignore rule covers yet is lost just the same, and the
+    consent gate discards untracked files with a note only (issue #697).
+
+    When git cannot answer for the folder, every capture file in it counts.
+    "Git gave no list" is not "there is nothing to lose".
 
     Reparse points (junction / symbolic link) count as EMPTY on purpose: the
     bytes live outside the worktree, so dropping the link loses nothing.
@@ -380,14 +402,20 @@ function Get-WorktreeCaptureArtifact {
 
     if (-not (Test-Path -LiteralPath $WorktreePath)) { return @() }
 
-    $ignored = & git -C $WorktreePath status --porcelain --ignored 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not $ignored) { return @() }
+    # -z output is never quoted, and Invoke-GitRaw reads it as UTF-8, so a path
+    # with non-ASCII characters arrives as itself (issue #697).
+    $listing = [System.IO.MemoryStream]::new()
+    $exit = Invoke-GitRaw -WorktreePath $WorktreePath -Output $listing `
+        -Arguments 'status', '--porcelain', '-z', '--ignored', '--untracked-files=normal'
+    $entries = if ($exit -eq 0) {
+        [System.Text.UTF8Encoding]::new($false).GetString($listing.ToArray()) -split "`0"
+    }
+    else { '?? .' }
 
     $found = @()
-    foreach ($line in ($ignored -split "`r?`n")) {
-        if ($line -notlike '!!*') { continue }
-        $relative = $line.Substring(3).Trim().Trim('"')
-        if (-not $relative) { continue }
+    foreach ($entry in $entries) {
+        if ($entry -notmatch '^(!!|\?\?) ') { continue }
+        $relative = $entry.Substring(3)
         $item = Get-Item -LiteralPath (Join-Path $WorktreePath $relative) -Force -ErrorAction SilentlyContinue
         if (-not $item) { continue }
         # A link's target is not ours to lose -- see .DESCRIPTION.
@@ -668,7 +696,7 @@ function Assert-WorktreeCaptureSafe {
     $roots = $captures | ForEach-Object { $_.DirectoryName } | Sort-Object -Unique | Select-Object -First 3
     $message = @(
         "Refusing to remove '$WorktreePath': it holds $($captures.Count) raw capture file(s), $size, that git does not track."
-        'These are gitignored, so `git status` reports this worktree clean -- removing it would destroy them with no Recycle Bin and no undo.'
+        'Removing the worktree would destroy them with no Recycle Bin and no undo, also when they are gitignored and `git status` reports it clean.'
         "Locations: $($roots -join '; ')"
         'Move them to the shared capture store first, then re-run this script.'
     ) -join [Environment]::NewLine
@@ -1085,6 +1113,30 @@ function Invoke-BranchCleanup {
     return $outcome
 }
 
+<#
+.SYNOPSIS
+    The refusal to report for a worktree a sweep may not touch; nothing when it may.
+.DESCRIPTION
+    Issue #697. The targeted cleanup refuses a worktree outside the known-safe
+    layouts unless -AllowOutsideWorktreesDir is given, but the sweep, which
+    chooses worktrees by itself, removed them anywhere.
+#>
+function Get-SweepLocationRefusal {
+    param(
+        [Parameter(Mandatory)][pscustomobject]$Worktree,
+        [Parameter(Mandatory)][string]$MainRepoRoot,
+        [string[]]$RegisteredWorktreePaths = @()
+    )
+
+    if (Test-WorktreeInSafeLocation -WorktreePath $Worktree.Path -MainRepoRoot $MainRepoRoot `
+            -RegisteredWorktreePaths $RegisteredWorktreePaths) { return }
+    return [pscustomobject]@{
+        Branch  = $Worktree.Branch
+        Refused = $true
+        Outcome = "LEFT IN PLACE -- its worktree '$($Worktree.Path)' is outside the known folders. Pass -AllowOutsideWorktreesDir to include it."
+    }
+}
+
 # Skip the rest of the script when dot-sourced (e.g. by tests). Supersedes
 # the regex-slicing loader the #371 tests used, which cut the file at this
 # banner and re-parsed it -- fragile, and broken by moving the banner.
@@ -1092,15 +1144,21 @@ if ($MyInvocation.InvocationName -eq '.') { return }
 
 # --- Resolve context -------------------------------------------------------
 
-$startingDir = (Get-Location).Path
 $repoRoot    = Get-RepoRoot
 $commonDir   = Get-CommonDir
+
+# Issue #697: a relative path means what it meant where the operator typed it,
+# and the script may leave that folder below.
+if ($WorktreePath) {
+    $WorktreePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorktreePath)
+}
 
 # If the shell is inside a linked worktree, hop out to the main repo root
 # before doing anything (git refuses to remove a worktree you're inside, and
 # pulling main from a feature worktree would pollute it).
 $gitDir = (Resolve-Path (& git rev-parse --path-format=absolute --git-dir)).Path
 $inLinkedWorktree = ($gitDir -ne $commonDir)
+$startingWorktree = $repoRoot
 
 if ($inLinkedWorktree) {
     $mainRepoRoot = Split-Path -Parent $commonDir  # .git's parent
@@ -1111,11 +1169,11 @@ if ($inLinkedWorktree) {
 
 $worktrees = Get-WorktreeList
 
-# Infer branch from the starting worktree if not provided.
-if (-not $Branch -and $inLinkedWorktree) {
-    $match = $worktrees | Where-Object {
-        try { (Resolve-Path $_.Path -ErrorAction Stop).Path -eq $startingDir } catch { $false }
-    } | Select-Object -First 1
+# Infer the branch if not provided: from the worktree the operator named, or
+# else from the one the shell is in, also from a folder below its top.
+$inferFrom = if ($WorktreePath) { $WorktreePath } elseif ($inLinkedWorktree) { $startingWorktree } else { $null }
+if (-not $Branch -and $inferFrom) {
+    $match = $worktrees | Where-Object { Test-SameFolder -Path $_.Path -Other $inferFrom } | Select-Object -First 1
     if ($match) { $Branch = $match.Branch }
 }
 
@@ -1180,9 +1238,7 @@ Write-Host ''
 # --- 1 & 2. Unlock + remove worktree --------------------------------------
 
 if ($hasTarget -and $WorktreePath) {
-    $wtEntry = $worktrees | Where-Object {
-        try { (Resolve-Path $_.Path -ErrorAction Stop).Path -eq (Resolve-Path $WorktreePath -ErrorAction Stop).Path } catch { $false }
-    } | Select-Object -First 1
+    $wtEntry = $worktrees | Where-Object { Test-SameFolder -Path $_.Path -Other $WorktreePath } | Select-Object -First 1
 
     if ($wtEntry -and $wtEntry.Locked) {
         Invoke-Git -Arguments @('worktree', 'unlock', $WorktreePath) -IgnoreFailure | Out-Null
@@ -1276,7 +1332,15 @@ if ($Sweep) {
             # A branch with a gone upstream may still be checked out in a worktree;
             # remove that worktree first.
             $refreshed = Get-WorktreeList
-            $wt = $refreshed | Where-Object { $_.Branch -eq $b } | Select-Object -First 1
+            # The main checkout is not a worktree to remove. Under -DryRun it can
+            # still be on this branch, because no checkout happened above.
+            $wt = $refreshed | Where-Object { $_.Branch -eq $b -and -not (Test-SameFolder -Path $_.Path -Other $repoRoot) } |
+                Select-Object -First 1
+            if ($wt -and -not $AllowOutsideWorktreesDir) {
+                $refusal = Get-SweepLocationRefusal -Worktree $wt -MainRepoRoot $repoRoot `
+                    -RegisteredWorktreePaths @($refreshed | ForEach-Object { $_.Path })
+                if ($refusal) { $branchOutcomes += $refusal; continue }
+            }
             if ($wt) {
                 Write-Host "  Branch '$b' is checked out at '$($wt.Path)' -- removing worktree first." -ForegroundColor Yellow
                 # Issue #371: a sweep must not destroy captures either.
@@ -1298,6 +1362,11 @@ if ($Sweep) {
         if (-not $wt.Branch) { continue }
         $exists = & git show-ref --verify --quiet "refs/heads/$($wt.Branch)"
         if ($LASTEXITCODE -ne 0) {
+            if (-not $AllowOutsideWorktreesDir) {
+                $refusal = Get-SweepLocationRefusal -Worktree $wt -MainRepoRoot $repoRoot `
+                    -RegisteredWorktreePaths @($finalWorktrees | ForEach-Object { $_.Path })
+                if ($refusal) { $branchOutcomes += $refusal; continue }
+            }
             Write-Host "  Worktree '$($wt.Path)' references missing branch '$($wt.Branch)' -- removing." -ForegroundColor Yellow
             # Issue #371: a missing branch does not make the captures expendable.
             Assert-WorktreeCaptureSafe -WorktreePath $wt.Path -DryRun:$DryRun
@@ -1329,6 +1398,6 @@ if ($branchOutcomes.Count -gt 0) {
 
 $refused = @($branchOutcomes | Where-Object { $_.Refused })
 if ($refused.Count -gt 0) {
-    throw "Cleanup incomplete: $($refused.Count) local branch(es) LEFT IN PLACE because their work is not accounted for on '$DefaultBranch' -- see above."
+    throw "Cleanup incomplete: $($refused.Count) local branch(es) LEFT IN PLACE -- see above for the reason."
 }
 Write-Host 'Cleanup complete.' -ForegroundColor Green

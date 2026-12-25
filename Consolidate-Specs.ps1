@@ -31,10 +31,11 @@
 
     Collision policy: if the destination exists with DIFFERENT content,
     a -<sha1-first-8> suffix is appended. If it already exists with
-    IDENTICAL content, the action is skipped (idempotent).
+    IDENTICAL content, the action is skipped (idempotent). A file that exists
+    with different content is never overwritten.
 
     Writes docs/MIGRATION.md with an audit row per action, oldest source
-    first. Its Source Date column is the date in the source name; else the
+    first, and keeps the rows of earlier runs. Its Source Date column is the date in the source name; else the
     date the file was first committed (following renames); else the file's
     last-write time.
 
@@ -106,7 +107,13 @@ function Get-ShortHash {
     finally { $sha1.Dispose() }
 }
 
-function Resolve-Destination {
+function Find-ImportSlot {
+    <#
+    .SYNOPSIS
+        Finds the file that holds, or is to hold, an import: the plain name,
+        else the name with the content's hash, else that name with a number.
+        Holds is $true when the file already has the content.
+    #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$DestinationDir,
@@ -114,12 +121,34 @@ function Resolve-Destination {
         [Parameter(Mandatory)][string]$Extension,
         [Parameter(Mandatory)][AllowEmptyString()][string]$SourceContent
     )
-    $target = Join-Path $DestinationDir ($BaseName + $Extension)
-    if (-not (Test-Path -LiteralPath $target)) { return $target }
-    $existing = Get-Content -LiteralPath $target -Raw -ErrorAction SilentlyContinue
-    if ($null -ne $existing -and $existing -eq $SourceContent) { return $null }
-    $suffix = Get-ShortHash -Text $SourceContent
-    return (Join-Path $DestinationDir ("{0}-{1}{2}" -f $BaseName, $suffix, $Extension))
+    $hashed = "{0}-{1}" -f $BaseName, (Get-ShortHash -Text $SourceContent)
+    $name = $BaseName
+    for ($attempt = 1; ; $attempt++) {
+        $path = Join-Path $DestinationDir ($name + $Extension)
+        if (-not (Test-Path -LiteralPath $path)) { return [pscustomobject]@{ Path = $path; Holds = $false } }
+        # -Raw gives nothing for an empty file; the quotes make that "".
+        $existing = "$(Get-Content -LiteralPath $path -Raw)"
+        if ($existing -ceq $SourceContent) { return [pscustomobject]@{ Path = $path; Holds = $true } }
+        $name = if ($attempt -eq 1) { $hashed } else { "$hashed-$attempt" }
+    }
+}
+
+function Resolve-Destination {
+    <#
+    .SYNOPSIS
+        Returns a path that does not exist yet for an import, or nothing when
+        the content was imported before.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$DestinationDir,
+        [Parameter(Mandatory)][string]$BaseName,
+        [Parameter(Mandatory)][string]$Extension,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$SourceContent
+    )
+    $slot = Find-ImportSlot @PSBoundParameters
+    if ($slot.Holds) { return $null }
+    return $slot.Path
 }
 
 function Find-LinkedIssues {
@@ -170,8 +199,11 @@ function Test-CopilotSessionMatchesRepo {
             if ($resolved -ieq $rootFull) { return $true }
         }
         catch { }
+        # The session may come from a clone elsewhere, so the folder name alone
+        # counts too, but only as a whole path segment: "app" is not "my-app".
         $leaf = Split-Path -Leaf $rootFull
-        if ($leaf -and $c -match [regex]::Escape($leaf)) { return $true }
+        $segments = ($c -replace "\.git/?$", "") -split "[\\/]"
+        if ($leaf -and $segments -contains $leaf) { return $true }
     }
     return $false
 }
@@ -199,7 +231,35 @@ function New-MigrationRecord {
     }
 }
 
+function Get-MigrationManifestRow {
+    <#
+    .SYNOPSIS
+        Reads the rows of an existing manifest, so that a later run can keep
+        them. A row from before the Source Date column gets an empty date.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    foreach ($line in Get-Content -LiteralPath $Path) {
+        if ($line -notmatch '^\|(?:\s*(\d{4}-\d{2}-\d{2})?\s*\|)?\s*(\S+Z)\s*\|\s*(move|copy|skip)\s*\|([^|]*)\| `(.*?)` \| `(.*?)` \|') { continue }
+        $date = if ($Matches.ContainsKey(1)) { $Matches[1] } else { "" }
+        [pscustomobject]@{
+            SourceDate  = $date
+            Source      = $Matches[5]
+            Destination = $Matches[6]
+            Action      = $Matches[3]
+            Line        = "| $date | " + $line.Substring($line.IndexOf($Matches[2]))
+        }
+    }
+}
+
 function Write-MigrationManifest {
+    <#
+    .SYNOPSIS
+        Writes the audit rows of this run together with those of earlier runs.
+        A skip is not an import, so it never hides or repeats the row that
+        recorded one (#697).
+    #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -212,15 +272,25 @@ function Write-MigrationManifest {
     $lines.Add("") | Out-Null
     $lines.Add("| Source Date | Timestamp (UTC) | Action | Source Type | Source | Destination | Linked Issues | Note |") | Out-Null
     $lines.Add("|---|---|---|---|---|---|---|---|") | Out-Null
-    # Oldest source first; a record with no date sorts last, ties by source path.
-    $ordered = $Records | Sort-Object -Property @{ Expression = { -not $_.SourceDate } }, SourceDate, Source
-    foreach ($r in $ordered) {
+    $rows = New-Object System.Collections.Generic.List[object]
+    $imported = @{}
+    foreach ($row in Get-MigrationManifestRow -Path $Path | Where-Object { $_.Action -ne "skip" }) {
+        $rows.Add($row)
+        $imported["$($row.Source)|$($row.Destination)"] = $true
+    }
+    foreach ($r in $Records) {
+        if ($r.Action -eq "skip" -and $imported.ContainsKey("$($r.Source)|$($r.Destination)")) { continue }
         $issues = ""
         if ($r.LinkedIssues -and $r.LinkedIssues.Count -gt 0) {
             $issues = ($r.LinkedIssues | ForEach-Object { "#$_" }) -join " "
         }
-        $lines.Add(("| {0} | {1} | {2} | {3} | ``{4}`` | ``{5}`` | {6} | {7} |" -f `
-                $r.SourceDate, $r.TimestampUtc, $r.Action, $r.SourceType, $r.Source, $r.Destination, $issues, $r.Note)) | Out-Null
+        $line = "| {0} | {1} | {2} | {3} | ``{4}`` | ``{5}`` | {6} | {7} |" -f `
+            $r.SourceDate, $r.TimestampUtc, $r.Action, $r.SourceType, $r.Source, $r.Destination, $issues, $r.Note
+        $rows.Add([pscustomobject]@{ SourceDate = $r.SourceDate; Source = $r.Source; Line = $line })
+    }
+    # Oldest source first; a row with no date sorts last, ties by source path.
+    foreach ($row in $rows | Sort-Object -Property @{ Expression = { -not $_.SourceDate } }, SourceDate, Source) {
+        $lines.Add($row.Line)
     }
     $utf8NoBom = New-Object System.Text.UTF8Encoding $false
     $dir = Split-Path -Parent $Path
@@ -247,16 +317,15 @@ function Import-InRepoFile {
     $sourceDate = Get-SourceDate -Path $Source
     $slug = if ($ForcedBaseName) { $ForcedBaseName } else { Get-FeatureSlug -FileName (Split-Path -Leaf $Source) }
     $base = "$slug$KindSuffix"
-    $dest = Resolve-Destination -DestinationDir $DestinationDir -BaseName $base -Extension ".md" -SourceContent $content
+    $slot = Find-ImportSlot -DestinationDir $DestinationDir -BaseName $base -Extension ".md" -SourceContent $content
+    $dest = $slot.Path
     $relSource = [System.IO.Path]::GetRelativePath($RepoRoot, $Source) -replace "\\", "/"
-    if ($null -eq $dest) {
-        $existingDest = Join-Path $DestinationDir "$base.md"
-        $relDest = [System.IO.Path]::GetRelativePath($RepoRoot, $existingDest) -replace "\\", "/"
+    $relDest = [System.IO.Path]::GetRelativePath($RepoRoot, $dest) -replace "\\", "/"
+    if ($slot.Holds) {
         return New-MigrationRecord -Source $relSource -Destination $relDest `
             -Action "skip" -SourceType $SourceType -SourceDate $sourceDate `
             -Note "destination already exists with identical content"
     }
-    $relDest = [System.IO.Path]::GetRelativePath($RepoRoot, $dest) -replace "\\", "/"
     $issues = @()
     if ($LinkIssues) { $issues = Find-LinkedIssues -Text $content }
     if ($ShouldProcessHandler -and -not $ShouldProcessHandler.ShouldProcess($relSource, "git mv -> $relDest")) {
@@ -299,10 +368,10 @@ function Import-SessionFile {
     $content = Get-Content -LiteralPath $Source -Raw -ErrorAction Stop
     $sourceDate = Get-SourceDate -Path $Source
     $base = "$BaseName$KindSuffix"
-    $dest = Resolve-Destination -DestinationDir $DestinationDir -BaseName $base -Extension ".md" -SourceContent $content
-    if ($null -eq $dest) {
-        $existingDest = Join-Path $DestinationDir "$base.md"
-        return New-MigrationRecord -Source $Source -Destination $existingDest `
+    $slot = Find-ImportSlot -DestinationDir $DestinationDir -BaseName $base -Extension ".md" -SourceContent $content
+    $dest = $slot.Path
+    if ($slot.Holds) {
+        return New-MigrationRecord -Source $Source -Destination $dest `
             -Action "skip" -SourceType $SourceType -SourceDate $sourceDate `
             -Note "destination already exists with identical content"
     }
@@ -482,6 +551,11 @@ if ($MyInvocation.InvocationName -ne ".") {
     }
     else {
         $records | Format-Table -AutoSize Action, SourceType, Source, Destination
-        Write-Host ("Consolidate-Specs: {0} action(s) recorded in docs/MIGRATION.md." -f $records.Count) -ForegroundColor Green
+        if ($WhatIfPreference) {
+            Write-Host ("Consolidate-Specs: {0} action(s) planned. Nothing was changed." -f $records.Count) -ForegroundColor Yellow
+        }
+        else {
+            Write-Host ("Consolidate-Specs: {0} action(s) recorded in docs/MIGRATION.md." -f $records.Count) -ForegroundColor Green
+        }
     }
 }

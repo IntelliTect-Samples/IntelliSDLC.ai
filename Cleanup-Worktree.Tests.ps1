@@ -155,6 +155,20 @@ Describe 'Get-WorktreeCaptureArtifact' {
         }
     }
 
+    It 'counts every capture in a folder that git cannot read' {
+        $wt = New-TestWorktree
+        try {
+            New-Capture -WorktreePath $wt -Relative '.har-captures/run-1/raw.har' | Out-Null
+            Remove-Item (Join-Path $wt '.git') -Recurse -Force
+            Set-Content (Join-Path $wt '.git') 'gitdir: /no/such/folder'
+            & git -C $wt status 2>$null
+            $LASTEXITCODE | Should -Not -Be 0 -Because 'git must fail for this case to exist'
+
+            @(Get-WorktreeCaptureArtifact -WorktreePath $wt).Count | Should -Be 1
+        }
+        finally { Remove-Item $wt -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
     It 'returns nothing for a path that does not exist' {
         @(Get-WorktreeCaptureArtifact -WorktreePath (Join-Path ([System.IO.Path]::GetTempPath()) 'cwguard-absent')).Count |
             Should -Be 0
@@ -1359,6 +1373,214 @@ Describe 'Issue #551: the branch delete is earned by a content check' {
             finally {
                 Remove-Item $repo -Recurse -Force -ErrorAction SilentlyContinue
                 Remove-Item $remote -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    Context 'worktrees, end to end' {
+
+        BeforeAll {
+            function Add-LinkedWorktree {
+                <# Checks the branch out in a worktree, by default where the script expects one. #>
+                param([string]$Repo, [string]$Relative = '.worktrees/1-thing', [string]$Branch = 'fix/1-thing')
+                $path = [System.IO.Path]::GetFullPath((Join-Path $Repo $Relative))
+                & git -C $Repo worktree add --quiet $path $Branch 2>$null | Out-Null
+                return $path
+            }
+        }
+
+        BeforeEach {
+            $script:repo = New-IntegrationRepo
+            Invoke-RebaseMerge -Repo $script:repo
+            $script:wt = Add-LinkedWorktree -Repo $script:repo
+            $script:outside = $null
+        }
+
+        AfterEach {
+            foreach ($dir in $script:repo, $script:outside) {
+                if ($dir) { Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue }
+            }
+        }
+
+        It 'removes the worktree and the branch it is started in: <Where>' -TestCases @(
+            @{ Where = 'its top folder'; Sub = '.' }
+            @{ Where = 'a folder below it'; Sub = 'src/deep' }
+        ) {
+            New-Item -ItemType Directory -Path (Join-Path $wt $Sub) -Force | Out-Null
+
+            $r = Invoke-CleanupScript -Repo (Join-Path $wt $Sub) -Arguments @('-SkipPull')
+
+            $r.ExitCode | Should -Be 0 -Because $r.Output
+            Test-Path -LiteralPath $wt | Should -BeFalse
+            Test-BranchExist -Repo $repo -Branch 'fix/1-thing' | Should -BeFalse
+        }
+
+        It 'takes the branch from -WorktreePath when no -Branch is given' {
+            $r = Invoke-CleanupScript -Repo $repo -Arguments @('-WorktreePath', $wt, '-SkipPull')
+
+            $r.ExitCode | Should -Be 0 -Because $r.Output
+            Test-Path -LiteralPath $wt | Should -BeFalse
+            Test-BranchExist -Repo $repo -Branch 'fix/1-thing' | Should -BeFalse
+        }
+
+        It 'cleans up the worktree that -WorktreePath names, not the one it is started in' {
+            & git -C $repo branch fix/2-other main
+            $other = Add-LinkedWorktree -Repo $repo -Relative '.worktrees/2-other' -Branch 'fix/2-other'
+
+            $r = Invoke-CleanupScript -Repo $other -Arguments @('-WorktreePath', '../1-thing', '-SkipPull')
+
+            $r.ExitCode | Should -Be 0 -Because $r.Output
+            Test-Path -LiteralPath $wt | Should -BeFalse
+            Test-BranchExist -Repo $repo -Branch 'fix/1-thing' | Should -BeFalse
+            Test-Path -LiteralPath $other | Should -BeTrue
+            Test-BranchExist -Repo $repo -Branch 'fix/2-other' | Should -BeTrue
+        }
+
+        It 'removes a locked worktree' {
+            & git -C $repo worktree lock $wt
+
+            $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Branch', 'fix/1-thing', '-SkipPull')
+
+            $r.ExitCode | Should -Be 0 -Because $r.Output
+            Test-Path -LiteralPath $wt | Should -BeFalse
+        }
+
+        It 'keeps the branch under -KeepBranch' {
+            $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Branch', 'fix/1-thing', '-KeepBranch', '-SkipPull')
+
+            $r.ExitCode | Should -Be 0 -Because $r.Output
+            Test-Path -LiteralPath $wt | Should -BeFalse
+            Test-BranchExist -Repo $repo -Branch 'fix/1-thing' | Should -BeTrue
+        }
+
+        It 'keeps a worktree with uncommitted work, and removes it only under -Force' {
+            Set-Content -Path (Join-Path $wt 'a.txt') -Value 'unsaved work'
+
+            $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Branch', 'fix/1-thing', '-SkipPull')
+
+            $r.ExitCode | Should -Not -Be 0
+            Get-Content (Join-Path $wt 'a.txt') | Should -Be 'unsaved work'
+            Test-BranchExist -Repo $repo -Branch 'fix/1-thing' | Should -BeTrue
+
+            $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Branch', 'fix/1-thing', '-Force', '-SkipPull')
+
+            $r.ExitCode | Should -Be 0 -Because $r.Output
+            Test-Path -LiteralPath $wt | Should -BeFalse
+        }
+
+        It 'keeps a worktree that holds captures, also under -Force: <Name>' -TestCases @(
+            @{ Name = 'git ignores them'; Folder = 'captures'; Ignore = 'captures/' }
+            @{ Name = 'git ignores them, in a folder with a non-ASCII name'; Folder = "caf$([char]0xE9) captures"; Ignore = '*captures/' }
+            @{ Name = 'git does not ignore them'; Folder = 'captures'; Ignore = 'nothing-here/' }
+        ) {
+            $exclude = Join-Path $repo '.git/info/exclude'
+            New-Item -ItemType Directory -Path (Split-Path $exclude) -Force | Out-Null
+            Set-Content -Path $exclude -Value $Ignore
+            $capture = New-Capture -WorktreePath $wt -Relative "$Folder/raw.har"
+
+            $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Branch', 'fix/1-thing', '-Force', '-SkipPull')
+
+            $r.ExitCode | Should -Not -Be 0
+            $r.Output | Should -Match 'raw capture'
+            Test-Path -LiteralPath $capture | Should -BeTrue
+        }
+
+        It 'refuses a worktree outside the known folders unless -AllowOutsideWorktreesDir is given' {
+            & git -C $repo worktree remove $wt
+            $script:outside = Join-Path ([System.IO.Path]::GetTempPath()) ("cwout-" + [guid]::NewGuid().ToString('N'))
+            & git -C $repo worktree add --quiet $outside fix/1-thing 2>$null | Out-Null
+
+            $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Branch', 'fix/1-thing', '-SkipPull')
+
+            $r.ExitCode | Should -Not -Be 0
+            $r.Output | Should -Match 'AllowOutsideWorktreesDir'
+            Test-Path -LiteralPath $outside | Should -BeTrue
+
+            $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Branch', 'fix/1-thing', '-AllowOutsideWorktreesDir', '-SkipPull')
+
+            $r.ExitCode | Should -Be 0 -Because $r.Output
+            Test-Path -LiteralPath $outside | Should -BeFalse
+        }
+
+        It 'refuses the default branch' {
+            $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Branch', 'main', '-Force', '-SkipPull')
+
+            $r.ExitCode | Should -Not -Be 0
+            $r.Output | Should -Match "Refusing to delete the default branch 'main'"
+        }
+
+        It 'fails when nothing says what to clean up' {
+            $r = Invoke-CleanupScript -Repo $repo -Arguments @('-SkipPull')
+
+            $r.ExitCode | Should -Not -Be 0
+            $r.Output | Should -Match 'Pass -Branch, -WorktreePath, or -Sweep'
+            Test-Path -LiteralPath $wt | Should -BeTrue
+        }
+
+        It 'changes nothing under -DryRun' {
+            $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Branch', 'fix/1-thing', '-DryRun')
+
+            $r.ExitCode | Should -Be 0 -Because $r.Output
+            $r.Output | Should -Match '\[dry-run\] git worktree remove'
+            Test-Path -LiteralPath $wt | Should -BeTrue
+            Test-BranchExist -Repo $repo -Branch 'fix/1-thing' | Should -BeTrue
+        }
+
+        Context 'sweep' {
+            BeforeEach {
+                $script:remote = New-BareRemote -Repo $repo
+                & git -C $repo push --quiet origin --delete fix/1-thing 2>$null
+            }
+            AfterEach { Remove-Item $script:remote -Recurse -Force -ErrorAction SilentlyContinue }
+
+            It 'removes the worktree of a merged branch whose remote branch is gone' {
+                $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Sweep', '-SkipPull')
+
+                $r.ExitCode | Should -Be 0 -Because $r.Output
+                Test-Path -LiteralPath $wt | Should -BeFalse
+                Test-BranchExist -Repo $repo -Branch 'fix/1-thing' | Should -BeFalse
+            }
+
+            It 'stops at uncommitted work' {
+                Set-Content -Path (Join-Path $wt 'a.txt') -Value 'unsaved work'
+
+                $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Sweep', '-SkipPull')
+
+                $r.ExitCode | Should -Not -Be 0
+                Get-Content (Join-Path $wt 'a.txt') | Should -Be 'unsaved work'
+            }
+
+            It 'leaves a worktree outside the known folders alone, and says so' {
+                & git -C $repo worktree remove $wt
+                $script:outside = Join-Path ([System.IO.Path]::GetTempPath()) ("cwout-" + [guid]::NewGuid().ToString('N'))
+                & git -C $repo worktree add --quiet $outside fix/1-thing 2>$null | Out-Null
+
+                $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Sweep', '-SkipPull')
+
+                $r.ExitCode | Should -Not -Be 0
+                $r.Output | Should -Match 'LEFT IN PLACE'
+                $r.Output | Should -Match 'AllowOutsideWorktreesDir'
+                Test-Path -LiteralPath $outside | Should -BeTrue
+                Test-BranchExist -Repo $repo -Branch 'fix/1-thing' | Should -BeTrue
+            }
+
+            It 'under -DryRun, does not take the main checkout for a worktree to remove' {
+                & git -C $repo worktree remove $wt
+                & git -C $repo switch --quiet fix/1-thing 2>$null
+
+                $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Branch', 'no/such-branch', '-Sweep', '-DryRun')
+
+                $r.ExitCode | Should -Be 0 -Because $r.Output
+                $r.Output | Should -Not -Match 'worktree remove'
+            }
+
+            It 'removes a worktree whose branch no longer exists' {
+                & git -C $repo update-ref -d refs/heads/fix/1-thing
+
+                $r = Invoke-CleanupScript -Repo $repo -Arguments @('-Sweep', '-Force', '-SkipPull')
+
+                $r.ExitCode | Should -Be 0 -Because $r.Output
+                Test-Path -LiteralPath $wt | Should -BeFalse
             }
         }
     }

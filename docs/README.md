@@ -87,8 +87,9 @@ It uses the standard PowerShell `SupportsShouldProcess` pattern:
 ./Consolidate-Specs.ps1 -Confirm:$false
 ```
 
-The script is idempotent (re-runs are no-ops) and writes a manifest to
-`docs/MIGRATION.md` recording each action, oldest source first. Its
+The script is idempotent (re-runs import nothing twice and overwrite nothing).
+It adds a row for each import to the manifest in
+`docs/MIGRATION.md`, oldest source first. Its
 `Source Date` column is the date in the source's name; else the date the file
 was first committed, following renames; else its last-write time.
 

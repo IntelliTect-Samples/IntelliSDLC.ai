@@ -157,6 +157,33 @@ Describe "Resolve-Destination" {
     }
 }
 
+Describe "Resolve-Destination -- a name that collided before (#697)" {
+    BeforeEach {
+        $script:tdir = Join-Path $TestDrive "rd2"
+        if (Test-Path $script:tdir) { Remove-Item -Recurse -Force $script:tdir }
+        New-Item -ItemType Directory -Path $script:tdir -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:tdir "foo-prd.md") -Value "OLD" -NoNewline
+        $script:suffixed = Resolve-Destination -DestinationDir $script:tdir -BaseName "foo-prd" -Extension ".md" -SourceContent "NEW"
+    }
+    It "returns null when the suffixed file already holds the content" {
+        Set-Content -LiteralPath $script:suffixed -Value "NEW" -NoNewline
+        Resolve-Destination -DestinationDir $script:tdir -BaseName "foo-prd" -Extension ".md" -SourceContent "NEW" | Should -BeNullOrEmpty
+    }
+    It "never returns a file that exists with other content" {
+        Set-Content -LiteralPath $script:suffixed -Value "edited since the import" -NoNewline
+        $r = Resolve-Destination -DestinationDir $script:tdir -BaseName "foo-prd" -Extension ".md" -SourceContent "NEW"
+        $r | Should -Not -BeNullOrEmpty
+        Test-Path -LiteralPath $r | Should -BeFalse
+    }
+    It "takes content that differs only in case as different" {
+        Resolve-Destination -DestinationDir $script:tdir -BaseName "foo-prd" -Extension ".md" -SourceContent "old" | Should -Not -BeNullOrEmpty
+    }
+    It "takes two empty files as identical" {
+        Set-Content -LiteralPath (Join-Path $script:tdir "empty-prd.md") -Value "" -NoNewline
+        Resolve-Destination -DestinationDir $script:tdir -BaseName "empty-prd" -Extension ".md" -SourceContent "" | Should -BeNullOrEmpty
+    }
+}
+
 Describe "Test-CopilotSessionMatchesRepo" {
     BeforeEach {
         $script:repo = Join-Path $TestDrive "scope-repo"
@@ -177,6 +204,16 @@ Describe "Test-CopilotSessionMatchesRepo" {
     It "returns false when neither cwd nor repository matches" {
         Set-Content -LiteralPath (Join-Path $script:sess "cwd.txt") -Value "C:\nope\else" -NoNewline
         Test-CopilotSessionMatchesRepo -SessionDir $script:sess -RepoRoot $script:repo | Should -BeFalse
+    }
+    It "matches the repo's folder name only as a whole path segment: <Recorded>" -TestCases @(
+        @{ Recorded = "C:\work\scope-repo\src"; Expected = $true }
+        @{ Recorded = "https://github.com/Acme/scope-repo.git"; Expected = $true }
+        @{ Recorded = "/home/dev/scope-repo-private"; Expected = $false }
+        @{ Recorded = "C:\work\my-scope-repo"; Expected = $false }
+        @{ Recorded = "https://github.com/Acme/scope-repository.git"; Expected = $false }
+    ) {
+        Set-Content -LiteralPath (Join-Path $script:sess "cwd.txt") -Value $Recorded -NoNewline
+        Test-CopilotSessionMatchesRepo -SessionDir $script:sess -RepoRoot $script:repo | Should -Be $Expected
     }
     It "returns false when no metadata is present (conservative default)" {
         Test-CopilotSessionMatchesRepo -SessionDir $script:sess -RepoRoot $script:repo | Should -BeFalse
@@ -292,6 +329,69 @@ Describe "Invoke-ConsolidateTasks -- in-repo legacy moves" {
     }
 }
 
+Describe "docs/MIGRATION.md across runs (#697)" {
+    BeforeEach {
+        $script:repo = Join-Path $TestDrive "audit"
+        if (Test-Path $script:repo) { Remove-Item -Recurse -Force $script:repo }
+        New-FakeConsumerRepo -Root $script:repo
+        New-Item -ItemType Directory -Path (Join-Path $script:repo "tasks") -Force | Out-Null
+        $script:manifest = Join-Path $script:repo "docs/MIGRATION.md"
+    }
+
+    It "keeps the rows of earlier runs, in date order with the new ones" {
+        Set-Content -LiteralPath (Join-Path $script:repo "tasks/2025-02-02-b-plan.md") -Value "B"
+        Invoke-ConsolidateTasks -RepoRoot $script:repo -IncludeLegacyTasks -Confirm:$false | Out-Null
+        New-Item -ItemType Directory -Path (Join-Path $script:repo "tasks") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:repo "tasks/2024-01-01-a-plan.md") -Value "A"
+
+        Invoke-ConsolidateTasks -RepoRoot $script:repo -IncludeLegacyTasks -Confirm:$false | Out-Null
+
+        $rows = @(Get-Content -LiteralPath $script:manifest | Where-Object { $_ -match '`tasks/' })
+        $rows.Count | Should -Be 2
+        $rows[0] | Should -Match "^\| 2024-01-01 \|.*a-plan\.md"
+        $rows[1] | Should -Match "^\| 2025-02-02 \|.*b-plan\.md"
+    }
+
+    It "keeps rows from before the Source Date column existed" {
+        New-Item -ItemType Directory -Path (Split-Path $script:manifest) -Force | Out-Null
+        Set-Content -LiteralPath $script:manifest -Value @(
+            "| Timestamp (UTC) | Action | Source Type | Source | Destination | Linked Issues | Note |"
+            "|---|---|---|---|---|---|---|"
+            '| 2025-01-01T00:00:00Z | move | legacy-tasks | `tasks/old-plan.md` | `docs/designs/old-plan.md` | #4 |  |'
+        )
+        Set-Content -LiteralPath (Join-Path $script:repo "tasks/2024-01-01-a-plan.md") -Value "A"
+
+        Invoke-ConsolidateTasks -RepoRoot $script:repo -IncludeLegacyTasks -Confirm:$false | Out-Null
+
+        Get-Content -LiteralPath $script:manifest |
+            Should -Contain '|  | 2025-01-01T00:00:00Z | move | legacy-tasks | `tasks/old-plan.md` | `docs/designs/old-plan.md` | #4 |  |'
+    }
+
+    It "the script says that nothing was written under -WhatIf, and what was recorded without it" {
+        Set-Content -LiteralPath (Join-Path $script:repo "tasks/2024-01-01-a-plan.md") -Value "A"
+        $script = Join-Path $PSScriptRoot "Consolidate-Specs.ps1"
+        $none = Join-Path $TestDrive "no-sessions"
+
+        $planned = & pwsh -NoProfile -NonInteractive -File $script -RepoRoot $script:repo -CopilotSessionRoot $none -WhatIf | Out-String
+        $LASTEXITCODE | Should -Be 0
+        $planned | Should -Match "1 action\(s\) planned"
+        $planned | Should -Not -Match "recorded in"
+        Test-Path -LiteralPath $script:manifest | Should -BeFalse
+
+        $done = & pwsh -NoProfile -NonInteractive -Command "& '$script' -RepoRoot '$($script:repo)' -CopilotSessionRoot '$none' -Confirm:`$false" | Out-String
+        $LASTEXITCODE | Should -Be 0
+        $done | Should -Match "1 action\(s\) recorded in docs/MIGRATION.md"
+        Test-Path -LiteralPath $script:manifest | Should -BeTrue
+    }
+
+    It "the script says so when there is nothing to import" {
+        $script = Join-Path $PSScriptRoot "Consolidate-Specs.ps1"
+        $out = & pwsh -NoProfile -NonInteractive -File $script -RepoRoot $script:repo -CopilotSessionRoot (Join-Path $TestDrive "no-sessions") | Out-String
+        $LASTEXITCODE | Should -Be 0
+        $out | Should -Match "Nothing to import"
+    }
+}
+
 Describe "Invoke-ConsolidateTasks -- copilot session sources" {
     BeforeEach {
         $script:repo = Join-Path $TestDrive "session-consumer"
@@ -342,6 +442,30 @@ Describe "Invoke-ConsolidateTasks -- copilot session sources" {
         Invoke-ConsolidateTasks -RepoRoot $script:repo -IncludeCopilotSessions -CopilotSessionRoot $script:sessionRoot -Confirm:$false | Out-Null
         $records = Invoke-ConsolidateTasks -RepoRoot $script:repo -IncludeCopilotSessions -CopilotSessionRoot $script:sessionRoot -Confirm:$false
         ($records | Where-Object { $_.Action -eq "skip" }).Count | Should -BeGreaterOrEqual 1
+    }
+
+    It "a second run keeps the row that recorded the import (#697)" {
+        1..2 | ForEach-Object {
+            Invoke-ConsolidateTasks -RepoRoot $script:repo -IncludeCopilotSessions -CopilotSessionRoot $script:sessionRoot -Confirm:$false | Out-Null
+        }
+        $rows = @(Get-Content -LiteralPath (Join-Path $script:repo "docs/MIGRATION.md") | Where-Object { $_ -match "session-abcdef12" })
+        $rows.Count | Should -Be 1
+        $rows[0] | Should -Match "\| copy \|"
+    }
+
+    It "never overwrites an imported plan that was edited (#697)" {
+        $import = { Invoke-ConsolidateTasks -RepoRoot $script:repo -IncludeCopilotSessions -CopilotSessionRoot $script:sessionRoot -Confirm:$false }
+        & $import | Out-Null
+        $first = Join-Path $script:repo "docs/designs/session-abcdef12-plan.md"
+        Set-Content -LiteralPath $first -Value "EDITED-1"
+        $second = @(& $import)[0].Destination
+        Set-Content -LiteralPath $second -Value "EDITED-2"
+
+        & $import | Out-Null
+
+        Get-Content -LiteralPath $first | Should -Be "EDITED-1"
+        Get-Content -LiteralPath $second | Should -Be "EDITED-2"
+        @(& $import)[0].Action | Should -Be "skip"
     }
 
     It "records the session plan's last-write date as its Source Date (#174)" {
