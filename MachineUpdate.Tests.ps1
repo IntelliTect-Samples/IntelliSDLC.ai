@@ -59,6 +59,33 @@ exit $ExitCode
         [pscustomobject]@{ Path = $path; Log = $log }
     }
 
+    # A fake claude CLI that moves plugin records as the real one does (checked
+    # with 2.1.334 to 2.1.358, issue #645): `plugin update` moves one record,
+    # the first one of its scope for the repository of the working folder,
+    # also when that record's own folder is deleted. The other records of the
+    # repository stay old, and it exits 0. A folder like $Stuck never moves.
+    function New-RecordMovingClaude([string]$Dir, [string]$ConfigDir, [string]$Version, [string]$Stuck = '<none>') {
+        $path = Join-Path $Dir 'moving-claude.ps1'
+        Set-Content -LiteralPath $path -Value @"
+`$file = '$(Join-Path $ConfigDir 'plugins/installed_plugins.json')'
+if (`$args[1] -ne 'update') { exit 0 }
+`$scope = if (`$args -contains '--scope') { `$args[-1] } else { 'user' }
+`$here = (Get-Location).Path
+while ((Split-Path `$here) -and -not (Test-Path -LiteralPath (Join-Path `$here '.git') -PathType Container)) { `$here = Split-Path `$here }
+if (-not (Split-Path `$here)) { `$here = (Get-Location).Path }
+`$json = Get-Content -LiteralPath `$file -Raw | ConvertFrom-Json -AsHashtable
+foreach (`$r in `$json.plugins['intellisdlc@intellisdlc-ai']) {
+    if (`$r.scope -ne `$scope -or (`$scope -ne 'user' -and -not "`$(`$r.projectPath)".StartsWith(`$here))) { continue }
+    if ("`$(`$r['projectPath'])" -notlike '$Stuck') { `$r.version = '$Version' }
+    break
+}
+`$json | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath `$file
+'intellisdlc is already at the latest version'
+exit 0
+"@
+        $path
+    }
+
     function Set-InstalledPlugins([string]$ConfigDir, [object[]]$Installs) {
         $dir = Join-Path $ConfigDir 'plugins'
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
@@ -339,6 +366,8 @@ Describe 'Find-ClaudeCli' {
 }
 
 Describe 'Update-PluginInstalls' {
+    BeforeAll { $script:Commit = 'd' * 40 }
+
     It 'updates the marketplace, the user install, and each project and local install in its own folder' {
         $dir = New-TestDir
         $config = Join-Path $dir '.claude'
@@ -346,13 +375,13 @@ Describe 'Update-PluginInstalls' {
         $local = Join-Path $dir 'local'
         New-Item -ItemType Directory -Path $project, $local -Force | Out-Null
         Set-InstalledPlugins $config @(
-            @{ scope = 'user'; version = 'aaaaaaaaaaaa' },
-            @{ scope = 'project'; projectPath = $project; version = 'bbbbbbbbbbbb' },
-            @{ scope = 'local'; projectPath = $local; version = 'cccccccccccc' }
+            @{ scope = 'user'; version = 'dddddddddddd' },
+            @{ scope = 'project'; projectPath = $project; version = 'dddddddddddd' },
+            @{ scope = 'local'; projectPath = $local; version = 'dddddddddddd' }
         )
         $fake = New-FakeClaude $dir
 
-        $results = @(Update-PluginInstalls -Claude $fake.Path -ConfigDir $config)
+        $results = @(Update-PluginInstalls -Claude $fake.Path -ConfigDir $config -Commit $Commit)
 
         $results.Status | Should -Not -Contain 'Failed'
         $calls = @(Get-Content -LiteralPath $fake.Log)
@@ -371,7 +400,7 @@ Describe 'Update-PluginInstalls' {
         Set-InstalledPlugins $config @(@{ scope = 'project'; projectPath = (Join-Path $dir 'gone'); version = 'bbbbbbbbbbbb' })
         $fake = New-FakeClaude $dir
 
-        Update-PluginInstalls -Claude $fake.Path -ConfigDir $config | Out-Null
+        Update-PluginInstalls -Claude $fake.Path -ConfigDir $config -Commit $Commit | Out-Null
 
         $calls = @(Get-Content -LiteralPath $fake.Log)
         @($calls | Where-Object { $_ -like '*|plugin install intellisdlc@intellisdlc-ai --scope user' }).Count | Should -Be 1
@@ -382,7 +411,7 @@ Describe 'Update-PluginInstalls' {
         $dir = New-TestDir
         $fake = New-FakeClaude $dir
 
-        Update-PluginInstalls -Claude $fake.Path -ConfigDir (Join-Path $dir '.claude') | Out-Null
+        Update-PluginInstalls -Claude $fake.Path -ConfigDir (Join-Path $dir '.claude') -Commit $Commit | Out-Null
 
         @(Get-Content -LiteralPath $fake.Log) | Where-Object { $_ -like '*|plugin install intellisdlc@intellisdlc-ai --scope user' } | Should -Not -BeNullOrEmpty
     }
@@ -393,7 +422,7 @@ Describe 'Update-PluginInstalls' {
         Set-InstalledPlugins $config @(@{ scope = 'project'; projectPath = (Join-Path $dir 'gone'); version = 'bbbbbbbbbbbb' })
         $fake = New-FakeClaude $dir
 
-        $results = @(Update-PluginInstalls -Claude $fake.Path -ConfigDir $config)
+        $results = @(Update-PluginInstalls -Claude $fake.Path -ConfigDir $config -Commit $Commit)
 
         ($results | Where-Object Action -Like '*gone*').Status | Should -Be 'Skipped'
         @(Get-Content -LiteralPath $fake.Log) | Where-Object { $_ -like '*--scope project' } | Should -BeNullOrEmpty
@@ -403,7 +432,7 @@ Describe 'Update-PluginInstalls' {
         $dir = New-TestDir
         $fake = New-FakeClaude $dir -ExitCode 3
 
-        $results = @(Update-PluginInstalls -Claude $fake.Path -ConfigDir (Join-Path $dir '.claude'))
+        $results = @(Update-PluginInstalls -Claude $fake.Path -ConfigDir (Join-Path $dir '.claude') -Commit $Commit)
 
         $results.Status | Should -Contain 'Failed'
     }
@@ -415,7 +444,7 @@ Describe 'Update-PluginInstalls' {
         Set-Content -LiteralPath (Join-Path $config 'plugins/installed_plugins.json') -Value '{ not json'
         $fake = New-FakeClaude $dir
 
-        $results = @(Update-PluginInstalls -Claude $fake.Path -ConfigDir $config)
+        $results = @(Update-PluginInstalls -Claude $fake.Path -ConfigDir $config -Commit $Commit)
 
         ($results | Where-Object Status -EQ 'Failed').Action | Should -Be 'read installed_plugins.json'
         $calls = @(Get-Content -LiteralPath $fake.Log)
@@ -430,7 +459,7 @@ Describe 'Update-PluginInstalls' {
         Set-Content -LiteralPath (Join-Path $config 'plugins/installed_plugins.json') -Value '[]'
         $fake = New-FakeClaude $dir
 
-        $results = @(Update-PluginInstalls -Claude $fake.Path -ConfigDir $config)
+        $results = @(Update-PluginInstalls -Claude $fake.Path -ConfigDir $config -Commit $Commit)
 
         ($results | Where-Object Status -EQ 'Failed').Action | Should -Be 'read installed_plugins.json'
         @(Get-Content -LiteralPath $fake.Log | Where-Object { $_ -like '*|plugin install *' }).Count | Should -Be 0
@@ -438,8 +467,104 @@ Describe 'Update-PluginInstalls' {
 
     It 'reports a CLI that cannot start as Failed instead of throwing' {
         $dir = New-TestDir
-        $results = @(Update-PluginInstalls -Claude (Join-Path $dir 'no-such-claude.ps1') -ConfigDir (Join-Path $dir '.claude'))
+        $results = @(Update-PluginInstalls -Claude (Join-Path $dir 'no-such-claude.ps1') -ConfigDir (Join-Path $dir '.claude') -Commit $Commit)
         $results.Status | Should -Contain 'Failed'
+    }
+
+    It 'reports an install that stays on an old commit as Failed, though the CLI exits 0 (issue #645)' {
+        $dir = New-TestDir
+        $config = Join-Path $dir '.claude'
+        $moves = Join-Path $dir 'moves'
+        $stuck = Join-Path $dir 'stuck'
+        New-Item -ItemType Directory -Path $moves, $stuck | Out-Null
+        Set-InstalledPlugins $config @(
+            @{ scope = 'user'; version = 'aaaaaaaaaaaa' },
+            @{ scope = 'project'; projectPath = $moves; version = 'aaaaaaaaaaaa' },
+            @{ scope = 'project'; projectPath = $stuck; version = 'aaaaaaaaaaaa' }
+        )
+        $claude = New-RecordMovingClaude $dir $config 'dddddddddddd' -Stuck '*stuck'
+
+        $results = @(Update-PluginInstalls -Claude $claude -ConfigDir $config -Commit $Commit)
+
+        $failed = @($results | Where-Object Status -EQ 'Failed')
+        $failed.Count | Should -Be 1
+        $failed[0].Action | Should -BeLike "*$stuck*"
+        $failed[0].Detail | Should -BeLike '*aaaaaaaaaaaa*dddddddddddd*'
+    }
+
+    It 'reports a user install that stays on an old commit as Failed' {
+        $dir = New-TestDir
+        $config = Join-Path $dir '.claude'
+        Set-InstalledPlugins $config @(@{ scope = 'user'; version = 'aaaaaaaaaaaa' })
+
+        $results = @(Update-PluginInstalls -Claude (New-FakeClaude $dir).Path -ConfigDir $config -Commit $Commit)
+
+        @($results | Where-Object Status -EQ 'Failed').Action | Should -BeLike '*(user)'
+    }
+
+    Context 'a repository with worktrees, whose first record is of a deleted worktree' {
+        BeforeEach {
+            $dir = New-TestDir
+            $config = Join-Path $dir '.claude'
+            $main = Join-Path $dir 'main'
+            $linked = Join-Path $main '.worktrees/linked'
+            $deleted = Join-Path $main '.worktrees/deleted'
+            Invoke-TestGit @('init', '--quiet', $main) | Out-Null
+            Invoke-TestGit @('-C', $main, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '--allow-empty', '-m', 'x') | Out-Null
+            Invoke-TestGit @('-C', $main, 'worktree', 'add', '--quiet', $linked) | Out-Null
+            Set-InstalledPlugins $config @(
+                @{ scope = 'user'; version = 'aaaaaaaaaaaa' },
+                @{ scope = 'project'; projectPath = $deleted; version = 'aaaaaaaaaaaa' },
+                @{ scope = 'project'; projectPath = $main; version = 'aaaaaaaaaaaa' },
+                @{ scope = 'project'; projectPath = $linked; version = 'aaaaaaaaaaaa' }
+            )
+        }
+
+        It 'does not fail for the other, old records, which no session loads, but names them' {
+            $claude = New-RecordMovingClaude $dir $config 'dddddddddddd'
+
+            $results = @(Update-PluginInstalls -Claude $claude -ConfigDir $config -Commit $Commit)
+
+            $results.Status | Should -Not -Contain 'Failed'
+            $noted = @($results | Where-Object Detail -Like '*aaaaaaaaaaaa*not used*')
+            $noted.Count | Should -Be 2
+            $noted.Detail | Should -BeLike "*$deleted*"
+        }
+
+        It 'fails when the first record, which every session there loads, stays old' {
+            $claude = New-RecordMovingClaude $dir $config 'dddddddddddd' -Stuck '*deleted'
+
+            $results = @(Update-PluginInstalls -Claude $claude -ConfigDir $config -Commit $Commit)
+
+            $failed = @($results | Where-Object Status -EQ 'Failed')
+            $failed.Count | Should -Be 1
+            $failed[0].Action | Should -BeLike "*$deleted*"
+        }
+    }
+
+    It 'does not fail for a repository whose folders are all deleted' {
+        $dir = New-TestDir
+        $config = Join-Path $dir '.claude'
+        Set-InstalledPlugins $config @(@{ scope = 'project'; projectPath = (Join-Path $dir 'gone'); version = 'aaaaaaaaaaaa' })
+
+        $results = @(Update-PluginInstalls -Claude (New-FakeClaude $dir).Path -ConfigDir $config -Commit $Commit)
+
+        $results.Status | Should -Not -Contain 'Failed'
+    }
+
+    It 'reads the CLI output as UTF-8, whatever the console encoding is' {
+        $before = [Console]::OutputEncoding
+        try {
+            [Console]::OutputEncoding = [System.Text.Encoding]::Latin1
+            $result = InModuleScope MachineUpdate {
+                Invoke-ClaudeCli -Claude (Get-Process -Id $PID).Path -Arguments @('-NoProfile', '-Command',
+                    '$b = [byte[]](0xE2,0x9C,0x94,0x20,0x6F,0x6B); $o = [Console]::OpenStandardOutput(); $o.Write($b, 0, $b.Length); $o.Flush()')
+            }
+            $after = [Console]::OutputEncoding.WebName
+        }
+        finally { [Console]::OutputEncoding = $before }
+        $result.Output | Should -Be "$([char]0x2714) ok"
+        $after | Should -Be 'iso-8859-1'
     }
 }
 

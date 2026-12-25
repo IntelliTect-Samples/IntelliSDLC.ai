@@ -263,7 +263,10 @@ It never prompts, so a scheduled task runs it. Each run:
 2. applies the shared settings, as `Sync-SharedSettings.ps1` does (below),
    without a prompt;
 3. updates the plugin at user scope, and every project- and local-scope
-   install whose folder still exists, so no repo or worktree keeps an old copy;
+   install whose folder still exists. Then it reads the install records again,
+   and the step fails when a session could still load an old commit. Claude Code
+   moves and loads one record for a repository and all its worktrees, so the
+   log only names that repository's other old records (issue #645);
 4. copies your personal rules from your private repository, if you have one
    (see **Personal rules** below);
 5. refreshes the Copilot, Codex, Gemini and Grok Build copies of the rules
