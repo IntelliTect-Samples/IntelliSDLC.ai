@@ -2,8 +2,8 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
 
 # Structural tests for the dev-loop / plan agent boundary (issue #73).
-# Asserts that dev-loop.agent.md Phase 0 delegates the design dialogue to the
-# Plan agent rather than duplicating the Socratic-question recipe, and that
+# Asserts that dev-loop.agent.md Phase 0 delegates the design to the
+# Plan agent rather than duplicating the design recipe, and that
 # plan.agent.md still contains that recipe.
 
 BeforeAll {
@@ -53,7 +53,7 @@ Describe 'dev-loop.agent.md Phase 0 delegates to Plan agent' {
     }
 }
 
-Describe 'plan.agent.md preserves the core Socratic-question recipe' {
+Describe 'plan.agent.md preserves the core design recipe' {
     BeforeAll {
         $script:PlanText = Get-Content -LiteralPath $script:PlanAgent -Raw
     }

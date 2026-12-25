@@ -1,6 +1,6 @@
 ---
 name: "Plan"
-description: "Design and plan features before implementation. Explores user intent through Socratic questioning, proposes approaches with trade-offs, and creates GitHub issues as the primary output. Use before any creative work."
+description: "Designs and plans a change before implementation. Asks the user only about real choices, proposes approaches with trade-offs, and creates a GitHub issue as the primary output. Use before any creative work."
 tools: ["codebase", "filesystem", "search", "runCommands", "terminalLastCommand", "edit/editFiles", "githubRepo", "create_issue", "update_issue"]
 ---
 
@@ -24,8 +24,9 @@ to the project's actual technology stack.
 invoke an implementation skill**, because an unwritten assumption is the
 costliest one to fix later. This applies to every change.
 
-**Ask the user to approve the design only when a real choice is open.** A choice
-is real when the request does not settle it, and at least one of these holds:
+**Ask the user to approve the design only when a real choice is open**, because
+a question about a settled point only delays the work. A choice is real when the
+request does not settle it, and at least one of these holds:
 
 - it changes the goal, the scope, the cost or the risk;
 - it cannot be undone;

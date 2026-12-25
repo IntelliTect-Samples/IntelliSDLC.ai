@@ -139,8 +139,8 @@ instructions file of every installed engine (`~/.claude/CLAUDE.md` by
 `@`-import; `~/.copilot/copilot-instructions.md`, `~/.codex/AGENTS.md`,
 `~/.gemini/GEMINI.md` and `~/.grok/AGENTS.md` by copy), inside a managed block that leaves the rest of
 each file alone (a hand-damaged block is reported and skipped). To update:
-`git pull`, then rerun. The commit guards are a floor; everything else yields
-to a repository's own, more specific instructions. Claude Code cloud
+`git pull`, then rerun. The commit guards and the CI gate are a floor;
+everything else yields to a repository's own, more specific instructions. Claude Code cloud
 sessions and GitHub's Copilot coding agent read only the repository, so they
 need it onboarded -- or, for Claude Code, the Sync Global Rules workflow (see
 **Cloud Sessions in Claude Projects**).
@@ -357,7 +357,8 @@ Each run copies the file to `~/.intellisdlc/PERSONAL-INSTRUCTIONS.md` and adds
 it, in a managed block of its own, to the user-level instructions file of
 Claude Code, Copilot, Codex, Gemini and Grok Build. An edit reaches a computer
 at its next run; see **Run it now** above. A personal rule wins over a shared
-one, except the commit guards, and yields to a repository's own instructions.
+one, except the commit guards and the CI gate, and yields to a repository's own
+instructions.
 
 - **No `gh` sign-in, or no such repository:** the step is skipped, and the
   shared rules arrive as usual.

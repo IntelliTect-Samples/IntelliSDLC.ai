@@ -126,10 +126,10 @@ in the IntelliSDLC.ai repo itself.
 **Classification:** Autonomous, unless a real choice is open. The **Hard Gate**
 in `plan.agent.md` defines a real choice.
 
-**Delegate to the Plan agent.** The dev-loop does not run the design dialogue
-itself -- `@plan` (`.github/agents/plan.agent.md`) is the authoritative owner
-of context exploration, Socratic clarifying questions, 2-3 approach trade-offs,
-and GitHub-issue creation.
+**Delegate to the Plan agent.** The dev-loop does not write the design itself --
+`@plan` (`.github/agents/plan.agent.md`) is the authoritative owner of context
+exploration, questions about real choices, 2-3 approach trade-offs, and
+GitHub-issue creation.
 
 1. **If a design issue already exists** for this task (user supplied an issue
    number, or one is linked from the request), **confirm it is still open
@@ -150,7 +150,7 @@ and GitHub-issue creation.
 
    Only an `OPEN` issue continues: **skip Phase 0**, record the issue number
    for Phase 7, and proceed to Phase 1.
-2. **Otherwise, invoke `@plan`** to drive the design dialogue end-to-end.
+2. **Otherwise, invoke `@plan`** to write the design and create the issue.
 3. When `@plan` returns with an approved design saved as a GitHub issue,
    record the issue number and continue to Phase 1.
 
@@ -626,8 +626,10 @@ Runs after the PR is merged or closed. Use the repo-root `Cleanup-Worktree.ps1` 
    already exists, Phase 0 first confirms it is still open; a closed issue
    stops the run before Phase 1 creates a worktree.
 2. **Create a worktree before writing files** -- verify you are NOT on `main`.
-3. **Run every phase, sized to the change.** If a phase does not apply: name it in
-   the report, with the reason.
+3. **Run every phase, sized to the change.** Leave out a phase only when the
+   change gives it nothing to act on, such as a functional test for a change
+   with no behavior, and name it in the report, with the reason. The commit
+   guards, the independent review and green CI apply to every change.
 4. **Execute phases 3-7 autonomously** -- one continuous flow, no pausing.
 5. **One behavior at a time** -- complete the full loop before starting the next.
 6. **Commit at each phase boundary:**

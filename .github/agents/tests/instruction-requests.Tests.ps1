@@ -49,7 +49,7 @@ Describe 'the global floor: requesting a change to the rules (issue #655)' {
         $flat = ((Get-Content -Raw (Join-Path $script:RepoRoot 'GLOBAL-INSTRUCTIONS.md')) -replace '\s+', ' ')
         $flat | Should -Match '\*\*Personal rules\.\*\* Put a rule that fits only one person in `agents/INSTRUCTIONS\.md` in that person''s private GitHub repository `<login>/personal-config`, because these shared rules are public\.'
         $flat | Should -Match 'On each computer that runs the machine updater, that file loads beside these rules in every coding agent\.'
-        $flat | Should -Match 'A personal rule wins over a rule here, except the four commit guards, and yields to a repository''s own instructions\.'
+        $flat | Should -Match 'A personal rule wins over a rule here, except the four commit guards and the CI gate, and yields to a repository''s own instructions\.'
         $flat | Should -Match 'If the user asks for a personal rule: change it in that repository\. If the repository does not exist: offer to create it, as a private one\. If you cannot reach it: give the user the text to add, under \*\*Needs you\*\*\.'
     }
 

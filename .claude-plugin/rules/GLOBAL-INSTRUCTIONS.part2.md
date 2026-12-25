@@ -17,8 +17,12 @@ that did not run proves nothing. This covers every change, including a
 documentation-only or generated-file change. If the repository holds code, CI
 must run its unit tests. If CI is still running: wait for it. If CI did not run
 on that commit, for example because of a path filter or because a workflow
-opened the PR: make it run there first. The only substitute is a passing run on
-the fallback machines below, when hosted CI cannot run at all.
+opened the PR: make it run there first. Correct the filter, or close and reopen
+the PR. A skipped job counts as passed only when the repository's CI skips it
+because the change cannot affect what it checks, and another job in that run
+checked the change. A job that checks nothing does not count. The only
+substitute is a passing run on the fallback machines below, when hosted CI
+cannot run at all. A repository that has no CI is not that case: add CI.
 
 **When the repository has no CI, or its CI leaves out these checks**, add them
 first, in this PR or in one before it:
@@ -45,9 +49,10 @@ Name the machine and paste its output, with real counts, in the PR. Cite the
 error GitHub showed for this PR. Report each use of a machine the list marks as
 report-on-use. If neither list names a machine, or the repository lists none and
 you cannot read the personal list, or all are blocked: do not merge, and list
-the PR under **Needs you**. A hosted run that ran and failed is still a stop. A
-repository that has pulled IntelliSDLC.ai states the full rule in its
-`CLAUDE.md`.
+the PR under **Needs you**. A hosted run that ran and failed is still a hard
+stop, also when the same failure is pre-existing on `main`: fix it first, in
+this PR or in one before it. A repository that has pulled IntelliSDLC.ai states
+the full rule in its `CLAUDE.md`.
 
 **Rebasing needs no approval either** for your own PR or another of the user's
 sessions' PRs; never rebase or push to another author's PR without asking. When

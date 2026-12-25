@@ -182,8 +182,12 @@ that did not run proves nothing. This covers every change, including a
 documentation-only or generated-file change. If the repository holds code, CI
 must run its unit tests. If CI is still running: wait for it. If CI did not run
 on that commit, for example because of a path filter or because a workflow
-opened the PR: make it run there first. The only substitute is a passing run on
-the fallback machines below, when hosted CI cannot run at all.
+opened the PR: make it run there first. Correct the filter, or close and reopen
+the PR. A skipped job counts as passed only when the repository's CI skips it
+because the change cannot affect what it checks, and another job in that run
+checked the change. A job that checks nothing does not count. The only
+substitute is a passing run on the fallback machines below, when hosted CI
+cannot run at all. A repository that has no CI is not that case: add CI.
 
 **When the repository has no CI, or its CI leaves out these checks**, add them
 first, in this PR or in one before it:
@@ -380,8 +384,9 @@ Always run `dotnet build` and `dotnet test` after every code change. Fix all err
 
 ## Development Workflow
 
-Follow the full dev loop for every change, sized to the change. If a phase does
-not apply: name it in the report, with the reason.
+Follow the full dev loop for every change, sized to the change. **Execution
+Guidelines** in `.github/agents/dev-loop.agent.md` says when to leave out a
+phase.
 
 ```
 Sync Instructions → Brainstorm+Issue → Worktree → Plan → [TDD → Refactor → Functional Test → Code Review+Fix → PR+Independent Review+Dry Run]* → Merge → Cleanup
