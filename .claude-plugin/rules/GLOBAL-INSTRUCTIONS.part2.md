@@ -1,4 +1,4 @@
-<!-- IntelliSDLC.ai global rules, part 2 of 5. Every part applies in every repository and folder. -->
+<!-- IntelliSDLC.ai global rules, part 2 of 6. Every part applies in every repository and folder. -->
 ## Deployment Is Continuous
 
 The pre-authorization to merge also covers the deployment that follows, in a

@@ -397,8 +397,20 @@ overwritten.
   not "Runs a script to update a value". A permission prompt for your own
   command shows the description you write for that command (in Claude Code, the
   `description` of the Bash or PowerShell tool). Write that description this way
-  too, even where the tool asks for a few words. With
-  buttons, put the description in the question. If the prompt, question or access
+  too, even where the tool asks for a few words.
+  Some apps, such as a phone app, show only the code in that prompt, and the
+  prompt can cover your messages. So if a command may need the user's approval:
+  also start its code with the description, as comments (`#` in PowerShell and
+  bash). Put the purpose in the first line, and keep the lines short, because a
+  phone shows only the top. Check that the comments match the code, because the
+  user approves what they say. Example:
+  ```powershell
+  # Checks that last night's update finished,
+  # because the report needs its result.
+  # Only reads: the update log, the scheduled task.
+  # Runs on PC1 as PC1\me, not as admin.
+  ```
+  With buttons, put the description in the question. If the question or access
   request cannot show the whole description: send the whole description in a
   message just before it. That message also names the computer. The question then
   says in a few words what will run and where.
