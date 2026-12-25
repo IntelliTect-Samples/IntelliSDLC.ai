@@ -138,6 +138,7 @@ Describe 'Cloud-session wiring in this repository' {
         $readme = Get-Content -Raw (Join-Path $PSScriptRoot 'README.md')
         $readme | Should -Match ([regex]::Escape('uses: IntelliTect-Samples/IntelliSDLC.ai/.github/actions/sync-global-rules@deployed'))
         $readme | Should -Match "(?m)^    runs-on: \S+ needs\.hosted-runner-probe\.outputs\.hosted == 'true' && 'ubuntu-latest' \|\| fromJSON"
+        $readme | Should -Match '(?m)^    needs: hosted-runner-probe$'
         $readme | Should -Match '(?m)^    continue-on-error: true$'
     }
 }
