@@ -487,7 +487,7 @@ other check passed, and it runs on every event. If one of these is missing, or
 the caller lacks `actions: write`: the update stays on its branch, and the run
 shows a warning that names the cause.
 
-**A default branch that requires a check** refuses the fast-forward at first,
+**A default branch whose ruleset requires a check** refuses the fast-forward at first,
 because GitHub does not count a job of a run that `workflow_dispatch` started,
 even when it passed. The run then reports each required check whose job passed in
 that CI run as a commit status, and pushes again. It reports nothing before
