@@ -94,10 +94,10 @@ Describe 'The review' {
             'Stop when the important behavior is covered.'
             'Start with the operations that delete, replace or send data.'
             'Look for defects while you read'
-            'test these inputs too: a mistyped number or date, and an empty list or value. Expect an error and no change'
-            'test the commands in the test process, with a fake service, a temporary folder and no real sign-in.'
-            'test that each option it passes exists there, and that its dry run changes nothing.'
-            'If the code handles dates or times: run the suite once in a distant time zone'
+            'test these inputs too: a mistyped number or date, and an empty list or value. Expect no change, and an error unless the documentation says otherwise.'
+            'test the commands in the test process, with a fake service, a temporary folder and no real sign-in, because a test of the inner functions does not show that the command reads its arguments correctly.'
+            'test that each option it passes exists there. If the wrapper has a dry run: test that it changes nothing.'
+            'If the code handles dates or times: run the suite once in a distant time zone (for example `TZ=Pacific/Auckland`), because a date that is right in one zone can be a day off in another. .NET on Windows ignores `TZ`, so use a fake `TimeProvider` there. If the code reads the clock directly: list it as not checked.'
             'List what you left uncovered, and why.'
         )
     }
@@ -214,8 +214,8 @@ Describe 'The mutation testing step' {
         Assert-Clause (Get-Section $script:Mutation '2.') @(
             'write the run record `run.json` in the project''s report folder: the full commit, or a note that the results match no commit, the exact command, the configuration, the tool version, the tests left out, and whether the run finished.'
             'and remove what the run left in it.'
-            'If its log says that static mutants take most of the time: set `"ignoreStatic": true`, and report them as not run. Otherwise: keep `"ignoreStatic": false`.'
-            'If Stryker stops on one file that it cannot process: leave that file out of `mutate`, run again, and report the file as not run.'
+            'its log warns when these mutants are slow, and gives their share of the time. If the share is more than half: stop the run, set `"ignoreStatic": true`, start again, estimate again, and report the static mutants as not run. Otherwise: keep `"ignoreStatic": false`.'
+            'If Stryker stops on a file that it cannot process: add `!<file>` to `mutate`, run again, and report the file as not run.'
             'A nonzero exit code can mean only that the score is below the configured threshold.'
             'Check that the repository is unchanged (`git status`)'
             'If the JSON report exists and is complete: continue.'
@@ -249,7 +249,7 @@ Describe 'The mutation testing step' {
             'Count only mutants with the status `Killed`, `Survived` or `Timeout` as tested.'
             'An `Ignored` or `CompileError` mutant can list covering tests, but no test ran against it.'
             'Match the tests by file and name'
-            'If a test belongs to a project that Stryker has not run yet: do not put it in A, B or C'
+            'If a test can reach a production project that Stryker has not run yet: do not put it in A, B or C, because that run can still show its value. List it in the report as not judged.'
         )
     }
 
