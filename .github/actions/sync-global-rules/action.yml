@@ -57,5 +57,5 @@ runs:
         GH_TOKEN: ${{ github.token }}
         DEFAULT_BRANCH: ${{ steps.repo.outputs.default }}
       run: |
-        $r = & (Join-Path $env:ACTION_PATH 'Publish-GlobalRules.ps1') -RepoRoot $PWD -Repository $env:GITHUB_REPOSITORY -DefaultBranch $env:DEFAULT_BRANCH -EventName $env:GITHUB_EVENT_NAME
+        $r = & (Join-Path $env:ACTION_PATH 'Publish-GlobalRules.ps1') -RepoRoot $PWD -Repository $env:GITHUB_REPOSITORY -DefaultBranch $env:DEFAULT_BRANCH
         Write-Output "Result: $($r.Status) $($r.Commit)"

@@ -445,29 +445,25 @@ workflow to the repository as `.github/workflows/sync-global-rules.yml`:
 name: Sync Global Rules
 on:
   schedule:
-    - cron: '17 9 * * *'   # daily
+    - cron: '17 9,10 * * *'   # daily: start CI on the update, then land it
   workflow_dispatch:
   push:                    # first run, as soon as this file lands
     branches: [main]
     paths: [.github/workflows/sync-global-rules.yml]
-  workflow_run:            # land the update as soon as CI ends
-    workflows: [CI]        # the `name:` in .github/workflows/ci.yml
-    types: [completed]
-    branches: [chore/sync-global-rules]
 permissions:
   contents: write
   actions: write           # start CI on the update, and read its result
   pull-requests: write
 jobs:
   sync:
-    # Not after CI of a fork's branch that has the same name.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch'
     uses: IntelliTect-Samples/IntelliSDLC.ai/.github/workflows/sync-global-rules.yml@deployed
 ```
 
-It runs when the file lands or changes on `main`, then daily, and each time CI
-ends on its branch. If your default branch is not `main`, change
-`branches: [main]` to its name. The update reaches the default branch only on a
+It runs when the file lands or changes on `main`, then twice a day, one hour
+apart. If your default branch is not `main`, change `branches: [main]` to its
+name. If your CI can take longer than an hour: move the second run later. The
+second run is a schedule and not a `workflow_run` trigger, because GitHub starts
+no `workflow_run` for CI that a workflow started with its own token. The update reaches the default branch only on a
 commit that CI passed on:
 
 1. A run takes `GLOBAL-INSTRUCTIONS.md` from the `deployed` branch -- the same
@@ -477,11 +473,11 @@ commit that CI passed on:
 2. When the file changed, the run commits only that file to the branch
    `chore/sync-global-rules`, and starts CI there
    (`.github/actions/sync-global-rules/Publish-GlobalRules.ps1`).
-3. When CI ends, the next run checks the job `ci-green` on that commit. If it
+3. The next run checks the job `ci-green` on that commit. If it
    passed: the run fast-forwards the default branch to that commit. If the
-   default branch moved meanwhile: the next daily run tests the update again.
-   If the job did not pass: the run fails, the default branch stays as it is, and the next
-   daily run starts CI again.
+   default branch moved meanwhile: a later run tests the update again. If the
+   job did not pass: the default branch stays as it is, and the run starts CI
+   again and fails, so that you see it.
 
 **What your CI needs.** The file is `.github/workflows/ci.yml`. It has a
 `workflow_dispatch` trigger, because GitHub starts no CI for a push that a
@@ -513,7 +509,6 @@ concurrency:
   group: sync-global-rules
 jobs:
   hosted-runner-probe:       # sets no output when GitHub refuses to start it
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true

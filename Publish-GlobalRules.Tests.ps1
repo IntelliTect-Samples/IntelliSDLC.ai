@@ -48,7 +48,7 @@ BeforeAll {
     }
     $script:Green = @{ id = 1; status = 'completed'; html_url = 'https://example.com/run/1' }
 
-    function script:Invoke-Publish([string]$EventName = 'schedule') {
+    function script:Invoke-Publish {
         # A new checkout for each run, as on a runner.
         $checkout = Join-Path $Root ([guid]::NewGuid().ToString('N'))
         $url = 'file:///' + ($Remote -replace '\\', '/').TrimStart('/')   # a plain path ignores --depth
@@ -56,7 +56,7 @@ BeforeAll {
         $path = Join-Path $checkout $File
         New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
         [IO.File]::WriteAllText($path, $Rules)
-        & $Script -RepoRoot $checkout -Repository 'o/r' -DefaultBranch main -EventName $EventName 6>$null
+        & $Script -RepoRoot $checkout -Repository 'o/r' -DefaultBranch main 6>$null
     }
     function script:Add-CommitToMain {
         [IO.File]::WriteAllText((Join-Path $Seed 'other.txt'), [guid]::NewGuid())
@@ -101,7 +101,7 @@ Describe 'Publish-GlobalRules.ps1' {
         Set-GitHub
         $tested = (Invoke-Publish).Commit
         Set-GitHub -Run $Green
-        $r = Invoke-Publish 'workflow_run'
+        $r = Invoke-Publish
         $r.Status | Should -Be 'Landed'
         Get-Tip main | Should -Be $tested
         Get-Tip $Branch | Should -BeNullOrEmpty
@@ -132,7 +132,7 @@ Describe 'Publish-GlobalRules.ps1' {
         Set-GitHub
         Invoke-Publish | Out-Null
         Set-GitHub -Run $Green -JobName 'build'
-        (Invoke-Publish 'schedule').Status | Should -Be 'NoCi'
+        (Invoke-Publish).Status | Should -Be 'NoCi'
         Get-Tip main | Should -Be $Before
         ($SyncTestGitHub.Calls -match 'dispatches').Count | Should -Be 0
     }
@@ -146,23 +146,16 @@ Describe 'Publish-GlobalRules.ps1' {
         ($SyncTestGitHub.Calls -match 'dispatches').Count | Should -Be 0
     }
 
-    It 'fails, and leaves the default branch alone, when ci-green ended as <Conclusion>' -ForEach @(
+    It 'starts CI again, fails, and leaves the default branch alone, when ci-green ended as <Conclusion>' -ForEach @(
         @{ Conclusion = 'failure' }, @{ Conclusion = 'skipped' }, @{ Conclusion = 'cancelled' }
     ) {
         Set-GitHub
         Invoke-Publish | Out-Null
         Set-GitHub -Run $Green -CiGreen $Conclusion
-        { Invoke-Publish 'workflow_run' } | Should -Throw '*ci-green did not pass*'
+        # Red in every such run: nobody else hears about a CI run that a workflow started.
+        { Invoke-Publish } | Should -Throw '*ci-green did not pass*started CI again*'
         Get-Tip main | Should -Be $Before
-        ($SyncTestGitHub.Calls -match 'dispatches').Count | Should -Be 0
-    }
-
-    It 'starts CI again on the next daily run after a failure' {
-        Set-GitHub
-        Invoke-Publish | Out-Null
-        Set-GitHub -Run $Green -CiGreen 'failure'
-        (Invoke-Publish 'schedule').Status | Should -Be 'CiStarted'
-        Get-Tip main | Should -Be $Before
+        ($SyncTestGitHub.Calls -match 'dispatches').Count | Should -Be 1
     }
 
     It 'tests a new commit when the default branch moved after the CI run, <Case>' -ForEach @(
@@ -222,20 +215,20 @@ Describe 'Publish-GlobalRules.ps1' {
 
         It 'merges the tested commit through a pull request, with the method the repository allows' {
             Set-GitHub -Run $Green -MergeMethod 'squash'
-            (Invoke-Publish 'workflow_run').Status | Should -Be 'Merged'
+            (Invoke-Publish).Status | Should -Be 'Merged'
             $SyncTestGitHub.Calls[-1] | Should -Be "api -X PUT repos/o/r/pulls/7/merge -f merge_method=squash -f sha=$Tested"
         }
 
         It 'uses the pull request that is already open' {
             Set-GitHub -Run $Green -OpenPull @{ number = 9; html_url = 'u' }
-            (Invoke-Publish 'workflow_run').Status | Should -Be 'Merged'
+            (Invoke-Publish).Status | Should -Be 'Merged'
             ($SyncTestGitHub.Calls -match 'pulls/9/merge').Count | Should -Be 1
             ($SyncTestGitHub.Calls -match 'title=').Count | Should -Be 0
         }
 
         It 'fails when GitHub accepts no merge method' {
             Set-GitHub -Run $Green -MergeMethod 'none'
-            { Invoke-Publish 'workflow_run' } | Should -Throw '*GitHub refused to merge*rebase:*squash:*merge:*'
+            { Invoke-Publish } | Should -Throw '*GitHub refused to merge*rebase:*squash:*merge:*'
         }
 
         It 'merges nothing when the default branch moved during the run' {
@@ -245,7 +238,7 @@ Describe 'Publish-GlobalRules.ps1' {
             $inner = $SyncTestGitHub.Answer
             $move = { Add-CommitToMain }
             $global:SyncTestGitHub.Answer = { param($line) if ($line -match '/jobs\?') { & $move }; & $inner $line }.GetNewClosure()
-            (Invoke-Publish 'workflow_run').Status | Should -Be 'Outdated'
+            (Invoke-Publish).Status | Should -Be 'Outdated'
             ($SyncTestGitHub.Calls -match 'pulls').Count | Should -Be 0
             git -C $Remote cat-file -e "main:$File" 2>$null
             $LASTEXITCODE | Should -Not -Be 0
@@ -253,7 +246,7 @@ Describe 'Publish-GlobalRules.ps1' {
 
         It 'fails and names the setting when Actions may not open a pull request' {
             Set-GitHub -Run $Green -PullError 403
-            { Invoke-Publish 'workflow_run' } | Should -Throw '*Allow GitHub Actions to create and approve pull requests*'
+            { Invoke-Publish } | Should -Throw '*Allow GitHub Actions to create and approve pull requests*'
             Get-Tip $Branch | Should -Be $Tested
         }
     }
