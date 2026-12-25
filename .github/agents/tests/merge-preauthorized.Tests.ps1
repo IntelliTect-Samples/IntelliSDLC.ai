@@ -218,7 +218,7 @@ Describe 'the hosted-CI exception names where the local run happens (issue #653)
         $text | Should -Match '(?i)neither\s+list\s+names\s+a\s+machine'
         $text | Should -Match '(?i)do\s+not\s+merge'
         $text | Should -Match '(?i)Needs\s+you'
-        $text | Should -Match '(?i)ran\s+and\s+failed\s+is\s+still\s+a\s+stop'
+        $text | Should -Match '(?i)ran\s+and\s+failed\s+is\s+still\s+a\s+hard\s+stop'
     }
 
     It '<File> falls back to the list in the user''s personal rules (issue #672)' -ForEach @(

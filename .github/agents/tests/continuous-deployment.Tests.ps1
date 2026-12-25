@@ -118,12 +118,19 @@ Describe '<File> merges only when CI passed on the latest commit' -ForEach @(
     It 'says what to do when CI is pending or did not run on the commit' {
         Assert-Clause $script:Text @(
             'If CI is still running: wait for it.'
-            'If CI did not run on that commit, for example because of a path filter or because a workflow opened the PR: make it run there first.'
+            'If CI did not run on that commit, for example because of a path filter or because a workflow opened the PR: make it run there first. Correct the filter, or close and reopen the PR.'
+        )
+    }
+
+    It 'counts a skipped job only when the change cannot affect it, and never an empty one' {
+        Assert-Clause $script:Text @(
+            'A skipped job counts as passed only when the repository''s CI skips it because the change cannot affect what it checks, and another job in that run checked the change.'
+            'A job that checks nothing does not count.'
         )
     }
 
     It 'accepts a fallback run only when hosted CI cannot run at all' {
-        Assert-Clause $script:Text 'The only substitute is a passing run on the fallback machines below, when hosted CI cannot run at all.'
+        Assert-Clause $script:Text 'The only substitute is a passing run on the fallback machines below, when hosted CI cannot run at all. A repository that has no CI is not that case: add CI.'
     }
 
     It 'adds CI first, for a repository with code and for one without' {
@@ -148,6 +155,25 @@ Describe 'the global merge gates' {
     }
 }
 
+Describe 'the CI gate is part of the floor' {
+    # A repository can hold an older copy of these rules, which still allows a
+    # merge without CI. The global rules must win over that copy.
+    It 'no repository instruction and no personal rule relaxes it' {
+        $flat = (Get-Content -LiteralPath (Join-Path $script:RepoRoot 'GLOBAL-INSTRUCTIONS.md') -Raw) -replace '\s+', ' '
+        Assert-Clause $flat @(
+            'The four commit guards below, and the CI gate (Merge only when CI ran on the PR''s latest commit and passed), are a floor: no repository''s instructions relax them, because an older copy of these rules can still allow a merge without CI.'
+            'A personal rule wins over a rule here, except the four commit guards and the CI gate, and yields to a repository''s own instructions.'
+        )
+    }
+
+    It 'the README says the same' {
+        Assert-Clause (Get-Content -LiteralPath (Join-Path $script:RepoRoot 'README.md') -Raw) @(
+            'The commit guards and the CI gate are a floor;'
+            'except the commit guards and the CI gate, and yields to a repository''s own instructions.'
+        )
+    }
+}
+
 Describe 'no shared rule lets a merge skip CI' {
     It '<File> has no way around a CI run that is missing or failed' -ForEach @(
         @{ File = 'GLOBAL-INSTRUCTIONS.md' }
@@ -164,6 +190,7 @@ Describe 'no shared rule lets a merge skip CI' {
     }
 
     It '<File> stops on a failed hosted run, also when main fails the same way' -ForEach @(
+        @{ File = 'GLOBAL-INSTRUCTIONS.md';           Heading = 'Merging\s+a\s+Finished\s+PR' }
         @{ File = 'CLAUDE.md';                        Heading = 'Merging\s+a\s+Finished\s+PR' }
         @{ File = '.github/copilot-instructions.md';  Heading = 'Merge\s+Step' }
         @{ File = '.github/agents/dev-loop.agent.md'; Heading = 'Phase\s+8\b' }
@@ -180,38 +207,54 @@ Describe 'every change follows the dev loop' {
         Assert-Clause $script:Work 'Follow the dev loop for every change, in every repository, because a skipped phase lets an unchecked change through.'
     }
 
+    It 'limits the loop to repository files, and to the agent that owns the task' {
+        Assert-Clause $script:Work @(
+            'A change is any edit to a repository''s tracked files.'
+            'The agent that owns the task runs the loop. A delegated subagent, a reviewer or a verifier does its part inside that loop, and starts none of its own.'
+            'In a repository the user does not own, ask before the issue and the PR, as Repositories you do not own says.'
+        )
+    }
+
     It 'says where to read the loop, and what to do without a copy or a script' {
         Assert-Clause $script:Work @(
             'Read `.github/agents/dev-loop.agent.md` in the repository.'
             'If it has none: read the public copy at <https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/.github/agents/dev-loop.agent.md>, and the files it names under the same `deployed/` address.'
             'If you can read neither: follow the phases listed here.'
             'If a script it names is missing: do that step by hand, and say so in the report.'
+            'Take the process from the public copy, and the build commands and the merge method from the repository you work in.'
         )
     }
 
     It 'names the phases, and has a skipped phase reported with the reason' {
         Assert-Clause $script:Work @(
             'Run every phase, sized to the change: design in the issue, worktree, plan, tests first, refactor, functional test, evidence, code review, PR with independent review, merge, cleanup.'
-            'If a phase does not apply: name it in the report, with the reason.'
+            'Leave out a phase only when the change gives it nothing to act on, such as a functional test for a change with no behavior, and name it in the report, with the reason.'
+            'The commit guards, the independent review and green CI apply to every change.'
             'End with green CI, as Merging a Finished PR Is Pre-Authorized below says.'
         )
     }
 
     It 'treats a clear request as the approval' {
         Assert-Clause $script:Work @(
-            'Ask the user to approve the design or the plan only when a real choice is open: the request does not settle it, and it changes the goal, the scope, the cost or the risk, it cannot be undone, or another rule reserves it for the user, such as a new command-line option.'
+            'Ask the user to approve the design or the plan only when a real choice is open, because a question about a settled point only delays the work.'
+            'A choice is real when the request does not settle it and it changes the goal, the scope, the cost or the risk, or cannot be undone.'
+            'It is also real when another rule reserves it for the user, such as a new command-line option, or when the user asked to explore an idea.'
+            'If a real choice is open: ask, with your recommendation, and wait. If the user cannot answer now: do the work that does not depend on it, and list it under Needs you.'
             'Otherwise the request is the approval: record the design in the issue and carry on.'
         )
     }
 
     It 'CLAUDE.md scopes the loop to every change, not only a feature' {
         $section = Get-Section -File 'CLAUDE.md' -HeadingPattern 'Development\s+Workflow'
-        Assert-Clause $section 'Follow the full dev loop for every change, sized to the change. If a phase does not apply: name it in the report, with the reason.'
+        Assert-Clause $section @(
+            'Follow the full dev loop for every change, sized to the change. Execution Guidelines in `.github/agents/dev-loop.agent.md` says when to leave out a phase.'
+            'It asks the user only when a real choice is open (Hard Gate in `.github/agents/plan.agent.md`).'
+        )
     }
 
     It 'dev-loop.agent.md does the same' {
         Assert-Clause (Get-Section -File '.github/agents/dev-loop.agent.md' -HeadingPattern 'Execution\s+Guidelines') `
-            'Run every phase, sized to the change. If a phase does not apply: name it in the report, with the reason.'
+            'Run every phase, sized to the change. Leave out a phase only when the change gives it nothing to act on, such as a functional test for a change with no behavior, and name it in the report, with the reason. The commit guards, the independent review and green CI apply to every change.'
     }
 }
 
@@ -228,6 +271,7 @@ Describe 'the user approves a design only when a real choice is open' {
 
     It 'defines a real choice' {
         Assert-Clause $script:Gate @(
+            'Ask the user to approve the design only when a real choice is open, because a question about a settled point only delays the work.'
             'A choice is real when the request does not settle it, and at least one of these holds:'
             'it changes the goal, the scope, the cost or the risk;'
             'it cannot be undone;'
@@ -264,7 +308,45 @@ Describe 'the user approves a design only when a real choice is open' {
         @{ File = '.github/agents/dev-loop.agent.md' }
     ) {
         $flat = (Get-Content -LiteralPath (Join-Path $script:RepoRoot $File) -Raw) -replace '\*\*', '' -replace '\s+', ' '
-        $flat | Should -Not -Match '(?i)requires user approval|get (user )?approval|user approved|the user has approved|user approves the plan|Ask after each section'
+        $flat | Should -Not -Match '(?i)requires user approval|get (user )?approval|user approved|the user has approved|user approves|after each section|clarifying questions|Socratic|design dialogue|design is locked|\*{0,2}Interactive\b'
+    }
+
+    It 'the plan agent asks only about real choices in every step' {
+        Assert-Clause (Get-Content -LiteralPath (Join-Path $script:RepoRoot '.github/agents/plan.agent.md') -Raw) @(
+            'Asks the user only about real choices, proposes approaches with trade-offs'
+            'If a real choice is open (see Hard Gate), ask about it, one question at a time.'
+            'from the request and the project; ask the user, one question at a time, only about a real choice (see Hard Gate)'
+            'when a real choice is open, present it and wait for the answer'
+            'Ask only about a real choice (see Hard Gate), one question at a time'
+            'If a real choice is open: present the options with your recommendation and reasoning. Otherwise: record the approach you chose, and why, in the issue'
+            'If a real choice is open: present the design with it, and wait for the answer'
+            'If a deviation opens a real choice (see Hard Gate): ask the user before you update `Approved Design`. Otherwise: update it, with the reason.'
+            'a clear request is the approval (see Hard Gate)'
+        )
+    }
+
+    It 'the dev loop runs on after the plan, and pauses only for a real choice' {
+        Assert-Clause (Get-Content -LiteralPath (Join-Path $script:RepoRoot $script:Loop) -Raw) @(
+            'Every phase is autonomous. Phases 0 and 2 stop for the user only when a real choice is open, as the Hard Gate in `plan.agent.md` defines it:'
+            'Once the plan is saved (end of Phase 2), execute Phases 3 through 7 as a continuous flow.'
+            'A code review finding opens a real choice that the approved design does not settle.'
+            'issue updated, any real choice answered.'
+        )
+    }
+
+    It 'dev-loop phase 7 checks the runs of the latest commit, and adds CI when there is none' {
+        Assert-Clause (Get-Section -File $script:Loop -HeadingPattern 'Step\s+4:\s+Verify\s+CI') @(
+            'Check that the runs belong to the PR''s latest commit.'
+            'If no runs appear because the repository has no CI, add it now, as Merging a Finished PR Is Pre-Authorized in `CLAUDE.md` says.'
+        )
+    }
+
+    It 'copilot-instructions.md tracks every change, and describes the plan agent the same way' {
+        Assert-Clause (Get-Content -LiteralPath (Join-Path $script:RepoRoot '.github/copilot-instructions.md') -Raw) @(
+            'Every change must be tracked as a GitHub issue through the full lifecycle:'
+            '`@dev-loop` delegates the design to `@plan`, which creates the GitHub issue.'
+            'Design and planning -- questions about real choices, approach trade-offs, GitHub issue creation'
+        )
     }
 }
 

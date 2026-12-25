@@ -504,10 +504,10 @@ same mapping, so they never need rewriting.
 
 ## Plan Tracking
 
-Every feature must be tracked as a **GitHub issue** through the full lifecycle:
+Every change must be tracked as a **GitHub issue** through the full lifecycle:
 
 - **Brainstorm (Phase 0) is owned by the `@plan` agent.** `@dev-loop`
-  delegates the design dialogue to `@plan`, which creates the GitHub issue.
+  delegates the design to `@plan`, which creates the GitHub issue.
   If a design issue already exists, Phase 0 confirms it is still open -- a
   closed issue stops the run -- and is otherwise skipped.
 - **Update the issue with the implementation plan (Phase 2).**
@@ -617,7 +617,7 @@ Orchestrators and interactive workflows with specific tooling and model requirem
 | Agent | Purpose |
 |---|---|
 | `dev-loop.agent.md` | Orchestrator: Brainstorm+Issue -> Worktree -> Plan -> [TDD -> Refactor -> Functional Test -> Evidence+Verify -> Code Review+Fix -> PR+Independent Review+Dry Run]* -> Merge -> Cleanup |
-| `plan.agent.md` | Design and planning -- Socratic questioning, approach trade-offs, GitHub issue creation |
+| `plan.agent.md` | Design and planning -- questions about real choices, approach trade-offs, GitHub issue creation |
 | `code-review.agent.md` | Independent code review via a parallel panel of non-author vendor models; produces advisory findings (the authoring model dedupes, triages, and converges) |
 | `instructions.agent.md` | Maintain instruction files and tooling config across platforms |
 | `prd.agent.md` | Generate Product Requirements Documents with user stories and acceptance criteria |
