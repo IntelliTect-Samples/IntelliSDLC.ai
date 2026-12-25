@@ -1,4 +1,4 @@
-#Requires -Version 7.5
+#Requires -Version 7.4
 
 <#
 .SYNOPSIS
@@ -75,8 +75,8 @@ Type=oneshot
 Environment=PATH=%h/.local/bin:$(Split-Path $pwsh):/usr/local/bin:/usr/bin:/bin
 ExecStart=$pwsh -NoProfile -NonInteractive -Command "Import-Module %h/auto-deploy/AutoDeploy.psm1; Invoke-AutoDeploy -Root %h/auto-deploy"
 StandardInput=null
-# The job itself stops a script that runs too long.
-TimeoutStartSec=infinity
+# The job stops a script after an hour. This ends a job that waits for a process its script left behind.
+TimeoutStartSec=4h
 "@
 Set-Content -LiteralPath (Join-Path $units 'auto-deploy.timer') -Value @'
 # Written by Install-AutoDeploy.ps1 (IntelliSDLC.ai).

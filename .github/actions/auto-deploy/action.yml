@@ -15,7 +15,7 @@ description: "Records on the branch ci-green-main that CI passed on this commit 
 #
 # The branch holds one file, `commit`, and no source, because GITHUB_TOKEN may
 # not push a commit that changes a workflow file. README.md has the server's
-# part. The runner needs PowerShell 7 (pwsh) and gh.
+# part. The runner needs PowerShell 7.4 or later (pwsh) and gh.
 runs:
   using: composite
   steps:
