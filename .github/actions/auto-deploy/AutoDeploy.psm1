@@ -1,4 +1,4 @@
-#Requires -Version 7.2
+#Requires -Version 7.5
 
 <#
     Deploys a project by itself after green CI on main (issue #702). README.md
@@ -23,6 +23,8 @@ $script:PauseStep = [TimeSpan]::FromMinutes(5)
 $script:LongestPause = [TimeSpan]::FromMinutes(30)
 # How long a commit may wait before a person hears of it.
 $script:Patience = [TimeSpan]::FromHours(3)
+# The longest a deploy script may run, for `timeout`.
+$script:ScriptLimit = '1h'
 
 function Invoke-GitHubApi {
     # `gh api` with an optional JSON body; the parsed answer, or $null for a 404 with -AllowMissing.
@@ -32,24 +34,19 @@ function Invoke-GitHubApi {
         $output = $Body | ConvertTo-Json -Depth 5 -Compress | gh @arguments --input - 2>&1
     }
     else { $output = gh @arguments 2>&1 }
-    $text = ($output | ForEach-Object { "$_" }) -join "`n"
-    if ($LASTEXITCODE -ne 0) {
+    $failed = $LASTEXITCODE -ne 0
+    # Without a failure, stderr holds only gh's own remarks, which are not part of the answer.
+    $text = ($output | Where-Object { $failed -or $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
+    if ($failed) {
         if ($AllowMissing -and $text -match 'HTTP 404') { return $null }
         throw "GitHub refused $Method ${Path}: $text"
     }
     return $text | ConvertFrom-Json
 }
 
-function Publish-GreenCommit {
-    <#
-        Records -Commit as the newest commit of main on which CI passed. A
-        commit that is older than the recorded one changes nothing, because a
-        late CI run must not move the mark back.
-    #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)][string]$Repository,
-        [Parameter(Mandatory)][ValidatePattern('\A[0-9a-f]{40}\z')][string]$Commit)
+function Set-GreenMark {
+    # One try to record the commit; the line that says what happened.
+    param([string]$Repository, [string]$Commit)
     $head = Invoke-GitHubApi "repos/$Repository/git/ref/heads/$script:MarkBranch" -AllowMissing
     $parents = @()
     if ($head) {
@@ -69,7 +66,7 @@ function Publish-GreenCommit {
     $new = Invoke-GitHubApi "repos/$Repository/git/commits" -Method POST -Body @{
         message = "ci: $Commit is green"; tree = $tree.sha; parents = $parents
     }
-    # Not forced: if another run moved the branch meanwhile, GitHub refuses this one.
+    # Not forced: if another run moved the branch meanwhile, GitHub refuses this one with 422.
     if ($head) {
         Invoke-GitHubApi "repos/$Repository/git/refs/heads/$script:MarkBranch" -Method PATCH -Body @{ sha = $new.sha; force = $false } | Out-Null
     }
@@ -77,6 +74,26 @@ function Publish-GreenCommit {
         Invoke-GitHubApi "repos/$Repository/git/refs" -Method POST -Body @{ ref = "refs/heads/$script:MarkBranch"; sha = $new.sha } | Out-Null
     }
     Write-Output "Marked $Commit as green."
+}
+
+function Publish-GreenCommit {
+    <#
+        Records -Commit as the newest commit of main on which CI passed. A
+        commit that is older than the recorded one changes nothing, because a
+        late CI run must not move the mark back.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][ValidatePattern('\A[0-9a-f]{40}\z')][string]$Commit)
+    # Two runs can end at the same time. The one that GitHub refuses looks again at what is marked now.
+    for ($try = 1; ; $try++) {
+        try { return Set-GreenMark $Repository $Commit }
+        catch {
+            if ($try -eq 5 -or $_.Exception.Message -notmatch 'HTTP (409|422)') { throw }
+            Start-Sleep -Seconds $try
+        }
+    }
 }
 
 function Invoke-Git {
@@ -98,6 +115,8 @@ function Test-GitAncestor {
 function Send-AutoDeployNotice {
     # One Pushover message, when <root>/pushover.env has the two keys. Without the file, the log is all there is.
     param([string]$Root, [string]$Message)
+    # Pushover refuses more than 1024 characters.
+    if ($Message.Length -gt 1000) { $Message = $Message.Substring(0, 1000) }
     Write-Host "NOTICE: $Message"
     $file = Join-Path $Root 'pushover.env'
     if (-not (Test-Path -LiteralPath $file)) { return }
@@ -113,9 +132,18 @@ function Send-AutoDeployNotice {
     catch { Write-Host "The notice was not sent ($($_.Exception.GetType().Name))." }
 }
 
+function Send-LateNotice {
+    # Tells the owner once that a commit has waited too long.
+    param([string]$Root, [string]$Name, [hashtable]$State, [DateTimeOffset]$Now, [string]$Reason)
+    $waited = $Now - [DateTimeOffset]::Parse($State.since, [cultureinfo]::InvariantCulture)
+    if ($State.told -or $waited -lt $script:Patience) { return }
+    $State.told = $true
+    Send-AutoDeployNotice $Root "$Name could not be deployed for $([int]$waited.TotalHours) hours. It keeps trying. $Reason"
+}
+
 function Read-ProjectState {
     param([string]$Path)
-    $state = @{ live = $null; settled = $null; since = $null; tries = 0; next = $null; told = $false }
+    $state = @{ live = $null; settled = $null; since = $null; tries = 0; next = $null; told = $false; running = $false }
     if (Test-Path -LiteralPath $Path) {
         $saved = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable -DateKind String
         foreach ($key in @($state.Keys)) { if ($saved.ContainsKey($key)) { $state[$key] = $saved[$key] } }
@@ -151,6 +179,10 @@ function Get-GreenCommit {
         Invoke-Git $Repository @('init', '--quiet') | Out-Null
         Invoke-Git $Repository @('remote', 'add', 'origin', $Url) | Out-Null
     }
+    # Left behind when a run was cut off. No other git runs here: Invoke-AutoDeploy holds the lock.
+    Get-ChildItem -LiteralPath (Join-Path $Repository '.git') -Filter '*.lock' -File -Recurse -Force | Remove-Item -Force
+    # The installer can change the address.
+    Invoke-Git $Repository @('remote', 'set-url', 'origin', $Url) | Out-Null
     Invoke-Git $Repository @('-c', "core.sshCommand=$SshCommand", 'fetch', '--quiet', '--prune', '--no-tags', 'origin',
         '+refs/heads/main:refs/remotes/origin/main', "+refs/heads/$script:MarkBranch*:refs/remotes/origin/$script:MarkBranch*") | Out-Null
     & git -C $Repository rev-parse --verify --quiet "refs/remotes/origin/$script:MarkBranch" | Out-Null
@@ -181,8 +213,10 @@ function Invoke-ProjectScript {
     try {
         # Every line goes to the log; the last one says why in a notice.
         # A .ps1 gets a process of its own, so that its errors end it and not this job.
-        $command, $arguments = $path -like '*.ps1' ? ('pwsh', @('-NoProfile', '-NonInteractive', '-File', $path, "$Live")) : ($path, @("$Live"))
-        & $command @arguments 2>&1 | ForEach-Object { if ("$_".Trim()) { $last = "$_".Trim() }; Write-Host "  $_" }
+        $command, $arguments = $path -like '*.ps1' ? ((Get-Command pwsh -CommandType Application)[0].Source, @('-NoProfile', '-NonInteractive', '-File', $path, "$Live")) : ($path, @("$Live"))
+        & timeout --kill-after=1m $script:ScriptLimit $command @arguments 2>&1 | ForEach-Object { if ("$_".Trim()) { $last = "$_".Trim() }; Write-Host "  $_" }
+        # `timeout` gives 124, or 137 when it had to kill the script. Like a run that a restart cut off, it is tried again.
+        if ($LASTEXITCODE -in 124, 137) { return @{ ExitCode = $script:NotNow; Last = "The script was stopped after $script:ScriptLimit. $last" } }
         return @{ ExitCode = $LASTEXITCODE; Last = $last }
     }
     finally { Pop-Location }
@@ -217,9 +251,10 @@ function Update-AutoDeployProject {
             return 'Current'
         }
         Write-Host "${name}: deploying $commit (live: $($state.live ?? 'unknown'))."
-        # Saved before the script starts, so that a run that is cut off counts as a try.
+        # Counted before the script starts, so that a run that is cut off counts as a try, and is told too.
+        if ($state.running) { Send-LateNotice $Root $name $state $Now 'The last try did not finish.' }
         Add-Try $state $Now
-        $counted = $true
+        $counted = $state.running = $true
         Save-ProjectState $statePath $state
         $run = Invoke-ProjectScript $repository $commit $Project.script $state.live
     }
@@ -229,13 +264,10 @@ function Update-AutoDeployProject {
         $run = @{ ExitCode = $script:NotNow; Last = $_.Exception.Message }
     }
 
+    $state.running = $false
     if ($run.ExitCode -eq $script:NotNow) {
         Write-Host "${name}: not now, try $($state.tries): $($run.Last)"
-        $waited = $Now - [DateTimeOffset]::Parse($state.since, [cultureinfo]::InvariantCulture)
-        if (-not $state.told -and $waited -ge $script:Patience) {
-            $state.told = $true
-            Send-AutoDeployNotice $Root "$name could not be deployed for $([int]$waited.TotalHours) hours. It keeps trying. $($run.Last)"
-        }
+        Send-LateNotice $Root $name $state $Now $run.Last
         Save-ProjectState $statePath $state
         return 'NotNow'
     }
@@ -248,7 +280,7 @@ function Update-AutoDeployProject {
         Write-Host "${name}: $commit is live."
         return 'Deployed'
     }
-    Send-AutoDeployNotice $Root "$name $($commit.Substring(0, 7)) was not deployed. The next commit on main is tried again. $($run.Last)"
+    Send-AutoDeployNotice $Root "$name $($commit.Substring(0, 7)) failed, and does not run again. The next commit on main does. $($run.Last)"
     return 'Failed'
 }
 

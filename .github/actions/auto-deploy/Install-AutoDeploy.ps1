@@ -1,4 +1,4 @@
-#Requires -Version 7.2
+#Requires -Version 7.5
 
 <#
 .SYNOPSIS
@@ -72,10 +72,11 @@ Description=Deploy each project's newest green commit of main
 
 [Service]
 Type=oneshot
-Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PATH=%h/.local/bin:$(Split-Path $pwsh):/usr/local/bin:/usr/bin:/bin
 ExecStart=$pwsh -NoProfile -NonInteractive -Command "Import-Module %h/auto-deploy/AutoDeploy.psm1; Invoke-AutoDeploy -Root %h/auto-deploy"
 StandardInput=null
-TimeoutStartSec=2h
+# The job itself stops a script that runs too long.
+TimeoutStartSec=infinity
 "@
 Set-Content -LiteralPath (Join-Path $units 'auto-deploy.timer') -Value @'
 # Written by Install-AutoDeploy.ps1 (IntelliSDLC.ai).

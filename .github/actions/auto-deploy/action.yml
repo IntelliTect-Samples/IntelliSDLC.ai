@@ -10,8 +10,6 @@ description: "Records on the branch ci-green-main that CI passed on this commit 
 #     runs-on: <the runner of the other jobs>
 #     permissions:
 #       contents: write
-#     concurrency:
-#       group: mark-green
 #     steps:
 #       - uses: IntelliTect-Samples/IntelliSDLC.ai/.github/actions/auto-deploy@deployed
 #
