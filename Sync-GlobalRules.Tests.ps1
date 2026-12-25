@@ -9,6 +9,7 @@
 BeforeAll {
     $script:Script = Join-Path $PSScriptRoot 'Sync-GlobalRules.ps1'
     $script:Workflow = Join-Path $PSScriptRoot '.github/workflows/sync-global-rules.yml'
+    $script:Action = Join-Path $PSScriptRoot '.github/actions/sync-global-rules/action.yml'
     $script:Rules = Join-Path $PSScriptRoot 'GLOBAL-INSTRUCTIONS.md'
     $script:RelativeTarget = '.claude/rules/intellisdlc-global.md'
 }
@@ -84,10 +85,21 @@ Describe 'Sync Global Rules workflow' {
         $Yaml | Should -Match '(?m)^on:\s*\n\s+workflow_call:'
     }
 
-    It 'takes the rules from the deployed branch, the commit every plugin follows' {
-        $Yaml | Should -Match 'repository: IntelliTect-Samples/IntelliSDLC\.ai\s*\n\s+ref: deployed'
-        $Yaml | Should -Match 'GLOBAL-INSTRUCTIONS\.md'
-        $Yaml | Should -Match 'Sync-GlobalRules\.ps1'
+    It 'runs the action from the deployed branch, the commit every plugin follows' {
+        $Yaml | Should -Match '(?m)^\s+uses: IntelliTect-Samples/IntelliSDLC\.ai/\.github/actions/sync-global-rules@deployed\s*$'
+    }
+}
+
+Describe 'Sync Global Rules action' {
+    BeforeAll { $script:Yaml = Get-Content -Raw $Action }
+
+    It 'is a composite action, so it runs on the runner the caller chose (issue #681)' {
+        $Yaml | Should -Match '(?m)^runs:\s*\n\s+using: composite\s*$'
+    }
+
+    It 'finds Sync-GlobalRules.ps1 from the folder of the action' {
+        $Yaml -match 'ACTION_PATH ''([^'']+)''' | Should -BeTrue
+        (Resolve-Path (Join-Path (Split-Path $Action) $Matches[1])).Path | Should -Be (Resolve-Path $Script).Path
     }
 
     It 'commits only the rules file, and only when it changed' {
@@ -114,5 +126,10 @@ Describe 'Cloud-session wiring in this repository' {
     It 'documents the caller workflow, pinned to the deployed branch' {
         Get-Content -Raw (Join-Path $PSScriptRoot 'README.md') |
             Should -Match ([regex]::Escape('uses: IntelliTect-Samples/IntelliSDLC.ai/.github/workflows/sync-global-rules.yml@deployed'))
+    }
+    It 'documents the caller that falls back to a self-hosted runner' {
+        $readme = Get-Content -Raw (Join-Path $PSScriptRoot 'README.md')
+        $readme | Should -Match ([regex]::Escape('uses: IntelliTect-Samples/IntelliSDLC.ai/.github/actions/sync-global-rules@deployed'))
+        $readme | Should -Match 'needs\.hosted-runner-probe\.outputs\.hosted'
     }
 }
