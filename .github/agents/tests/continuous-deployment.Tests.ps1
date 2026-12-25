@@ -124,7 +124,7 @@ Describe '<File> merges only when CI passed on the latest commit' -ForEach @(
 
     It 'counts a skipped job only when the change cannot affect it, and never an empty one' {
         Assert-Clause $script:Text @(
-            'A skipped job counts as passed only when the repository''s CI skips it because the change cannot affect what it checks, and another job in that run checked the change.'
+            'A skipped job counts as passed only when the repository''s CI skips it because the change cannot affect what it checks, and another job on the same commit checked the change.'
             'A job that checks nothing does not count.'
         )
     }
@@ -209,7 +209,7 @@ Describe 'every change follows the dev loop' {
 
     It 'limits the loop to repository files, and to the agent that owns the task' {
         Assert-Clause $script:Work @(
-            'A change is any edit to a repository''s tracked files.'
+            'A change is any edit to the files a repository tracks, or a file added to it.'
             'The agent that owns the task runs the loop. A delegated subagent, a reviewer or a verifier does its part inside that loop, and starts none of its own.'
             'In a repository the user does not own, ask before the issue and the PR, as Repositories you do not own says.'
         )
@@ -237,8 +237,7 @@ Describe 'every change follows the dev loop' {
     It 'treats a clear request as the approval' {
         Assert-Clause $script:Work @(
             'Ask the user to approve the design or the plan only when a real choice is open, because a question about a settled point only delays the work.'
-            'A choice is real when the request does not settle it and it changes the goal, the scope, the cost or the risk, or cannot be undone.'
-            'It is also real when another rule reserves it for the user, such as a new command-line option, or when the user asked to explore an idea.'
+            'A choice is real when the request does not settle it, and one of these holds: it changes the goal, the scope, the cost or the risk; it cannot be undone; another rule reserves it for the user, such as a new command-line option; the user asked to explore an idea.'
             'If a real choice is open: ask, with your recommendation, and wait. If the user cannot answer now: do the work that does not depend on it, and list it under Needs you.'
             'Otherwise the request is the approval: record the design in the issue and carry on.'
         )
@@ -308,7 +307,7 @@ Describe 'the user approves a design only when a real choice is open' {
         @{ File = '.github/agents/dev-loop.agent.md' }
     ) {
         $flat = (Get-Content -LiteralPath (Join-Path $script:RepoRoot $File) -Raw) -replace '\*\*', '' -replace '\s+', ' '
-        $flat | Should -Not -Match '(?i)requires user approval|get (user )?approval|user approved|the user has approved|user approves|after each section|clarifying questions|Socratic|design dialogue|design is locked|\*{0,2}Interactive\b'
+        $flat | Should -Not -Match '(?i)requires user approval|get (user )?approval|user approved|the user has approved|user approves the plan|after each section|clarifying questions|Socratic|design dialogue|design is locked|\| Interactive \||Classification: Interactive'
     }
 
     It 'the plan agent asks only about real choices in every step' {

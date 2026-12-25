@@ -19,8 +19,8 @@ must run its unit tests. If CI is still running: wait for it. If CI did not run
 on that commit, for example because of a path filter or because a workflow
 opened the PR: make it run there first. Correct the filter, or close and reopen
 the PR. A skipped job counts as passed only when the repository's CI skips it
-because the change cannot affect what it checks, and another job in that run
-checked the change. A job that checks nothing does not count. The only
+because the change cannot affect what it checks, and another job on the same
+commit checked the change. A job that checks nothing does not count. The only
 substitute is a passing run on the fallback machines below, when hosted CI
 cannot run at all. A repository that has no CI is not that case: add CI.
 
