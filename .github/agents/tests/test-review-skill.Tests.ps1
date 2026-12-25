@@ -72,6 +72,8 @@ Describe 'The review' {
     It 'lists every integration first, and saves reports outside the repository' {
         Assert-Clause (Get-Section $script:Skill '1.') @(
             'List every integration'
+            'Find the test projects, how each one runs, and which tests CI runs.'
+            'For each one, list its operations and the live tests that cover them.'
             'If a test fails: do step 4 for it before you go on.'
             'Create the report folder `~/test-review/<repository>/<yyyy-MM-dd-HHmm>/`, and save each report there with the commit it came from.'
         )
@@ -81,7 +83,7 @@ Describe 'The review' {
         Assert-Clause (Get-Section $script:Skill '2.') @(
             'Measure coverage per file, by line and by branch'
             'not from what the code returns today, because a test copied from the output passes on a defect.'
-            'Check that each new test can fail'
+            'Check that each new test can fail: break the code that it protects, watch the test fail, and restore the code. A test that already failed on a defect has passed this check.'
             'Do not add tests for generated code or simple pass-through code to raise the percentage.'
             'Important code is code whose failure costs the most: money, data loss, security, or the main task of the product.'
             'Commit it with the tests, so that the next review can measure the same way.'
@@ -98,6 +100,12 @@ Describe 'The review' {
             'If no account is available: add the live test, let it skip with a stated reason, and ask the user for a test account.'
             'write it as an opt-in test, as that section says, and leave its switch off. List the operation in the report as not tested live.'
             'Run the live tests that exist.'
+            'If one fails because an integration behaves differently than the test expects: do step 4 for it. If one tests no integration of the project: ask the user what it is for.'
+            'If the project has no copy: read the [shared copy]'
+            'use the first case that fits: - If running it is not reasonable, because the operation costs money, reaches other people or cannot be undone:'
+            'Look for one in the project''s documentation, its secret store and its test configuration.'
+            'Say which service, which permissions, and where to store the sign-in.'
+            'use a category (`Category=Live`) in C#, and a separate folder with its own test command in TypeScript.'
             'If the local instance is not running: start it for the test run, and stop it afterwards.'
             'Make sure that the normal unit test command leaves the live tests out'
             'Keep the sign-in itself out of the chat.'
@@ -148,9 +156,13 @@ Describe 'The mutation testing step' {
             'If the repository holds C#: use Stryker.NET'
             'If it holds TypeScript or JavaScript: use StrykerJS. If it holds both: run both.'
             'If it holds neither: skip this step and tell the user.'
-            'bail was disabled and that the run was complete, and if no production, test or dependency file changed since its commit.'
+            'bail was disabled and that the run was complete and belongs to a commit, and if no production, test or dependency file changed since that commit. Otherwise: run again.'
             'Read the current option list'
             'If Stryker is missing: install it without changing a committed file.'
+            'Create a folder for each production project inside the report folder of the review.'
+            '`dotnet tool install dotnet-stryker --tool-path <folder>`, with a folder outside the repository.'
+            '`npm install --no-save @stryker-mutator/core`'
+            'With another package manager, install in a temporary copy of the repository.'
             'The built-in `command` runner cannot say which test killed a mutant, so do not use it here.'
         )
     }
@@ -188,7 +200,9 @@ Describe 'The mutation testing step' {
 
     It 'records the commit and the command, because the report does not' {
         Assert-Clause (Get-Section $script:Mutation '2.') @(
-            'write the run record `run.json` in the project''s report folder: the full commit, the exact command'
+            'write the run record `run.json` in the project''s report folder: the full commit, the exact command, the configuration, the tool version, the tests left out, and whether the run finished.'
+            'and remove what the run left in it.'
+            'A nonzero exit code can mean only that the score is below the configured threshold.'
             'Check that the repository is unchanged (`git status`)'
             'If the JSON report exists and is complete: continue. Otherwise: stop this step and report the error.'
         )
@@ -197,15 +211,17 @@ Describe 'The mutation testing step' {
     It 'commits only its own changes, and changes only a copy of the configuration' {
         Assert-Clause (Get-Section $script:Mutation '2.') @(
             'If the working tree holds the changes of steps 2 to 4 of the skill: commit them on the feature branch first.'
-            'If it holds other changes: leave them uncommitted'
+            'If it holds other changes: leave them uncommitted, and note in the run record that the results match no commit.'
+            'Put the options in a configuration file in the report folder, and pass its path: `-f <file>` for Stryker.NET, `stryker run <file>` for StrykerJS.'
+            'a value that starts with `-` is a command-line flag. Each other value belongs in the file.'
             'If the repository has a Stryker configuration: copy it there and change the copy.'
         )
     }
 
     It 'defines groups A to D' {
         Assert-Clause (Get-Section $script:Mutation '3.') @(
-            'A. Covers mutated code but kills nothing.'
-            'B. Covers no mutated code.'
+            'A. Covers mutated code but kills nothing. It covers a tested mutant, and no `killedBy` lists it.'
+            'B. Covers no mutated code. No tested mutant lists it in `coveredBy` or `killedBy`.'
             'C. Redundant. Each mutant that it kills is also killed by at least one other test.'
             'Useful. It is the only test that kills some mutant.'
             'Put each test into the first group that fits'
@@ -215,6 +231,8 @@ Describe 'The mutation testing step' {
             'join the runs before you judge a test'
             'D. Code that needs a better test'
             'Count only mutants with the status `Killed`, `Survived` or `Timeout` as tested.'
+            'An `Ignored` or `CompileError` mutant can list covering tests, but no test ran against it.'
+            'Match the tests by file and name'
         )
     }
 
@@ -222,7 +240,9 @@ Describe 'The mutation testing step' {
         Assert-Clause (Get-Section $script:Mutation '3.') @(
             'Read the code of each test in A and B before you judge it, and of each test in C before you recommend removing it'
             'If the test failed when you broke the code by hand in step 2 of the skill: recommend keep.'
-            'Before you list one in D, make the same change by hand in a temporary copy of the repository and run the tests.'
+            'Before you list one in D, make the same change by hand in a temporary copy of the repository and run the tests. If a test fails: leave the mutant out of D, and say in the report that Stryker misreported it. Otherwise: list it.'
+            'A static mutant can be reported as `Survived` although a test catches it.'
+            'The result also settles the tests that are uncertain because of that mutant.'
             'configuration, wiring, serialization, a past bug, a documented limit, or code that Stryker skipped: recommend keep'
             'If the test covers a `Timeout` mutant: mark it uncertain.'
             'such as a static constructor or a module constant: mark it uncertain.'
@@ -240,9 +260,9 @@ Describe 'The mutation testing step' {
         Assert-Clause (Get-Section $script:Mutation '4.') @(
             'tests, mutants, mutation score, and the number of tests in A, B, C and useful'
             'Show the 10 clearest suspects.'
-            'one recommendation: delete, strengthen, merge or keep'
-            'Put the full list of A, B, C and D in `weak-tests.md` in the report folder, with the same facts for every entry.'
-            'Show the most important entries of D'
+            'For each one give the test name, the file and line, why it proves nothing, and one recommendation: delete, strengthen, merge or keep. Say when it is uncertain.'
+            'Put the full list of A, B, C and D in `weak-tests.md` in the report folder, with the facts of parts 2 and 3 for every entry.'
+            'Show the most important entries of D, each with its file and line and the behavior that no test checks.'
             'also hand the user the files'
             'If no user is present: return the question with the report.'
             'the commit the reports came from'

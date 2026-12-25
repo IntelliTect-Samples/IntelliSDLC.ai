@@ -62,8 +62,13 @@ Run the live tests that exist. If one fails because an integration behaves
 differently than the test expects: do step 4 for it. If one tests no integration
 of the project: ask the user what it is for.
 
-For each operation from step 1 that has no live test:
+For each operation from step 1 that has no live test, use the first case that
+fits:
 
+- If running it is not reasonable, because the operation costs money, reaches
+  other people or cannot be undone: write it as an opt-in test, as that section
+  says, and leave its switch off. List the operation in the report as not
+  tested live.
 - If a test account or a local instance of the service is available: add a live
   test and run it. Look for one in the project's documentation, its secret
   store and its test configuration. If the local instance is not running: start
@@ -74,10 +79,6 @@ For each operation from step 1 that has no live test:
   reason, and ask the user for a test account. Say which service, which
   permissions, and where to store the sign-in. Keep the sign-in itself out of
   the chat.
-- If running it is not reasonable, because the operation costs money, reaches
-  other people or cannot be undone: write it as an opt-in test, as that section
-  says, and leave its switch off. List the operation in the report as not
-  tested live.
 
 Mark each live test the way the project does. If it has no way yet: use a
 category (`Category=Live`) in C#, and a separate folder with its own test

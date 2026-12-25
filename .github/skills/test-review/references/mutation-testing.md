@@ -19,8 +19,8 @@ recommendations to carry out.
 2. Look for an existing Stryker configuration in the repository, and for saved
    results in `~/test-review/<repository>/`. Start from those. Reuse a saved
    result only if its run record (below) shows that bail was disabled and that
-   the run was complete, and if no production, test or dependency file changed
-   since its commit. Otherwise: run again.
+   the run was complete and belongs to a commit, and if no production, test or
+   dependency file changed since that commit. Otherwise: run again.
 3. Read the current option list, because options change between versions:
    [Stryker.NET](https://raw.githubusercontent.com/stryker-mutator/stryker-net/master/docs/configuration.md),
    [StrykerJS](https://raw.githubusercontent.com/stryker-mutator/stryker-js/master/docs/configuration.md).
@@ -128,8 +128,9 @@ before you recommend removing it, because Stryker does not see everything:
 
 A static mutant can be reported as `Survived` although a test catches it. Before
 you list one in D, make the same change by hand in a temporary copy of the
-repository and run the tests. The result also settles the tests that are
-uncertain because of that mutant.
+repository and run the tests. If a test fails: leave the mutant out of D, and say
+in the report that Stryker misreported it. Otherwise: list it. The result also
+settles the tests that are uncertain because of that mutant.
 
 For group C, choose the removals one at a time. Recommend removing a test only
 if each mutant it kills is still killed by a test that stays. Two tests that
@@ -147,7 +148,7 @@ Put these parts in the report of the review:
 3. Show the most important entries of D, each with its file and line and the
    behavior that no test checks.
 4. Put the full list of A, B, C and D in `weak-tests.md` in the report folder,
-   with the same facts for every entry.
+   with the facts of parts 2 and 3 for every entry.
 5. Give the path of the report folder and the commit the reports came from. If
    the computer is temporary, such as a cloud container: also hand the user the
    files.
