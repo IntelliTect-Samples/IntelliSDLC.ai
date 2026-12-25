@@ -88,6 +88,10 @@ Describe 'Sync Global Rules workflow' {
     It 'runs the action from the deployed branch, the commit every plugin follows' {
         $Yaml | Should -Match '(?m)^\s+uses: IntelliTect-Samples/IntelliSDLC\.ai/\.github/actions/sync-global-rules@deployed\s*$'
     }
+
+    It 'asks for no permissions, so an older caller still starts (issue #691)' {
+        $Yaml | Should -Not -Match '(?m)^\s*permissions:'
+    }
 }
 
 Describe 'Sync Global Rules action' {
@@ -102,26 +106,14 @@ Describe 'Sync Global Rules action' {
         (Resolve-Path (Join-Path (Split-Path $Action) $Matches[1])).Path | Should -Be (Resolve-Path $Script).Path
     }
 
-    It 'commits only the rules file, and only when it changed' {
-        $Yaml | Should -Match ([regex]::Escape("file=$RelativeTarget"))
+    It 'publishes a changed file through the script that waits for CI (issue #691)' {
         $Yaml | Should -Match "if: steps\.write\.outputs\.status != 'Unchanged'"
+        $Yaml | Should -Match "Join-Path \`$env:ACTION_PATH 'Publish-GlobalRules\.ps1'"
+        Join-Path (Split-Path $Action) 'Publish-GlobalRules.ps1' | Should -Exist
     }
 
-    It 'stages the rules file even where .claude/ is ignored, and commits only a real change' {
-        $Yaml | Should -Match 'git add -f -- "\$file"'
-        $Yaml | Should -Match 'git diff --cached --quiet -- "\$file"'
-    }
-
-    It 'commits without the git identity, signing and hooks of the runner account' {
-        $Yaml | Should -Not -Match '(?m)^\s+git config '
-        $Yaml | Should -Match 'GIT_AUTHOR_NAME='
-        $Yaml | Should -Match 'KEY_0=commit\.gpgsign GIT_CONFIG_VALUE_0=false'
-        $Yaml | Should -Match 'KEY_1=core\.hooksPath GIT_CONFIG_VALUE_1=/dev/null'
-    }
-
-    It 'falls back to a pull request when the default branch refuses the push' {
-        $Yaml | Should -Match 'if git push origin "HEAD:refs/heads/\$DEFAULT_BRANCH"'
-        $Yaml | Should -Match 'repos/\$GITHUB_REPOSITORY/pulls'
+    It 'pushes nothing itself' {
+        $Yaml | Should -Not -Match 'git push'
     }
 }
 
@@ -134,6 +126,13 @@ Describe 'Cloud-session wiring in this repository' {
         Get-Content -Raw (Join-Path $PSScriptRoot 'README.md') |
             Should -Match ([regex]::Escape('uses: IntelliTect-Samples/IntelliSDLC.ai/.github/workflows/sync-global-rules.yml@deployed'))
     }
+
+    It 'documents the CI trigger and the permission that both callers need (issue #691)' {
+        $readme = Get-Content -Raw (Join-Path $PSScriptRoot 'README.md')
+        [regex]::Matches($readme, '(?m)^\s+actions: write').Count | Should -Be 2
+        $readme | Should -Match '(?m)^  workflow_run:.*\n\s+workflows: \[CI\].*\n\s+types: \[completed\]\n\s+branches: \[chore/sync-global-rules\]'
+    }
+
     It 'documents the caller that falls back to a self-hosted runner' {
         $readme = Get-Content -Raw (Join-Path $PSScriptRoot 'README.md')
         $readme | Should -Match ([regex]::Escape('uses: IntelliTect-Samples/IntelliSDLC.ai/.github/actions/sync-global-rules@deployed'))

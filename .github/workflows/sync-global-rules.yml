@@ -11,14 +11,13 @@ name: "Sync Global Rules"
 # hosted runner. A repository that must fall back to its own runner uses the
 # action directly (issue #681).
 #
-# The caller must grant both `contents: write` and `pull-requests: write`. No
-# secrets.
+# The caller grants `contents: write`, `actions: write` and
+# `pull-requests: write`. No secrets. This file must not ask for permissions
+# itself: GitHub refuses to start a run that asks for more than the caller
+# grants, and an older caller does not grant `actions: write`. Its run then
+# leaves the update on the branch and shows a warning (issue #691).
 on:
   workflow_call:
-
-permissions:
-  contents: write
-  pull-requests: write
 
 concurrency:
   group: sync-global-rules-${{ github.repository }}
