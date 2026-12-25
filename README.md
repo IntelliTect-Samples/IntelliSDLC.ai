@@ -463,10 +463,11 @@ branch is not `main`, change `branches: [main]` to its name. Each run:
 **When GitHub starts no hosted job** (used-up build minutes, a billing block),
 that workflow fails, and the file goes stale. If the repository has its own
 self-hosted runner: replace everything from `permissions` down with the lines
-below, so that the sync falls back to it. Put the runner's labels in
+below. The sync then falls back to that runner. Put the runner's labels in
 `fromJSON`, for example `["self-hosted","Linux"]`. If it has no such runner:
-keep the workflow above, and copy the file with `Sync-GlobalRules.ps1` until
-hosted jobs start again. Only the action can fall back: GitHub does not let a
+keep the workflow above. Until hosted jobs start again, run
+`./Sync-GlobalRules.ps1 -RepoRoot <repository>` from a clone of this
+repository's `deployed` branch, and commit the file. Only the action can fall back: GitHub does not let a
 reusable workflow of another owner use your runner. The runner needs bash, git,
 PowerShell 7 and `gh`. The action runs the code on `deployed` with the rights
 of the runner's account.
