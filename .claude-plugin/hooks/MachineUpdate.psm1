@@ -301,6 +301,10 @@ function Invoke-ClaudeCli {
     )
     $ErrorActionPreference = 'Stop'
     if ($WorkingDirectory) { Push-Location -LiteralPath $WorkingDirectory }
+    # The CLI writes UTF-8, and PowerShell decodes it with the console's own
+    # encoding. Without a console, .NET cannot change that: keep it then.
+    $encoding = [Console]::OutputEncoding
+    try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch { }
     try {
         $output = $null | & $Claude @Arguments 2>&1
         $code = $LASTEXITCODE
@@ -309,7 +313,10 @@ function Invoke-ClaudeCli {
         $output = $_.Exception.Message
         $code = -1
     }
-    finally { if ($WorkingDirectory) { Pop-Location } }
+    finally {
+        try { [Console]::OutputEncoding = $encoding } catch { }
+        if ($WorkingDirectory) { Pop-Location }
+    }
     [pscustomobject]@{ ExitCode = $code; Output = (@($output) -join "`n").Trim() }
 }
 
@@ -338,16 +345,64 @@ function Get-PluginInstalls {
     }
 }
 
+function Get-RepositoryKey {
+    <#
+        One name for every folder of a repository: the git folder that its
+        main checkout and worktrees share. A deleted folder counts as part of
+        the repository around it. Outside a repository, the folder itself.
+    #>
+    param([Parameter(Mandatory)][string]$Path)
+    $folder = $Path
+    while ($folder -and -not (Test-Path -LiteralPath $folder -PathType Container)) { $folder = Split-Path $folder -Parent }
+    if ($folder) {
+        try { return "$(Invoke-Git @('-C', $folder, 'rev-parse', '--path-format=absolute', '--git-common-dir'))".Trim() }
+        catch { }
+    }
+    return $Path
+}
+
+function Test-PluginInstalls {
+    <#
+        Read the records again after the updates: the CLI can exit 0 and leave
+        an install behind (issue #645). Claude Code moves, and its sessions
+        load, only the first record of a scope for a whole repository, also
+        when that record's folder is a deleted worktree. So that record must
+        be at $Commit. The repository's other old records are only named.
+        Returns nothing when every record is current.
+    #>
+    param([Parameter(Mandatory)][string]$ConfigDir, [Parameter(Mandatory)][string]$Commit)
+    $groups = Get-PluginInstalls -ConfigDir $ConfigDir |
+        Where-Object { $_.Scope -eq 'user' -or $_.ProjectPath } |
+        Group-Object { if ($_.Scope -eq 'user') { 'user' } else { "$($_.Scope)|$(Get-RepositoryKey -Path $_.ProjectPath)" } }
+    foreach ($group in $groups) {
+        $first = $group.Group[0]
+        # With every folder deleted, no session can load it.
+        if ($first.Scope -ne 'user' -and -not ($group.Group | Where-Object { Test-Path -LiteralPath $_.ProjectPath -PathType Container })) { continue }
+        foreach ($install in $group.Group | Where-Object { -not (Test-SameCommit $_.Version $Commit) }) {
+            $where = "$($install.Scope) $($install.ProjectPath)".Trim()
+            $old = "still at '$($install.Version)', not at $($Commit.Substring(0, 12))"
+            if ([object]::ReferenceEquals($install, $first)) {
+                [pscustomobject]@{ Action = "plugin check ($where)"; Status = 'Failed'; Detail = "$old after the update; sessions there may load the old rules" }
+            }
+            else {
+                [pscustomobject]@{ Action = "plugin check ($where)"; Status = 'OK'; Detail = "$old, but not used: sessions in this repository load the record of $($first.ProjectPath)" }
+            }
+        }
+    }
+}
+
 function Update-PluginInstalls {
     <#
         Refresh the marketplace. Install the plugin at user scope when it is
         not there, or update it. Update every project- and local-scope copy
         whose folder still exists; that changes the cached copy only, never
-        the repo's settings. Returns one result per action.
+        the repo's settings. Then check that the installs reached $Commit.
+        Returns one result per action, and one per install left behind.
     #>
     param(
         [Parameter(Mandatory)][string]$Claude,
-        [Parameter(Mandatory)][string]$ConfigDir
+        [Parameter(Mandatory)][string]$ConfigDir,
+        [Parameter(Mandatory)][string]$Commit
     )
     $registryReadable = $true
     try { $installs = @(Get-PluginInstalls -ConfigDir $ConfigDir) }
@@ -384,6 +439,8 @@ function Update-PluginInstalls {
         $status = if ($result.ExitCode -eq 0) { 'OK' } else { 'Failed' }
         [pscustomobject]@{ Action = $action.Name; Status = $status; Detail = $result.Output }
     }
+    # An unreadable registry is already reported above.
+    if ($registryReadable) { Test-PluginInstalls -ConfigDir $ConfigDir -Commit $Commit }
 }
 
 # ---------------------------------------------------------------------------
@@ -784,7 +841,7 @@ function Invoke-MachineUpdate {
     }
     $steps += Invoke-UpdateStep 'plugin' {
         if (-not $claude) { throw 'The claude CLI was not found on PATH, in ~/.local/bin or in the WinGet links folder.' }
-        Update-PluginInstalls -Claude $claude -ConfigDir $Paths.ConfigDir
+        Update-PluginInstalls -Claude $claude -ConfigDir $Paths.ConfigDir -Commit $Commit
     }
     # Before the rules copies, which put this file into each agent's own.
     $steps += Invoke-UpdateStep 'personal rules' { Update-PersonalRules -Path $Paths.PersonalRules }
