@@ -64,24 +64,28 @@ belongs in the file.
 | Per-test coverage | `"coverage-analysis": "perTest"` (default) | `"coverageAnalysis": "perTest"` | Shows which tests cover each mutant |
 | Report place | `-O <folder>`; the reports go in its `reports` folder | `jsonReporter.fileName` and `htmlReporter.fileName`, as absolute paths | Keeps the reports out of the repository |
 | Unrelated tests | Not needed | `"vitest": { "related": false }` or `"jest": { "enableFindRelatedTests": false }` | Otherwise group B is missing from the report |
-| Partial runs off | No `since`, no `baseline` | `"incremental": false`, `"ignoreStatic": false` | A partial run makes good tests look useless |
+| Partial runs off | No `since`, no `baseline` | `"incremental": false` | A partial run makes good tests look useless |
 
 1. If there is more than one project: run one small project first. From its time
    per tested mutant, estimate the full run and tell the user the estimate.
-2. If the estimate is 4 hours or less: run everything. If it is more: run
+2. StrykerJS runs every test against each static mutant. If its log says that
+   static mutants take most of the time: set `"ignoreStatic": true`, and report
+   them as not run. Otherwise: keep `"ignoreStatic": false`.
+3. If the estimate is 4 hours or less: run everything. If it is more: run
    project by project, the most important code first. Step 2 of the skill says
    which code is important.
-3. After each run, write the run record `run.json` in the project's report
+4. After each run, write the run record `run.json` in the project's report
    folder: the full commit, or a note that the results match no commit, the
    exact command, the configuration, the tool version, the tests left out, and
    whether the run finished. The Stryker.NET report does not record its options, so without this file nobody can tell
    later whether bail was off.
-4. Check that the repository is unchanged (`git status`), and remove what the
+5. Check that the repository is unchanged (`git status`), and remove what the
    run left in it.
 
 A nonzero exit code can mean only that the score is below the configured
-threshold. If the JSON report exists and is complete: continue. Otherwise: stop
-this step and report the error.
+threshold. If the JSON report exists and is complete: continue. If Stryker stops
+on one file that it cannot process: leave that file out of `mutate`, run again,
+and report the file as not run. Otherwise: stop this step and report the error.
 
 ## 3. Analyze the JSON report
 
@@ -97,7 +101,9 @@ Prepare the data:
 - Treat the cases of one parameterized test as one test: they share the file and
   the name, or the file and the line. Join their results.
 - If several runs share tests: join the runs before you judge a test. Match the
-  tests by file and name, because the IDs can change between runs.
+  tests by file and name, because the IDs can change between runs. If a test
+  belongs to a project that Stryker has not run yet: do not put it in A, B or C,
+  because that run can still show its value.
 
 Put each test into the first group that fits:
 

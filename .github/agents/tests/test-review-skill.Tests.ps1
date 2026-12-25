@@ -92,6 +92,12 @@ Describe 'The review' {
             'Important code is code whose failure costs the most: money, data loss, security, or the main task of the product.'
             'Commit it with the tests, so that the next review can measure the same way.'
             'Stop when the important behavior is covered.'
+            'Start with the operations that delete, replace or send data.'
+            'Look for defects while you read'
+            'test these inputs too: a mistyped number or date, and an empty list or value. Expect an error and no change'
+            'test the commands in the test process, with a fake service, a temporary folder and no real sign-in.'
+            'test that each option it passes exists there, and that its dry run changes nothing.'
+            'If the code handles dates or times: run the suite once in a distant time zone'
             'List what you left uncovered, and why.'
         )
     }
@@ -189,7 +195,6 @@ Describe 'The mutation testing step' {
         @{ Name = 'the JSON and HTML reports'; Net = '-r json -r html';                  Js = '--reporters json,html' }
         @{ Name = 'per-test coverage';       Net = '"coverage-analysis": "perTest"';     Js = '"coverageAnalysis": "perTest"' }
         @{ Name = 'partial runs off';        Net = 'No `since`, no `baseline`';          Js = '"incremental": false' }
-        @{ Name = 'complete static results'; Net = 'No `since`, no `baseline`';          Js = '"ignoreStatic": false' }
         @{ Name = 'the report place';        Net = '-O <folder>';                        Js = '`jsonReporter.fileName` and `htmlReporter.fileName`, as absolute paths' }
         @{ Name = 'unrelated Jest tests on'; Net = 'Not needed';                         Js = '"jest": { "enableFindRelatedTests": false }' }
         @{ Name = 'unrelated tests on';      Net = 'Not needed';                         Js = '"vitest": { "related": false }' }
@@ -209,9 +214,12 @@ Describe 'The mutation testing step' {
         Assert-Clause (Get-Section $script:Mutation '2.') @(
             'write the run record `run.json` in the project''s report folder: the full commit, or a note that the results match no commit, the exact command, the configuration, the tool version, the tests left out, and whether the run finished.'
             'and remove what the run left in it.'
+            'If its log says that static mutants take most of the time: set `"ignoreStatic": true`, and report them as not run. Otherwise: keep `"ignoreStatic": false`.'
+            'If Stryker stops on one file that it cannot process: leave that file out of `mutate`, run again, and report the file as not run.'
             'A nonzero exit code can mean only that the score is below the configured threshold.'
             'Check that the repository is unchanged (`git status`)'
-            'If the JSON report exists and is complete: continue. Otherwise: stop this step and report the error.'
+            'If the JSON report exists and is complete: continue.'
+            'Otherwise: stop this step and report the error.'
         )
     }
 
@@ -241,6 +249,7 @@ Describe 'The mutation testing step' {
             'Count only mutants with the status `Killed`, `Survived` or `Timeout` as tested.'
             'An `Ignored` or `CompileError` mutant can list covering tests, but no test ran against it.'
             'Match the tests by file and name'
+            'If a test belongs to a project that Stryker has not run yet: do not put it in A, B or C'
         )
     }
 

@@ -39,16 +39,29 @@ branch, and say so in the report. Step 5 only analyzes, and then asks the user.
    with the tests, so that the next review can measure the same way.
 2. Read the uncovered code, the most important first. Important code is code
    whose failure costs the most: money, data loss, security, or the main task
-   of the product.
+   of the product. Start with the operations that delete, replace or send data.
+   Look for defects while you read, because reading finds defects that a
+   coverage number does not show.
 3. Add a unit test for each important behavior that no test checks, as the
    `behavior-first-testing` skill says. Take the expected result from the
    documentation, the specification or the purpose of the code, not from what
    the code returns today, because a test copied from the output passes on a
    defect.
-4. Check that each new test can fail: break the code that it protects, watch
+4. For each operation that deletes, replaces or sends data, test these inputs
+   too: a mistyped number or date, and an empty list or value. Expect an error
+   and no change, because a wrong value can remove a limit, and an empty one can
+   select everything.
+5. If the project has a command line: test the commands in the test process,
+   with a fake service, a temporary folder and no real sign-in. If a module or
+   script wraps another command line: test that each option it passes exists
+   there, and that its dry run changes nothing.
+6. If the code handles dates or times: run the suite once in a distant time zone
+   (for example `TZ=Pacific/Auckland`). .NET on Windows ignores `TZ`, so use a
+   fake `TimeProvider` there.
+7. Check that each new test can fail: break the code that it protects, watch
    the test fail, and restore the code. A test that already failed on a defect
    has passed this check.
-5. Stop when the important behavior is covered. Do not add tests for generated
+8. Stop when the important behavior is covered. Do not add tests for generated
    code or simple pass-through code to raise the percentage. List what you left
    uncovered, and why.
 
