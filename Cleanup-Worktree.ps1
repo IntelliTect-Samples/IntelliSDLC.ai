@@ -1164,6 +1164,9 @@ if ($inLinkedWorktree) {
     $mainRepoRoot = Split-Path -Parent $commonDir  # .git's parent
     Write-Host "Leaving worktree: $repoRoot -> $mainRepoRoot" -ForegroundColor Yellow
     Set-Location $mainRepoRoot
+    # Set-Location does not move the process, and Windows does not delete a
+    # folder that a process is in (issue #697).
+    [Environment]::CurrentDirectory = $mainRepoRoot
     $repoRoot = $mainRepoRoot
 }
 
@@ -1275,6 +1278,9 @@ if ($hasTarget -and $WorktreePath) {
         # back. Resolution falls back to $WorktreePath, so this is the same
         # path in every case where it resolved.
         Invoke-Git -Arguments @('worktree', 'remove', '--force', $absWorktree) -IgnoreFailure | Out-Null
+        if (-not $DryRun -and (Test-Path -LiteralPath $absWorktree)) {
+            Write-Warning "The folder '$absWorktree' is still there. A program may have it open: close it, then delete the folder."
+        }
     }
 }
 

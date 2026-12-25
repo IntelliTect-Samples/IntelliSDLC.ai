@@ -257,8 +257,8 @@ function Write-MigrationManifest {
     <#
     .SYNOPSIS
         Writes the audit rows of this run together with those of earlier runs.
-        A skip is not an import, so it never hides or repeats the row that
-        recorded one (#697).
+        A skip or a planned import is not an import, so it never hides or
+        repeats the row that recorded one (#697).
     #>
     [CmdletBinding()]
     param(
@@ -274,7 +274,7 @@ function Write-MigrationManifest {
     $lines.Add("|---|---|---|---|---|---|---|---|") | Out-Null
     $rows = New-Object System.Collections.Generic.List[object]
     $imported = @{}
-    foreach ($row in Get-MigrationManifestRow -Path $Path | Where-Object { $_.Action -ne "skip" }) {
+    foreach ($row in Get-MigrationManifestRow -Path $Path | Where-Object { $_.Action -ne "skip" -and $_.Line -notmatch '\| planned \(WhatIf\) \|$' }) {
         $rows.Add($row)
         $imported["$($row.Source)|$($row.Destination)"] = $true
     }

@@ -2300,7 +2300,8 @@ function Invoke-AutoWorktreeSync {
     .DESCRIPTION
         Returns an integer status code:
             0 = success (PR opened OR push done with manual PR URL printed)
-            6 = sync inside worktree returned non-zero (passed through)
+            6 = sync inside worktree returned non-zero
+            8 = upstream could not be read; the scratch worktree is removed
     #>
     [CmdletBinding()]
     param(
@@ -2398,6 +2399,12 @@ function Invoke-AutoWorktreeSync {
         $args = @{} + $SyncArgs
         $args['RepoRoot'] = $absWorktree
         $rc = Invoke-PullSDLC @args
+        if ($rc -eq 8) {
+            # Nothing was read, so the worktree holds nothing worth a look, and
+            # the error is already on the screen (issue #697).
+            $cleanupScratch = $true
+            return 8
+        }
         if ($rc -ne 0) {
             Write-Error "Worktree sync returned rc=$rc. Aborting auto-PR." -ErrorAction Continue
             return 6
@@ -3152,9 +3159,15 @@ function Invoke-SetupGitHubSsh {
     $legacy = @(Get-GitConfigAllValues -Key $legacyKey)
     if ($legacy -contains 'https://github.com/') {
         if ($PSCmdlet.ShouldProcess($legacyKey, 'git config --global --unset-all')) {
-            # Only this value: the key can hold rewrites of the user's own.
-            & git config --global --fixed-value --unset-all $legacyKey 'https://github.com/' 2>$null
-            Write-Host "  [del]  Removed legacy $legacyKey" -ForegroundColor Green
+            # Only this value: the key can hold rewrites of the user's own. A
+            # pattern, because --fixed-value needs git 2.30.
+            & git config --global --unset-all $legacyKey '^https://github\.com/$' 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "  [del]  Removed legacy $legacyKey" -ForegroundColor Green
+            }
+            else {
+                Write-Host "  [warn] git could not remove the legacy $legacyKey (exit $LASTEXITCODE)." -ForegroundColor Yellow
+            }
         }
     }
 
@@ -3456,6 +3469,7 @@ function Invoke-PullSDLC {
             $syncArgs = @{
                 Branch         = $Branch
                 RemoteName     = $RemoteName
+                RemoteUrl      = $RemoteUrl
                 Force          = [bool]$Force
                 Bootstrap      = [bool]$Bootstrap
                 NoPrompt       = [bool]$NoPrompt

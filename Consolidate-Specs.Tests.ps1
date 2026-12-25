@@ -338,6 +338,21 @@ Describe "docs/MIGRATION.md across runs (#697)" {
         $script:manifest = Join-Path $script:repo "docs/MIGRATION.md"
     }
 
+    It "drops a planned row once the import is done" {
+        # Such a row is written when the user declines a file, not the manifest.
+        New-Item -ItemType Directory -Path (Join-Path $script:repo "tasks") -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:repo "tasks/2025-02-02-b-plan.md") -Value "B"
+        $records = @(Invoke-ConsolidateTasks -RepoRoot $script:repo -IncludeLegacyTasks -WhatIf)
+        $records.Count | Should -Be 1
+        Write-MigrationManifest -Path $script:manifest -Records $records
+
+        Invoke-ConsolidateTasks -RepoRoot $script:repo -IncludeLegacyTasks -Confirm:$false | Out-Null
+
+        $text = Get-Content -LiteralPath $script:manifest -Raw
+        $text | Should -Match ([regex]::Escape($records[0].Source))
+        $text | Should -Not -Match 'planned'
+    }
+
     It "keeps the rows of earlier runs, in date order with the new ones" {
         Set-Content -LiteralPath (Join-Path $script:repo "tasks/2025-02-02-b-plan.md") -Value "B"
         Invoke-ConsolidateTasks -RepoRoot $script:repo -IncludeLegacyTasks -Confirm:$false | Out-Null

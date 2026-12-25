@@ -287,8 +287,9 @@ function Get-LaunchProfileArgs {
 function Test-InputAvailable {
     <#
     .SYNOPSIS
-        $true when a person can answer a prompt. With redirected input,
-        Read-Host returns an empty answer at once, forever.
+        $true when a person can answer a prompt. Redirected input counts as
+        nobody, also when it holds an answer: an open pipe with no answer
+        would wait forever, and a closed one gives empty answers forever.
     #>
     return -not [Console]::IsInputRedirected
 }
