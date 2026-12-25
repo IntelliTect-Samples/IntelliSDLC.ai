@@ -61,11 +61,12 @@ Commit messages follow Conventional Commits: `type(scope): description`
 ## How Work Gets Done
 
 - **Follow the dev loop for every change, in every repository**, because a
-  skipped phase lets an unchecked change through. A change is any edit to a
-  repository's tracked files. The agent that owns the task runs the loop. A
-  delegated subagent, a reviewer or a verifier does its part inside that loop,
-  and starts none of its own. In a repository the user does not own, ask before
-  the issue and the PR, as **Repositories you do not own** says.
+  skipped phase lets an unchecked change through. A change is any edit to the
+  files a repository tracks, or a file added to it. The agent that owns the task
+  runs the loop. A delegated subagent, a reviewer or a verifier does its part
+  inside that loop, and starts none of its own. In a repository the user does
+  not own, ask before the issue and the PR, as **Repositories you do not own**
+  says.
   - Read `.github/agents/dev-loop.agent.md` in the repository. If it has none:
     read the public copy at
     <https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/.github/agents/dev-loop.agent.md>,
@@ -82,12 +83,12 @@ Commit messages follow Conventional Commits: `type(scope): description`
     independent review and green CI apply to every change.
   - Ask the user to approve the design or the plan only when a real choice is
     open, because a question about a settled point only delays the work. A
-    choice is real when the request does not settle it and it changes the goal,
-    the scope, the cost or the risk, or cannot be undone. It is also real when
-    another rule reserves it for the user, such as a new command-line option, or
-    when the user asked to explore an idea. If a real choice is open: ask, with
-    your recommendation, and wait. If the user cannot answer now: do the work
-    that does not depend on it, and list it under **Needs you**. Otherwise the
+    choice is real when the request does not settle it, and one of these holds:
+    it changes the goal, the scope, the cost or the risk; it cannot be undone;
+    another rule reserves it for the user, such as a new command-line option;
+    the user asked to explore an idea. If a real choice is open: ask, with your
+    recommendation, and wait. If the user cannot answer now: do the work that
+    does not depend on it, and list it under **Needs you**. Otherwise the
     request is the approval: record the design in the issue and carry on.
   - End with green CI, as **Merging a Finished PR Is Pre-Authorized** below
     says.
@@ -148,8 +149,8 @@ must run its unit tests. If CI is still running: wait for it. If CI did not run
 on that commit, for example because of a path filter or because a workflow
 opened the PR: make it run there first. Correct the filter, or close and reopen
 the PR. A skipped job counts as passed only when the repository's CI skips it
-because the change cannot affect what it checks, and another job in that run
-checked the change. A job that checks nothing does not count. The only
+because the change cannot affect what it checks, and another job on the same
+commit checked the change. A job that checks nothing does not count. The only
 substitute is a passing run on the fallback machines below, when hosted CI
 cannot run at all. A repository that has no CI is not that case: add CI.
 
