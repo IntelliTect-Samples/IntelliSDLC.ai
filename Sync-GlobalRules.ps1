@@ -11,7 +11,7 @@
     .claude/rules/intellisdlc-global.md in the target repository, under a
     header that marks the file as generated.
 
-    The reusable workflow .github/workflows/sync-global-rules.yml runs it in
+    The composite action .github/actions/sync-global-rules runs it in
     every repository that opts in, then commits the file when it changed.
 
     Writes only the one rules file. Writes nothing when the content is

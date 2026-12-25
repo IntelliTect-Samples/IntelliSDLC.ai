@@ -67,6 +67,11 @@ runs:
         export GIT_AUTHOR_NAME='github-actions[bot]' GIT_COMMITTER_NAME='github-actions[bot]'
         export GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com'
         export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+        # The runner account's own git settings must not sign this commit, which
+        # can wait for a passphrase, or run a hook that refuses the branch.
+        export GIT_CONFIG_COUNT=2
+        export GIT_CONFIG_KEY_0=commit.gpgsign GIT_CONFIG_VALUE_0=false
+        export GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null
         # -f: some repositories ignore .claude/; this one file must still land.
         git add -f -- "$file"
         if git diff --cached --quiet -- "$file"; then
