@@ -1,0 +1,31 @@
+name: "Mark CI Green"
+description: "Records on the branch ci-green-main that CI passed on this commit of main, so that a server deploys it"
+
+# Composite action (issue #702). Use it in a job of its own that runs after
+# `ci-green`, only on a push to `main`:
+#
+#   mark-green:
+#     needs: ci-green
+#     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+#     runs-on: <the runner of the other jobs>
+#     permissions:
+#       contents: write
+#     concurrency:
+#       group: mark-green
+#     steps:
+#       - uses: IntelliTect-Samples/IntelliSDLC.ai/.github/actions/auto-deploy@deployed
+#
+# The branch holds one file, `commit`, and no source, because GITHUB_TOKEN may
+# not push a commit that changes a workflow file. README.md has the server's
+# part. The runner needs PowerShell 7 (pwsh) and gh.
+runs:
+  using: composite
+  steps:
+    - name: Mark this commit as green
+      shell: pwsh
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        Import-Module (Join-Path $env:ACTION_PATH 'AutoDeploy.psm1') -Force
+        Publish-GreenCommit -Repository $env:GITHUB_REPOSITORY -Commit $env:GITHUB_SHA

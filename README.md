@@ -688,6 +688,7 @@ consumer project, either:
 | `Sync-GlobalRules.ps1` | Write `GLOBAL-INSTRUCTIONS.md` to a repository's `.claude/rules/intellisdlc-global.md`, for cloud sessions (issue #638; **upstream-only -- not distributed**) |
 | `.github/actions/sync-global-rules/action.yml` | Composite action that runs `Sync-GlobalRules.ps1` in an opted-in repository and commits the result (issue #681; **upstream-only -- used, not distributed**) |
 | `.github/workflows/sync-global-rules.yml` | Reusable workflow that runs that action on a hosted runner (issue #638; **upstream-only -- called, not distributed**) |
+| `.github/actions/auto-deploy/` | Deploys a project by itself after green CI on `main`: a composite action that marks the commit, and the server's job with its installer. See [its README](.github/actions/auto-deploy/README.md) (issue #702; **upstream-only -- used, not distributed**) |
 | `.github/ISSUE_TEMPLATE/instruction-request.yml` | Issue form for a request to change the shared instructions (issue #655; **upstream-only -- not distributed**) |
 | `.claude-plugin/*` | The Claude Code plugin marketplace: `marketplace.json`, `plugin.json` (the portable-skill list), `hooks.json`, and `rules/`, the parts of the global rules that `Split-GlobalRules.ps1` writes for the session-start hook (**upstream-only -- not distributed**) |
 | `run.ps1` | Project-agnostic .NET runner -- **upstream-managed** (issue #462), so consumers receive fixes to it. A consumer that has changed it is left alone rather than overwritten or blocked |
