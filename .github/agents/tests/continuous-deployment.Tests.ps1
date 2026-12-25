@@ -69,18 +69,19 @@ Describe '<File> makes deployment continuous' -ForEach @(
 
     It 'makes green CI start the deployment, with no agent in the step' {
         Assert-Clause $script:Text @(
-            'Continuous: green CI on the default branch deploys, with no agent in the step, because a deployment that needs an agent waits for a session and for its permission prompts.'
+            'Continuous: let green CI on the default branch start the deployment, with no agent in the step, because a deployment that needs an agent waits for a session and for permission prompts.'
             'If the deployment starts by itself: merge, and follow it to its end.'
             'If someone must run a documented step: run it after the merge, and request the automated step.'
-            'If the project is live, but documents no deployment: stop after the merge, do not invent a step, and request the automated step.'
-            'If nothing is deployed: stop after the merge.'
+            'If the project runs a service or publishes something that users install, but documents no deployment: stop after the merge, do not invent a step, and request the automated step.'
+            'If it does neither, such as a documentation repository: stop after the merge.'
+            'If you cannot tell: stop after the merge, and say so in the report.'
         )
     }
 
     It 'says how to request the automated step, and what the step must do' {
         Assert-Clause $script:Text @(
-            'To request the automated step: file an issue in the project, unless one is open, and link it in the report.'
-            'Ask for a step that starts only when CI passed on the commit, checks the result, and restores the earlier version when that check fails.'
+            'To request the automated step: file an issue in the project, unless one is open. Link it in the project''s `## Deployment` section and in the report.'
+            'Ask for a step that does all of this: - starts only when CI passed on the commit; - checks the result; - restores the earlier version when that check fails.'
         )
     }
 
