@@ -1,4 +1,4 @@
-#Requires -Version 7.5
+#Requires -Version 7.4
 
 <#
     Deploys a project by itself after green CI on main (issue #702). README.md
@@ -135,7 +135,7 @@ function Send-AutoDeployNotice {
 function Send-LateNotice {
     # Tells the owner once that a commit has waited too long.
     param([string]$Root, [string]$Name, [hashtable]$State, [DateTimeOffset]$Now, [string]$Reason)
-    $waited = $Now - [DateTimeOffset]::Parse($State.since, [cultureinfo]::InvariantCulture)
+    $waited = $Now - [DateTimeOffset]::FromUnixTimeSeconds($State.since)
     if ($State.told -or $waited -lt $script:Patience) { return }
     $State.told = $true
     Send-AutoDeployNotice $Root "$Name could not be deployed for $([int]$waited.TotalHours) hours. It keeps trying. $Reason"
@@ -145,7 +145,7 @@ function Read-ProjectState {
     param([string]$Path)
     $state = @{ live = $null; settled = $null; since = $null; tries = 0; next = $null; told = $false; running = $false }
     if (Test-Path -LiteralPath $Path) {
-        $saved = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable -DateKind String
+        $saved = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
         foreach ($key in @($state.Keys)) { if ($saved.ContainsKey($key)) { $state[$key] = $saved[$key] } }
     }
     return $state
@@ -154,15 +154,15 @@ function Read-ProjectState {
 function Add-Try {
     # Counts a try that has not succeeded yet, and says when the next one may start.
     param([hashtable]$State, [DateTimeOffset]$Now)
-    if (-not $State.since) { $State.since = $Now.ToString('o') }
+    if (-not $State.since) { $State.since = $Now.ToUnixTimeSeconds() }
     $pause = [Math]::Min($script:PauseStep.Ticks * $State.tries, $script:LongestPause.Ticks)
-    $State.next = $Now.AddTicks($pause).ToString('o')
+    $State.next = $Now.AddTicks($pause).ToUnixTimeSeconds()
     $State.tries++
 }
 
 function Clear-Try {
     param([hashtable]$State)
-    $State.since = $State.next = $null; $State.tries = 0; $State.told = $false
+    $State.since = $State.next = $null; $State.tries = 0; $State.told = $State.running = $false
 }
 
 function Save-ProjectState {
@@ -177,12 +177,11 @@ function Get-GreenCommit {
     if (-not (Test-Path -LiteralPath (Join-Path $Repository '.git'))) {
         New-Item -ItemType Directory -Path $Repository -Force | Out-Null
         Invoke-Git $Repository @('init', '--quiet') | Out-Null
-        Invoke-Git $Repository @('remote', 'add', 'origin', $Url) | Out-Null
     }
     # Left behind when a run was cut off. No other git runs here: Invoke-AutoDeploy holds the lock.
     Get-ChildItem -LiteralPath (Join-Path $Repository '.git') -Filter '*.lock' -File -Recurse -Force | Remove-Item -Force
     # The installer can change the address.
-    Invoke-Git $Repository @('remote', 'set-url', 'origin', $Url) | Out-Null
+    Invoke-Git $Repository @('config', 'remote.origin.url', $Url) | Out-Null
     Invoke-Git $Repository @('-c', "core.sshCommand=$SshCommand", 'fetch', '--quiet', '--prune', '--no-tags', 'origin',
         '+refs/heads/main:refs/remotes/origin/main', "+refs/heads/$script:MarkBranch*:refs/remotes/origin/$script:MarkBranch*") | Out-Null
     & git -C $Repository rev-parse --verify --quiet "refs/remotes/origin/$script:MarkBranch" | Out-Null
@@ -216,7 +215,7 @@ function Invoke-ProjectScript {
         $command, $arguments = $path -like '*.ps1' ? ((Get-Command pwsh -CommandType Application)[0].Source, @('-NoProfile', '-NonInteractive', '-File', $path, "$Live")) : ($path, @("$Live"))
         & timeout --kill-after=1m $script:ScriptLimit $command @arguments 2>&1 | ForEach-Object { if ("$_".Trim()) { $last = "$_".Trim() }; Write-Host "  $_" }
         # `timeout` gives 124, or 137 when it had to kill the script. Like a run that a restart cut off, it is tried again.
-        if ($LASTEXITCODE -in 124, 137) { return @{ ExitCode = $script:NotNow; Last = "The script was stopped after $script:ScriptLimit. $last" } }
+        if ($LASTEXITCODE -in 124, 137) { return @{ ExitCode = $script:NotNow; Last = "The script was stopped, or ran longer than $script:ScriptLimit. $last" } }
         return @{ ExitCode = $LASTEXITCODE; Last = $last }
     }
     finally { Pop-Location }
@@ -238,7 +237,7 @@ function Update-AutoDeployProject {
     $statePath = Join-Path $folder 'state.json'
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
     $state = Read-ProjectState $statePath
-    if ($state.next -and $Now -lt [DateTimeOffset]::Parse($state.next, [cultureinfo]::InvariantCulture)) { return 'Waiting' }
+    if ($state.next -and $Now.ToUnixTimeSeconds() -lt $state.next) { return 'Waiting' }
 
     $ssh = "ssh -i '$(Join-Path $folder 'key')' -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 " +
         "-o StrictHostKeyChecking=yes -o UserKnownHostsFile='$(Join-Path $Root 'known_hosts')'"

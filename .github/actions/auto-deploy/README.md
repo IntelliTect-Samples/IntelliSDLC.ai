@@ -37,21 +37,21 @@ port. The server's key can only read one repository.
 4. Add the key that it prints to the repository, as a deploy key **without**
    write access.
 
-The server needs Linux with systemd, git, ssh and PowerShell 7.5 or later. It runs an
-installed copy of the job. Run the installer again to update that copy.
+The server needs Linux with systemd, git, ssh and PowerShell 7.4 or later. The CI
+runner needs PowerShell 7.4 or later and `gh`. The server runs an installed copy
+of the job. Run the installer again to update that copy.
 
 ## The deploy script
 
 The script runs in a clean checkout of the commit, with its public
-submodules. It gets
-one argument: the commit that this job deployed last, or an empty text when it
-has deployed none. It can compare the two and skip the work when nothing it
+submodules. It gets one argument: the commit that this job deployed last, or an
+empty text when it has deployed none. It can compare the two and skip the work when nothing it
 deploys has changed.
 
 | Exit code | Meaning | What the job does |
 |---|---|---|
 | 0 | The commit is live and healthy, or nothing had to change. | Waits for the next commit. |
-| 75 | Not now, and nothing changed. Example: the service is busy. | Tries again, after a pause that grows from 5 to 30 minutes. |
+| 75 | Not now, and nothing changed. Example: the service is busy. | Tries again with the newest green commit, after a pause that grows from 5 to 30 minutes. |
 | Any other | It failed, and the earlier version runs again. | Tells the owner, and does not run this commit again. |
 
 So the script must:
@@ -61,6 +61,7 @@ So the script must:
 - start from any state, because a restart of the server can cut off a run, and
   the job then runs the same commit again;
 - end within an hour: the job stops it then, and runs the same commit again later;
+- leave no process of its own running: start a service through systemd or Docker;
 - print the reason as its last line, because the notice to the owner quotes it.
   Never print a secret.
 

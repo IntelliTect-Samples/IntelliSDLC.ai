@@ -1,4 +1,4 @@
-#Requires -Version 7.5
+#Requires -Version 7.4
 
 <#
     Tests of the automatic deployment (issue #702). The server's half runs
