@@ -412,10 +412,18 @@ check whether plugin auto-update is on: the machine updater keeps the machine
 current, so variables such as `DISABLE_AUTOUPDATER` need no change. A second
 `SessionStart` hook prints the rules version line and starts the updater, and
 reports an updater that is not installed, has not run for two days, or failed (see
-**Check a machine** above). All three hooks run `pwsh` (7.3 or later); on a machine without it they report an error and do
+**Check a machine** above). All of these hooks run `pwsh` (7.3 or later); on a machine without it they report an error and do
 nothing, so the guard does not protect that machine. The guard starts `pwsh`
 for every Bash, PowerShell, Edit and Write call, which adds well under a second
 to each.
+
+A `PermissionRequest` hook makes each approval prompt for a command explain
+itself, because a phone app shows only the code there. Claude Code runs it only
+when it is about to ask you. When the code does not start with the labelled
+comments (`What`, `Why`, `Changes`, `Risk`, `Undo`, `Where`), the hook refuses
+the command and tells Claude to add them and send it again. It checks that the
+parts are there, not that they are true, and it never approves a command. In an
+app, the first prompt can appear for a moment before the hook refuses it.
 
 ## Cloud Sessions in Claude Projects
 

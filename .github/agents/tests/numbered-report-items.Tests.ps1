@@ -666,17 +666,13 @@ Describe 'The global floor describes a command instead of showing it (issue #628
         $flat | Should -MatchExactly 'That message also names the computer\. The question then says in a few words what will run and where\.'
     }
 
-    It 'starts code that may need approval with the description, because a phone prompt shows only the code (issue #678)' {
+    It 'starts code that may need approval with the description, because a phone prompt shows only the code (issues #678, #680)' {
         $flat = $script:GlobalDescribe -replace '\s+', ' '
-        $flat | Should -MatchExactly 'Some apps, such as a phone app, show only the code in that prompt, and the prompt can cover your messages\. So if you will run a command that may need the user''s approval: also start its code with the description, as comments\.'
-        $flat | Should -MatchExactly '\. Leave them out of a command that runs without asking, because they can stop an allow rule from matching\.'
-        $flat | Should -MatchExactly 'Put the purpose in the first line, and keep the lines short, because a phone shows only the top\. Check that the comments match the code, because the user approves what they say\.'
-        # A comment on the same line, or inside a quoted payload, can cancel or break the command.
-        $flat | Should -MatchExactly '\. Give each comment its own line above the code, outside any quoted or encoded part, and use no quote marks in it, so that it cannot change what runs\.'
-        $flat | Should -MatchExactly '\. Use the comment mark of the shell that runs the text: `#` in PowerShell and bash, `REM` in cmd\.'
-        $flat | Should -MatchExactly '\. If the call cannot carry comments: send the whole description in a message just before it\.'
-        # The example has each part: purpose, reason, read or change, place, account, admin or not.
-        $flat | Should -MatchExactly '```powershell # Checks that the update from last night finished, # because the report needs its result\. # Only reads: the update log\. # Runs on PC1 as PC1\\me, not as admin\. \$me = \[Security\.Principal\.WindowsIdentity\]::GetCurrent\(\)\.Name if \(\$env:COMPUTERNAME -ne ''PC1'' -or \$me -ne ''PC1\\me''\) \{ throw'
+        $flat | Should -MatchExactly 'Some apps, such as a phone app, show only the code in that prompt, and the prompt can cover your messages\. So if you will run a command that may need the user''s approval: also start its code with the whole description, as comments\. The user decides from this text alone, so a short label is not enough\. Leave the comments out of a command that runs without asking, because they can stop an allow rule from matching\.'
+        $flat | Should -MatchExactly 'Give these parts, in this order, each with its label: - `What:` what it does, naming the real things it touches, with each condition; - `Why:` why the current task needs it; - `Changes:` what it changes, or `nothing, it only reads`; - `Risk:` what can go wrong; - `Undo:` how to undo it, or that it cannot be undone; - `Where:` the computer, the account, and whether it runs as admin\.'
+        $flat | Should -MatchExactly 'Leave out `Risk` and `Undo` only when it changes nothing\. In Claude Code, the plugin refuses a command that would ask the user without these parts\. That is not the user''s refusal: add the parts and send it again\.'
+        $flat | Should -MatchExactly 'Check that the comments match the code, because the user approves what they say\. Give each comment its own line above the code, outside any quoted or encoded part, and use no quote marks in it, so that it cannot change what runs\. Use the comment mark of the shell that runs the text: `#` in PowerShell and bash, `REM` in cmd\. If the call cannot carry comments: send the whole description in a message just before it\.'
+        $flat | Should -MatchExactly '```powershell # What: replaces the stored sign-in that the nightly test uses # with the new one from C:\\Tests\\sign-in\.json\. # Why: the old one expired, so the test fails every night\. # Changes: one GitHub secret of this repository\. # Risk: if the new sign-in is wrong, the test keeps failing\. # Undo: not possible, because GitHub never shows the old one\. # Where: PC1, as PC1\\me, not as admin\.'
         # The example is code that parses, and its comments hold no quote marks.
         $code = [regex]::Match($script:GlobalDescribe, '(?s)```powershell\r?\n(.*?)```').Groups[1].Value
         $errors = $null
@@ -687,7 +683,6 @@ Describe 'The global floor describes a command instead of showing it (issue #628
 
     It 'gives an example that has every part it asks for (issue #659)' {
         $script:GlobalDescribe | Should -Match '(?is)Example\s+of\s+a\s+tool\s+description:.*because.*Only\s+reads\..*Runs\s+on\s+PC1\s+as\s+PC1\\me,\s+not\s+as\s+admin\.\s+Reads'
-        $script:GlobalDescribe | Should -Match '(?is)Example\s+of\s+a\s+change:\s+"Replaces.*because.*If\s+the\s+new\s+one\s+is\s+wrong.*cannot\s+be\s+restored\.\s+Runs\s+on\s+PC1\s+as\s+PC1\\me,\s+not\s+as\s+admin'
     }
 
     It 'collapses the code, and puts the description first in a block to paste' {

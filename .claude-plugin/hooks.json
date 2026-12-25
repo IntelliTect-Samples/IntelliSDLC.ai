@@ -1,5 +1,5 @@
 {
-  "description": "Put the IntelliSDLC.ai global working rules into context at the start of every session, report drift from the shared settings, report the loaded rules commit against the deployed one (starting the machine updater when behind), and ask the user to approve every change to the user settings.",
+  "description": "Put the IntelliSDLC.ai global working rules into context at the start of every session, report drift from the shared settings, report the loaded rules commit against the deployed one (starting the machine updater when behind), ask the user to approve every change to the user settings, and refuse a command that would ask the user without a full explanation at its top.",
   "hooks": {
     "SessionStart": [
       {
@@ -36,6 +36,18 @@
           {
             "type": "command",
             "command": "pwsh -NoProfile -NonInteractive -File \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/hooks/Show-RulesVersion.ps1\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "Bash|PowerShell|mcp__.*__run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh -NoProfile -NonInteractive -File \"${CLAUDE_PLUGIN_ROOT}/.claude-plugin/hooks/Require-CommandDescription.ps1\"",
             "timeout": 30
           }
         ]
