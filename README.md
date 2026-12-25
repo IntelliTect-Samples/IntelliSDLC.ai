@@ -447,28 +447,46 @@ on:
   push:                    # first run, as soon as this file lands
     branches: [main]
     paths: [.github/workflows/sync-global-rules.yml]
+  workflow_run:            # land the update as soon as CI ends
+    workflows: [CI]        # the `name:` in .github/workflows/ci.yml
+    types: [completed]
+    branches: [chore/sync-global-rules]
 permissions:
   contents: write
+  actions: write           # start CI on the update, and read its result
   pull-requests: write
 jobs:
   sync:
     uses: IntelliTect-Samples/IntelliSDLC.ai/.github/workflows/sync-global-rules.yml@deployed
 ```
 
-It runs when the file lands or changes on `main`, then daily. If your default
-branch is not `main`, change `branches: [main]` to its name. Each run:
+It runs when the file lands or changes on `main`, then daily, and each time CI
+ends on its branch. If your default branch is not `main`, change
+`branches: [main]` to its name. The update reaches the default branch only on a
+commit that CI passed on:
 
-1. takes `GLOBAL-INSTRUCTIONS.md` from the `deployed` branch -- the same
-   commit every machine's plugin follows;
-2. writes it to `.claude/rules/intellisdlc-global.md`, under a header that
-   marks the file as generated (`Sync-GlobalRules.ps1`);
-3. when the file changed, commits only that file to the default branch. When
-   the default branch refuses the push, it opens a pull request from
-   `chore/sync-global-rules` instead. That fallback needs the repository
-   setting **Allow GitHub Actions to create and approve pull requests**, and
-   GitHub runs no `pull_request` checks on a pull request the workflow opens,
-   so a branch that requires those checks keeps it pending until someone
-   closes and reopens it.
+1. A run takes `GLOBAL-INSTRUCTIONS.md` from the `deployed` branch -- the same
+   commit every machine's plugin follows -- and writes it to
+   `.claude/rules/intellisdlc-global.md`, under a header that marks the file as
+   generated (`Sync-GlobalRules.ps1`).
+2. When the file changed, the run commits only that file to the branch
+   `chore/sync-global-rules`, and starts CI there
+   (`.github/actions/sync-global-rules/Publish-GlobalRules.ps1`).
+3. When CI ends, the next run checks the job `ci-green` on that commit. If it
+   passed: the run fast-forwards the default branch to that commit. If it did
+   not pass: the run fails, the default branch stays as it is, and the next
+   daily run starts CI again.
+
+**What your CI needs.** The file is `.github/workflows/ci.yml`. It has a
+`workflow_dispatch` trigger, because GitHub starts no CI for a push that a
+workflow makes with its own token. Its job `ci-green` passes only when every
+other check passed, and it runs on every event. If one of these is missing, or
+the caller lacks `actions: write`: the update stays on its branch, and the run
+shows a warning that names the cause.
+
+**A default branch that takes only pull requests** refuses the fast-forward. The
+run then opens a pull request from the same commit and merges it. That needs the
+repository setting **Allow GitHub Actions to create and approve pull requests**.
 
 **When GitHub starts no hosted job** (used-up build minutes, a billing block),
 that workflow fails, and the file goes stale. If the repository has its own
@@ -477,7 +495,7 @@ below. The sync then falls back to that runner. Put the runner's labels in
 `fromJSON`, for example `["self-hosted","Linux"]`. If it has no such runner:
 keep the workflow above. Until hosted jobs start again, run
 `./Sync-GlobalRules.ps1 -RepoRoot <repository>` from a clone of this
-repository's `deployed` branch, and commit the file. Only the action can fall back: GitHub does not let a
+repository's `deployed` branch, and land the file through a pull request. Only the action can fall back: GitHub does not let a
 reusable workflow of another owner use your runner. The runner needs bash, git,
 PowerShell 7 and `gh`. The action runs the code on `deployed` with the rights
 of the runner's account.
@@ -502,6 +520,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: write
       pull-requests: write
     steps:
       - uses: IntelliTect-Samples/IntelliSDLC.ai/.github/actions/sync-global-rules@deployed
@@ -509,7 +528,7 @@ jobs:
 
 A local session that also has the plugin loads the rules twice: once from the
 plugin and once from the rules file. The rules file can lag the plugin by up
-to one day, until the next run. This repository loads the rules through an
+to one day, until the next run, plus the time CI takes. This repository loads the rules through an
 `@../GLOBAL-INSTRUCTIONS.md` import in `.claude/CLAUDE.md`, not the workflow,
 so a local session here with the plugin also loads them twice.
 
