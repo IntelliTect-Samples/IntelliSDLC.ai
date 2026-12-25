@@ -7,14 +7,20 @@ $script:Colors = @{
     devops = "E67E22"; test = "F1C40F"
 }
 
+$script:DefaultColor = "6C3BAA"
+
 function Set-TerminalDirect {
     param(
         [Parameter(Mandatory)][string]$Title,
-        [string]$Color = "6C3BAA"
+        [string]$Color = $script:DefaultColor
     )
     $Color = $Color -replace '^#', ''
     if ($script:Colors.ContainsKey($Color.ToLower())) {
         $Color = $script:Colors[$Color.ToLower()]
+    }
+    if ($Color -notmatch '^[0-9a-fA-F]{6}$') {
+        # Neither a known name nor a 6-digit hex color: still set the title.
+        $Color = $script:DefaultColor
     }
     $r = $Color.Substring(0,2); $g = $Color.Substring(2,2); $b = $Color.Substring(4,2)
     $Host.UI.RawUI.WindowTitle = $Title
