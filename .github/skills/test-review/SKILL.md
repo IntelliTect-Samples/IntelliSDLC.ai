@@ -7,12 +7,15 @@ description: "Review and improve a project's tests: measure code coverage, add m
 
 Make a project's tests worth trusting. Steps 1 to 4 change the project, so do
 them on a feature branch and deliver them through a pull request, as the
-project's instructions say. Step 5 only analyzes, and then asks the user.
+project's instructions say. If the repository has no remote: commit on the
+branch, and say so in the report. Step 5 only analyzes, and then asks the user.
 
 - If the user names only a part, such as "only coverage" or "run Stryker": do
   step 1 and that part.
 - If a step cannot run: do the other steps, and say in the report what was not
   done and why.
+- If a skill named here is not installed: read it from the
+  [shared skills](https://github.com/IntelliTect-Samples/IntelliSDLC.ai/tree/deployed/.github/skills).
 
 ## 1. Look at what exists
 
@@ -20,18 +23,20 @@ project's instructions say. Step 5 only analyzes, and then asks the user.
 2. List every integration: each place where the code calls something outside the
    project, such as a web API, a database, a cloud service or a device. For
    each one, list its operations and the live tests that cover them.
-3. Run the whole unit test suite. If a test fails: treat it as a defect (step 4)
-   before you go on.
-4. Create the report folder `~/test-review/<repository>/<short commit>/`, and
-   save each report there. It is outside the repository, so nobody commits it,
-   and it stays when a worktree is removed.
+3. Run the whole unit test suite. If a test fails: do step 4 for it before you
+   go on.
+4. Create the report folder `~/test-review/<repository>/<yyyy-MM-dd-HHmm>/`, and
+   save each report there with the commit it came from. The folder is outside
+   the repository, so nobody commits it, and it stays when a worktree is
+   removed.
 
 ## 2. Add the missing unit tests
 
 1. Measure coverage per file, by line and by branch, with the project's
-   coverage tool. If it has none: use the usual one for the language, such as
-   `coverlet.collector` for C#, the coverage provider of Vitest or Jest for
-   TypeScript, or Pester's `CodeCoverage` setting for PowerShell.
+   coverage tool. If it has none: add the usual one for the language, such as
+   `coverlet.collector` for C# or the coverage provider of Vitest or Jest for
+   TypeScript, or use Pester's `CodeCoverage` setting for PowerShell. Commit it
+   with the tests, so that the next review can measure the same way.
 2. Read the uncovered code, the most important first. Important code is code
    whose failure costs the most: money, data loss, security, or the main task
    of the product.
@@ -41,7 +46,8 @@ project's instructions say. Step 5 only analyzes, and then asks the user.
    the code returns today, because a test copied from the output passes on a
    defect.
 4. Check that each new test can fail: break the code that it protects, watch
-   the test fail, and restore the code.
+   the test fail, and restore the code. A test that already failed on a defect
+   has passed this check.
 5. Stop when the important behavior is covered. Do not add tests for generated
    code or simple pass-through code to raise the percentage. List what you left
    uncovered, and why.
@@ -52,48 +58,59 @@ Follow **Provider and Service Boundaries -- Live Tests Are Required** in the
 project's `.github/copilot-instructions.md`. If the project has no copy: read
 the [shared copy](https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/.github/copilot-instructions.md).
 
+Run the live tests that exist. If one fails because an integration behaves
+differently than the test expects: do step 4 for it. If one tests no integration
+of the project: ask the user what it is for.
+
 For each operation from step 1 that has no live test:
 
 - If a test account or a local instance of the service is available: add a live
   test and run it. Look for one in the project's documentation, its secret
-  store and its test configuration.
+  store and its test configuration. If the local instance is not running: start
+  it for the test run, and stop it afterwards.
 - If only a personal or production account is available: ask the user before you
   use it, because a test can change or expose real data.
 - If no account is available: add the live test, let it skip with a stated
   reason, and ask the user for a test account. Say which service, which
   permissions, and where to store the sign-in. Keep the sign-in itself out of
   the chat.
-- If a live test is not reasonable, because the operation costs money, reaches
-  other people or cannot be undone: do not run it. Test up to the boundary, and
-  list the operation in the report.
+- If running it is not reasonable, because the operation costs money, reaches
+  other people or cannot be undone: write it as an opt-in test, as that section
+  says, and leave its switch off. List the operation in the report as not
+  tested live.
 
-Mark each live test with the project's category for live tests, such as
-`Category=Live`, so that the unit test run and step 5 can leave it out.
+Mark each live test the way the project does. If it has no way yet: use a
+category (`Category=Live`) in C#, and a separate folder with its own test
+command in TypeScript. Make sure that the normal unit test command leaves the
+live tests out, because step 5 runs each unit test many times.
 
 ## 4. Fix the defects found
 
-For each test that fails because the code is wrong:
+For each failing test, find out which side is wrong. Compare the test with the
+documentation, the specification and the purpose of the code.
 
-1. Keep the failing test, because it reproduces the defect.
-2. Find the root cause, as the `systematic-debugging` skill says.
-3. Fix the code, not the test, and run all the tests again.
-
-If you cannot tell whether the code or the expected result is wrong: ask the
-user, and do not change either one. If the fix is large or changes the design:
-file an issue for it, and list it in the report.
+- If the code is wrong: keep the failing test, because it reproduces the defect.
+  Find the root cause, as the `systematic-debugging` skill says. Fix the code,
+  not the test, and run all the tests again.
+- If the test expects the wrong result: correct the test, and say so in the
+  report.
+- If you cannot tell: ask the user, and do not change either one.
+- If the fix is large or changes the design: file an issue for it, and list it
+  in the report.
 
 ## 5. Find the tests that prove nothing
 
 Run Stryker and analyze its report, as
 [references/mutation-testing.md](references/mutation-testing.md) says. It covers
-C# and TypeScript. Do this step last, so that it also judges the new tests.
+C#, TypeScript and JavaScript. Do this step last, so that it also judges the new
+tests.
 
 The pull request with steps 2 to 4 does not wait for the user's answer to this
 step. Carry out the recommendations that the user picks in a new pull request.
 
 ## 6. Report
 
-Report in this order:
+Report these parts, in the project's own report layout if it has one:
 
 1. Coverage before and after, by line and by branch.
 2. The unit tests and live tests added, and how many live tests ran, failed and
