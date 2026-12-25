@@ -112,6 +112,13 @@ Describe 'Sync Global Rules action' {
         $Yaml | Should -Match 'git diff --cached --quiet -- "\$file"'
     }
 
+    It 'commits without the git identity, signing and hooks of the runner account' {
+        $Yaml | Should -Not -Match '(?m)^\s+git config '
+        $Yaml | Should -Match 'GIT_AUTHOR_NAME='
+        $Yaml | Should -Match 'KEY_0=commit\.gpgsign GIT_CONFIG_VALUE_0=false'
+        $Yaml | Should -Match 'KEY_1=core\.hooksPath GIT_CONFIG_VALUE_1=/dev/null'
+    }
+
     It 'falls back to a pull request when the default branch refuses the push' {
         $Yaml | Should -Match 'if git push origin "HEAD:refs/heads/\$DEFAULT_BRANCH"'
         $Yaml | Should -Match 'repos/\$GITHUB_REPOSITORY/pulls'
@@ -130,6 +137,7 @@ Describe 'Cloud-session wiring in this repository' {
     It 'documents the caller that falls back to a self-hosted runner' {
         $readme = Get-Content -Raw (Join-Path $PSScriptRoot 'README.md')
         $readme | Should -Match ([regex]::Escape('uses: IntelliTect-Samples/IntelliSDLC.ai/.github/actions/sync-global-rules@deployed'))
-        $readme | Should -Match 'needs\.hosted-runner-probe\.outputs\.hosted'
+        $readme | Should -Match "(?m)^    runs-on: \S+ needs\.hosted-runner-probe\.outputs\.hosted == 'true' && 'ubuntu-latest' \|\| fromJSON"
+        $readme | Should -Match '(?m)^    continue-on-error: true$'
     }
 }
