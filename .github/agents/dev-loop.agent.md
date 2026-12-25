@@ -25,21 +25,23 @@ throughout the loop.
 
 ## Autonomous Execution
 
-Phases are classified as **interactive** or **autonomous**:
+Every phase is **autonomous**. Phases 0 and 2 stop for the user only when a real
+choice is open, as the **Hard Gate** in `plan.agent.md` defines it:
 
 | Phases | Mode | Behavior |
 |---|---|---|
-| 0 -- Brainstorm | Interactive | Requires user approval of design |
+| 0 -- Brainstorm | Autonomous | Ask only when a real choice is open |
 | 1 -- Create Worktree | Autonomous | Proceed without asking |
-| 2 -- Write Plan | Interactive | Requires user approval of plan |
+| 2 -- Write Plan | Autonomous | Ask only when a real choice is open |
 | 3-7 (TDD -> PR+Dry Run) | **Autonomous** | Execute continuously without pausing |
 | 5b -- Evidence + Verify | **Autonomous** (inner loop) | Hard gate; may pause for user only at iteration-3 escalation |
 | 8 -- Merge | **Autonomous** | Rebase-merge once exit criteria met |
 | 9 -- Cleanup | **Autonomous** | Runs after PR is merged or closed |
 
-**Once the user approves the plan (end of Phase 2), execute Phases 3 through 7 as a
-continuous flow.** Do NOT pause between phases to ask for confirmation, report status, or
-wait for input. When a phase's exit criteria are met, immediately begin the next phase.
+**Once the plan is saved (end of Phase 2), execute Phases 3 through 7 as a
+continuous flow.** Do NOT pause between phases to ask for confirmation, report
+status, or wait for input. When a phase's exit criteria are met, immediately
+begin the next phase.
 
 **Exception:** Phase 7 involves external async operations (CI runs, an external
 independent review such as Copilot's).
@@ -51,7 +53,7 @@ passes with zero unresolved threads and the dry run succeeds.
 
 **Only pause autonomous execution when:**
 - A test or build fails after 3 consecutive fix attempts (escalate to user).
-- A code review finding requires a design decision not covered by the approved plan.
+- A code review finding opens a real choice that the approved design does not settle.
 - Phase 5b (Evidence + Verify) escalates after 3 capture-review iterations.
 - The maximum loop iteration limit (3) is reached with unresolved Critical issues.
 
@@ -121,7 +123,8 @@ in the IntelliSDLC.ai repo itself.
 
 ### Phase 0 -- Brainstorm (Design Before Code)
 
-**Classification:** Interactive. Requires user approval of the design.
+**Classification:** Autonomous, unless a real choice is open. The **Hard Gate**
+in `plan.agent.md` defines a real choice.
 
 **Delegate to the Plan agent.** The dev-loop does not run the design dialogue
 itself -- `@plan` (`.github/agents/plan.agent.md`) is the authoritative owner
@@ -152,8 +155,8 @@ and GitHub-issue creation.
    record the issue number and continue to Phase 1.
 
 Do not duplicate the Plan agent's recipe here. See `plan.agent.md` for the
-authoritative checklist (explore context -> clarifying questions one at a time
--> 2-3 approaches with trade-offs -> approval -> GitHub issue).
+authoritative checklist (explore context -> questions about real choices only
+-> 2-3 approaches with trade-offs -> design -> GitHub issue).
 
 **Exit criteria:** A GitHub issue captures the approved design, and its number
 is recorded for Phase 7 (`Closes #<issue-number>`).
@@ -198,11 +201,12 @@ If `docs/designs/<issue#>-<slug>-plan.md` does not exist (e.g., the issue was
 filed manually, bypassing `@plan`), create it now using the format from
 `plan.agent.md` § Saving the Plan to `docs/designs/`.
 
-After expansion, get user approval and update the GitHub issue with the
-expanded task checklist.
+After expansion, update the GitHub issue with the expanded task checklist. Ask
+the user first only when the plan opens a real choice that the design did not
+settle (**Hard Gate** in `plan.agent.md`).
 
 **Exit criteria:** Plan saved/updated in `docs/designs/<issue#>-<slug>-plan.md`,
-user approved, issue updated.
+issue updated, any real choice answered.
 
 ### Phase 3 -- TDD (Red -> Green)
 
@@ -426,8 +430,11 @@ pwsh -NoProfile -File .github/skills/evidence-capture/helpers/Publish-Evidence.p
 gh run list --branch <branch-name> --limit 5
 ```
 
-If CI fails, fix and push. Non-trivial fixes -> Phase 3. If no runs appear because
-hosted CI cannot run at all, see the hosted-CI-unavailable exception in Phase 8.
+Check that the runs belong to the PR's latest commit. If CI fails, fix and push.
+Non-trivial fixes -> Phase 3. If no runs appear because the repository has no
+CI, add it now, as **Merging a Finished PR Is Pre-Authorized** in `CLAUDE.md`
+says. If no runs appear because hosted CI cannot run at all, see the
+hosted-CI-unavailable exception in Phase 8.
 
 #### Step 5: Obtain an independent review
 
@@ -555,11 +562,13 @@ author; or the change is outside the approved design. This list governs merging.
 It does not stop a rebase of your own or another session's PR: such a PR that
 falls behind `main` is rebased without asking (Phase 7 Step 1).
 
-**The CI gate needs unit tests, and the merge covers the deployment.** The gate
-holds only when CI runs the unit tests; `CLAUDE.md` says what to do when it
-runs none. Deploy after the merge without asking. When the merge would deploy a
-project whose deployment is timed, hold it. See **Deployment Is Continuous** in
-`CLAUDE.md`.
+**The CI gate needs a passing run, and the merge covers the deployment.** The
+gate holds only when CI ran on the PR's latest commit and passed, for every
+change, including a documentation-only or generated-file change. If the
+repository holds code, CI must run its unit tests. `CLAUDE.md` says what to do
+when the repository has no CI, or when CI leaves out these checks. Deploy after
+the merge without asking. When the merge would deploy a project whose deployment
+is timed, hold it. See **Deployment Is Continuous** in `CLAUDE.md`.
 
 This repo only allows **rebase merges**. Squash and merge-commit modes are
 disabled. Use:
@@ -589,9 +598,9 @@ list, or all are blocked: do not merge, and list the PR under **Needs you**. See
 **Where the local run happens** in `CLAUDE.md`. While on local CI, hosted CI is
 rechecked daily and the repository switches back as soon as it works -- the
 shared local-CI runner's job, not implemented by hand. If hosted CI ran and
-failed, that is a hard stop unless the identical failure is shown, with evidence
-in the PR, to be pre-existing on `main`. If a post-merge check fails, route back
-to Phase 3 (TDD) on a new branch.
+failed, that is a hard stop, also when the same failure is pre-existing on
+`main`: fix it first, in this PR or in one before it. If a post-merge check
+fails, route back to Phase 3 (TDD) on a new branch.
 
 **Exit criteria:** PR merged, remote feature branch deleted, ``main`` contains
 the change.
@@ -617,15 +626,17 @@ Runs after the PR is merged or closed. Use the repo-root `Cleanup-Worktree.ps1` 
    already exists, Phase 0 first confirms it is still open; a closed issue
    stops the run before Phase 1 creates a worktree.
 2. **Create a worktree before writing files** -- verify you are NOT on `main`.
-3. **Execute phases 3-7 autonomously** -- one continuous flow, no pausing.
-4. **One behavior at a time** -- complete the full loop before starting the next.
-5. **Commit at each phase boundary:**
+3. **Run every phase, sized to the change.** If a phase does not apply: name it in
+   the report, with the reason.
+4. **Execute phases 3-7 autonomously** -- one continuous flow, no pausing.
+5. **One behavior at a time** -- complete the full loop before starting the next.
+6. **Commit at each phase boundary:**
    - After GREEN: `test(scope): ...` + `feat(scope): ...`
    - After REFACTOR: `refactor(scope): ...`
    - After FUNCTIONAL TEST: `test(integration): ...`
    - After REVIEW FIX: `fix(scope): address review feedback`
-6. **Never skip the review** -- every change must be independently reviewed.
-7. **Verify before claiming** -- run commands, read output, present evidence.
+7. **Never skip the review** -- every change must be independently reviewed.
+8. **Verify before claiming** -- run commands, read output, present evidence.
 
 ## Loop Status Template
 

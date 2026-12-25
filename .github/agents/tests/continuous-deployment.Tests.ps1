@@ -1,12 +1,17 @@
 #Requires -Version 7.0
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' }
 
-# Structural tests for "merge and deploy continuously" (issue #670).
+# Structural tests for "merge and deploy continuously" (issue #670), and for
+# "merge only with green CI, after the dev loop" (issue #684).
 #
 # Merging a finished PR was pre-authorized, but nothing covered deployment, so
 # a session stopped to ask whenever the merge also updated a live service.
 # These tests pin each clause of the rule in the global rules and in CLAUDE.md,
 # and the pointers to it at the other places where a session decides to merge.
+#
+# The merge rule had two holes: a repository without code could merge on "the
+# checks it has", also when it had none, and a hosted run that failed could be
+# excused. The dev loop also stopped for approval of every design.
 
 BeforeAll {
     $script:RepoRoot = Resolve-Path (Join-Path $PSScriptRoot '../../..') | Select-Object -ExpandProperty Path
@@ -96,24 +101,38 @@ Describe '<File> makes deployment continuous' -ForEach @(
     }
 }
 
-Describe '<File> makes unit tests in CI a condition of the merge' -ForEach @(
+Describe '<File> merges only when CI passed on the latest commit' -ForEach @(
     @{ File = 'GLOBAL-INSTRUCTIONS.md' }
     @{ File = 'CLAUDE.md' }
 ) {
     BeforeAll { $script:Text = Get-Section -File $File -HeadingPattern 'Merging\s+a\s+Finished\s+PR\s+Is\s+Pre-Authorized' }
 
-    It 'names the unit tests in the CI gate' {
-        $script:Text | Should -Match '(?i)CI\s+(is\s+)?green,?\s+and\s+CI\s+runs\s+the\s+unit\s+tests'
+    It 'needs a passing run on the latest commit, for every kind of change' {
+        Assert-Clause $script:Text @(
+            'Merge only when CI ran on the PR''s latest commit and passed, because a check that did not run proves nothing.'
+            'This covers every change, including a documentation-only or generated-file change.'
+            'If the repository holds code, CI must run its unit tests.'
+        )
     }
 
-    It 'says what to do for each kind of repository without them' {
+    It 'says what to do when CI is pending or did not run on the commit' {
         Assert-Clause $script:Text @(
-            'When CI runs no unit tests, or the repository has no CI, green checks prove too little to merge on.'
-            'If the repository has unit tests: add them to CI first, in this PR or in one before it.'
-            'If it has no unit tests yet: add tests for the behavior the PR changes, and run them in CI.'
-            'If it holds no code to test, such as a documentation repository: the checks it has are enough.'
+            'If CI is still running: wait for it.'
+            'If CI did not run on that commit, for example because of a path filter or because a workflow opened the PR: make it run there first.'
+        )
+    }
+
+    It 'accepts a fallback run only when hosted CI cannot run at all' {
+        Assert-Clause $script:Text 'The only substitute is a passing run on the fallback machines below, when hosted CI cannot run at all.'
+    }
+
+    It 'adds CI first, for a repository with code and for one without' {
+        Assert-Clause $script:Text @(
+            'When the repository has no CI, or its CI leaves out these checks, add them first, in this PR or in one before it:'
+            'If the repository holds code: make CI build it and run its unit tests. If it has no unit tests: add tests for the behavior the PR changes.'
+            'If it holds no code, such as a documentation repository: make CI check what it holds, such as links, formatting or file syntax.'
             'If you cannot add them: do not merge, and list the PR under Needs you.'
-            'In the report, name the CI job that ran the unit tests, or say which of these cases applied, so that the user can see the condition was checked.'
+            'In the report, name the CI job that ran the checks, so that the user can see the condition was checked.'
         )
     }
 
@@ -123,33 +142,154 @@ Describe '<File> makes unit tests in CI a condition of the merge' -ForEach @(
 }
 
 Describe 'the global merge gates' {
-    It 'keeps the local tests, green CI and unit tests in CI' {
+    It 'keeps the review, the local tests and green CI with the unit tests' {
         Assert-Clause (Get-Section -File 'GLOBAL-INSTRUCTIONS.md' -HeadingPattern 'Merging\s+a\s+Finished\s+PR') `
-            'independent review done and recorded, tests green, CI green, and CI runs the unit tests'
+            'independent review done and recorded, tests green, and CI green on the PR''s latest commit, with the unit tests when the repository holds code'
+    }
+}
+
+Describe 'no shared rule lets a merge skip CI' {
+    It '<File> has no way around a CI run that is missing or failed' -ForEach @(
+        @{ File = 'GLOBAL-INSTRUCTIONS.md' }
+        @{ File = 'CLAUDE.md' }
+        @{ File = '.github/copilot-instructions.md' }
+        @{ File = '.github/agents/dev-loop.agent.md' }
+        @{ File = '.github/skills/dev-loop-phase-gate/SKILL.md' }
+        @{ File = '.claude/skills/wrap-up/SKILL.md' }
+    ) {
+        $flat = (Get-Content -LiteralPath (Join-Path $script:RepoRoot $File) -Raw) -replace '\*\*', '' -replace '\s+', ' '
+        $flat | Should -Not -Match 'the checks it has are enough'
+        $flat | Should -Not -Match 'unless the identical failure'
+        $flat | Should -Not -Match 'allows? the merge( without them)?'
+    }
+
+    It '<File> stops on a failed hosted run, also when main fails the same way' -ForEach @(
+        @{ File = 'CLAUDE.md';                        Heading = 'Merging\s+a\s+Finished\s+PR' }
+        @{ File = '.github/copilot-instructions.md';  Heading = 'Merge\s+Step' }
+        @{ File = '.github/agents/dev-loop.agent.md'; Heading = 'Phase\s+8\b' }
+    ) {
+        Assert-Clause (Get-Section -File $File -HeadingPattern $Heading) `
+            'a hard stop, also when the same failure is pre-existing on `main`: fix it first, in this PR or in one before it.'
+    }
+}
+
+Describe 'every change follows the dev loop' {
+    BeforeAll { $script:Work = Get-Section -File 'GLOBAL-INSTRUCTIONS.md' -HeadingPattern 'How\s+Work\s+Gets\s+Done' }
+
+    It 'covers every change in every repository, and gives the reason' {
+        Assert-Clause $script:Work 'Follow the dev loop for every change, in every repository, because a skipped phase lets an unchecked change through.'
+    }
+
+    It 'says where to read the loop, and what to do without a copy or a script' {
+        Assert-Clause $script:Work @(
+            'Read `.github/agents/dev-loop.agent.md` in the repository.'
+            'If it has none: read the public copy at <https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/.github/agents/dev-loop.agent.md>, and the files it names under the same `deployed/` address.'
+            'If you can read neither: follow the phases listed here.'
+            'If a script it names is missing: do that step by hand, and say so in the report.'
+        )
+    }
+
+    It 'names the phases, and has a skipped phase reported with the reason' {
+        Assert-Clause $script:Work @(
+            'Run every phase, sized to the change: design in the issue, worktree, plan, tests first, refactor, functional test, evidence, code review, PR with independent review, merge, cleanup.'
+            'If a phase does not apply: name it in the report, with the reason.'
+            'End with green CI, as Merging a Finished PR Is Pre-Authorized below says.'
+        )
+    }
+
+    It 'treats a clear request as the approval' {
+        Assert-Clause $script:Work @(
+            'Ask the user to approve the design or the plan only when a real choice is open: the request does not settle it, and it changes the goal, the scope, the cost or the risk, it cannot be undone, or another rule reserves it for the user, such as a new command-line option.'
+            'Otherwise the request is the approval: record the design in the issue and carry on.'
+        )
+    }
+
+    It 'CLAUDE.md scopes the loop to every change, not only a feature' {
+        $section = Get-Section -File 'CLAUDE.md' -HeadingPattern 'Development\s+Workflow'
+        Assert-Clause $section 'Follow the full dev loop for every change, sized to the change. If a phase does not apply: name it in the report, with the reason.'
+    }
+
+    It 'dev-loop.agent.md does the same' {
+        Assert-Clause (Get-Section -File '.github/agents/dev-loop.agent.md' -HeadingPattern 'Execution\s+Guidelines') `
+            'Run every phase, sized to the change. If a phase does not apply: name it in the report, with the reason.'
+    }
+}
+
+Describe 'the user approves a design only when a real choice is open' {
+    BeforeAll {
+        $script:Gate = Get-Section -File '.github/agents/plan.agent.md' -HeadingPattern 'Hard\s+Gate'
+        $script:Loop = '.github/agents/dev-loop.agent.md'
+    }
+
+    It 'still needs a recorded design before any implementation' {
+        Assert-Clause $script:Gate 'Save a design in the GitHub issue before you write code, scaffold a project or invoke an implementation skill, because an unwritten assumption is the costliest one to fix later.'
+        Assert-Clause (Get-Section -File '.github/agents/plan.agent.md' -HeadingPattern 'Anti-Pattern') 'Write it for every change, and save it in the issue.'
+    }
+
+    It 'defines a real choice' {
+        Assert-Clause $script:Gate @(
+            'A choice is real when the request does not settle it, and at least one of these holds:'
+            'it changes the goal, the scope, the cost or the risk;'
+            'it cannot be undone;'
+            'another rule reserves it for the user, such as a new command-line option;'
+            'the user asked to explore an idea, so the goal itself is still open.'
+        )
+    }
+
+    It 'has an action for an open choice, for none, and for an absent user' {
+        Assert-Clause $script:Gate @(
+            'If a real choice is open: present the options with your recommendation, and wait for the answer.'
+            'If the user cannot answer now: do the work that does not depend on the choice, and list the choice under Needs you.'
+            'If no real choice is open: the request is the approval. Record the design and your assumptions in the issue, and carry on.'
+            'In both cases the recorded design is the approved design that later phases refer to.'
+        )
+    }
+
+    It 'dev-loop phase <Phase> points to that gate' -ForEach @(
+        @{ Phase = '0'; Clause = 'Classification: Autonomous, unless a real choice is open. The Hard Gate in `plan.agent.md` defines a real choice.' }
+        @{ Phase = '2'; Clause = 'After expansion, update the GitHub issue with the expanded task checklist. Ask the user first only when the plan opens a real choice that the design did not settle (Hard Gate in `plan.agent.md`).' }
+    ) {
+        Assert-Clause (Get-Section -File $script:Loop -HeadingPattern "Phase\s+$Phase\b") $Clause
+    }
+
+    It 'the phase table shows both phases as autonomous unless a real choice is open' {
+        $table = Get-Section -File $script:Loop -HeadingPattern 'Autonomous\s+Execution'
+        foreach ($phase in '0 -- Brainstorm', '2 -- Write Plan') {
+            $table | Should -Match "(?m)^\| $phase \| Autonomous \| Ask only when a real choice is open \|"
+        }
+    }
+
+    It '<File> no longer asks for approval of every design' -ForEach @(
+        @{ File = '.github/agents/plan.agent.md' }
+        @{ File = '.github/agents/dev-loop.agent.md' }
+    ) {
+        $flat = (Get-Content -LiteralPath (Join-Path $script:RepoRoot $File) -Raw) -replace '\*\*', '' -replace '\s+', ' '
+        $flat | Should -Not -Match '(?i)requires user approval|get (user )?approval|user approved|the user has approved|user approves the plan|Ask after each section'
     }
 }
 
 Describe 'every other merge checkpoint carries the rule' {
-    It '<File> requires unit tests in CI, and deploys without asking unless timed' -ForEach @(
+    It '<File> requires green CI with unit tests, and deploys without asking unless timed' -ForEach @(
         @{ File = '.github/copilot-instructions.md';  Heading = 'Merge\s+Step' }
         @{ File = '.github/agents/dev-loop.agent.md'; Heading = 'Phase\s+8\b' }
     ) {
         Assert-Clause (Get-Section -File $File -HeadingPattern $Heading) @(
-            'The gate holds only when CI runs the unit tests; `CLAUDE.md` says what to do when it runs none.'
+            'The gate holds only when CI ran on the PR''s latest commit and passed, for every change, including a documentation-only or generated-file change.'
+            'If the repository holds code, CI must run its unit tests. `CLAUDE.md` says what to do when the repository has no CI, or when CI leaves out these checks.'
             'Deploy after the merge without asking. When the merge would deploy a project whose deployment is timed, hold it.'
             'See Deployment Is Continuous in `CLAUDE.md`.'
         )
     }
 
-    It 'the phase gate checks the unit tests' {
+    It 'the phase gate checks the latest commit and the unit tests' {
         Assert-Clause (Get-Section -File '.github/skills/dev-loop-phase-gate/SKILL.md' -HeadingPattern 'After\s+Phase\s+7') `
-            'CI runs the unit tests, or `CLAUDE.md` (Merging a Finished PR Is Pre-Authorized, "When CI runs no unit tests") allows the merge'
+            'CI ran on the PR''s latest commit, and ran the unit tests. If the repository holds no code, CI checked what it holds (Merging a Finished PR Is Pre-Authorized in `CLAUDE.md`)'
     }
 
-    It '/wrap-up checks the unit tests, holds a timed project, and deploys the rest' {
+    It '/wrap-up checks the latest commit and the unit tests, holds a timed project, and deploys the rest' {
         Assert-Clause (Get-Section -File '.claude/skills/wrap-up/SKILL.md' -HeadingPattern 'Step\s+2\b') @(
             'the CI gate is satisfied -- hosted CI is green, or, where the instructions allow it because hosted CI cannot run, the recorded local run with real counts is in the PR;'
-            'CI runs the unit tests, or the shared instructions allow the merge without them;'
+            'that run covers the PR''s latest commit and includes the unit tests. If the repository holds no code, it checks what the repository holds;'
             'the merge does not deploy a project whose deployment is timed. A merge that deploys any other project is fine'
             'If this is the only criterion that fails: do not park the PR. Report it as ready to merge, with the time, event or person it waits for.'
             'Then deploy as Deployment Is Continuous in the shared instructions says, when they have that section.'

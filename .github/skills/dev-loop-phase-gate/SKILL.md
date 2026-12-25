@@ -87,8 +87,9 @@ npx tsc && npx vitest run
 - [ ] CI workflows are green -- or, when hosted CI cannot run at all, the
       developer-confirmed local-CI exception in `CLAUDE.md` (**Merging a
       Finished PR Is Pre-Authorized**) applies
-- [ ] CI runs the unit tests, or `CLAUDE.md` (**Merging a Finished PR Is
-      Pre-Authorized**, "When CI runs no unit tests") allows the merge
+- [ ] CI ran on the PR's latest commit, and ran the unit tests. If the
+      repository holds no code, CI checked what it holds (**Merging a Finished
+      PR Is Pre-Authorized** in `CLAUDE.md`)
 - [ ] An independent review (a reviewer that is **not** the authoring model)
       read the latest diff and surfaced no new accepted Critical / Important
       findings
