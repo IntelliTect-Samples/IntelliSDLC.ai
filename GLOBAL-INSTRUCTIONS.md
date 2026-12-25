@@ -400,24 +400,38 @@ overwritten.
   too, even where the tool asks for a few words.
   Some apps, such as a phone app, show only the code in that prompt, and the
   prompt can cover your messages. So if you will run a command that may need the
-  user's approval: also start its code with the description, as comments. Leave
-  them out of a command that runs without asking, because they can stop an allow
-  rule from matching.
-  Put the purpose in the first line, and keep the lines short, because a phone
-  shows only the top. Check that the comments match the code, because the user
-  approves what they say. Give each comment its own line above the code, outside
-  any quoted or encoded part, and use no quote marks in it, so that it cannot
-  change what runs. Use the comment mark of the shell that runs the text: `#` in
-  PowerShell and bash, `REM` in cmd. If the call cannot carry comments: send the
-  whole description in a message just before it. Example:
+  user's approval: also start its code with the whole description, as comments.
+  The user decides from this text alone, so a short label is not enough. Leave
+  the comments out of a command that runs without asking, because they can stop
+  an allow rule from matching.
+  Give these parts, in this order, each with its label:
+  - `What:` what it does, naming the real things it touches, with each condition;
+  - `Why:` why the current task needs it;
+  - `Changes:` what it changes, or `nothing, it only reads`;
+  - `Risk:` what can go wrong;
+  - `Undo:` how to undo it, or that it cannot be undone;
+  - `Where:` the computer, the account, and whether it runs as admin.
+  Leave out `Risk` and `Undo` only when it changes nothing. In Claude Code, the
+  plugin refuses a command that would ask the user without these parts. That is
+  not the user's refusal: add the parts and send it again. Check that the
+  comments match the code, because the user approves what they say. Give each
+  comment its own line above the code, outside any quoted or encoded part, and
+  use no quote marks in it, so that it cannot change what runs. Use the comment
+  mark of the shell that runs the text: `#` in PowerShell and bash, `REM` in cmd.
+  If the call cannot carry comments: send the whole description in a message
+  just before it. Example:
   ```powershell
-  # Checks that the update from last night finished,
-  # because the report needs its result.
-  # Only reads: the update log.
-  # Runs on PC1 as PC1\me, not as admin.
+  # What: replaces the stored sign-in that the nightly test uses
+  # with the new one from C:\Tests\sign-in.json.
+  # Why: the old one expired, so the test fails every night.
+  # Changes: one GitHub secret of this repository.
+  # Risk: if the new sign-in is wrong, the test keeps failing.
+  # Undo: not possible, because GitHub never shows the old one.
+  # Where: PC1, as PC1\me, not as admin.
   $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
   if ($env:COMPUTERNAME -ne 'PC1' -or $me -ne 'PC1\me') { throw "Wrong place: $env:COMPUTERNAME, $me" }
-  Get-Content C:\Logs\update.log -Tail 20
+  Get-Content C:\Tests\sign-in.json -Raw | gh secret set NIGHTLY_SIGN_IN
+  if ($LASTEXITCODE -ne 0) { throw "gh failed ($LASTEXITCODE)" }
   ```
   With buttons, put the description in the question. If the question or access
   request cannot show the whole description: send the whole description in a
@@ -426,10 +440,6 @@ overwritten.
   Example of a tool description: "Checks that last night's update finished,
   because the report needs its result. Only reads. Runs on PC1 as PC1\me, not
   as admin. Reads the update log. Reads the scheduled task."
-  Example of a change: "Replaces the stored sign-in that the nightly test uses,
-  because the old one expired and the test fails. If the new one is wrong, the
-  test keeps failing until the next replacement. The old one cannot be restored.
-  Runs on PC1 as PC1\me, not as admin."
   In a message, put the code in a collapsed block
   (`<details><summary>Show the code</summary>`, a blank line, the code fence,
   `</details>`) where the surface renders one, and after the description where

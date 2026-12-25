@@ -247,6 +247,94 @@ Describe 'Shared-settings hooks (issue #621)' {
     }
 }
 
+Describe 'Command description hook (issue #680)' {
+    BeforeAll {
+        $script:Require = @((Get-HookConfig).hooks.PermissionRequest | Where-Object { $_.hooks.command -match 'Require-CommandDescription' })
+        $script:Full = @(
+            '# What: replaces the stored sign-in that the nightly test uses'
+            '# with the new one.'
+            '# Why: the old one expired, so the test fails.'
+            '# Changes: one GitHub secret of this repository.'
+            '# Risk: if the new sign-in is wrong, the test keeps failing.'
+            '# Undo: not possible.'
+            '# Where: PC1, as PC1\me, not as admin.'
+        )
+        $script:ReadOnly = @(
+            '# What: checks that the update from last night finished.'
+            '# Why: the report needs its result.'
+            '# Changes: nothing, it only reads.'
+            '# Where: PC1, as PC1\me, not as admin.'
+        )
+        function Invoke-Require([string]$Command, [string]$Tool = 'PowerShell', [string]$Shell = 'pwsh') {
+            $in = @{ hook_event_name = 'PermissionRequest'; tool_name = $Tool; tool_input = @{ command = $Command; description = 'Short label' } } | ConvertTo-Json -Depth 5
+            Invoke-HookCommand $Shell $Require[0].hooks[0].command $in $TestDrive
+        }
+        function Get-Denial($Result) {
+            $Result.ExitCode | Should -Be 0
+            $decision = ($Result.Text | ConvertFrom-Json).hookSpecificOutput
+            $decision.hookEventName | Should -Be 'PermissionRequest'
+            $decision.decision.behavior | Should -Be 'deny'
+            $decision.decision.message
+        }
+    }
+
+    It 'runs only when Claude Code is about to ask, for each tool that runs a command: <_>' -ForEach @('Bash', 'PowerShell', 'mcp__remote-devices__SSH__run_command') {
+        $Require.Count | Should -Be 1
+        $_ | Should -Match "^($($Require[0].matcher))$"
+    }
+
+    It 'refuses a command without an explanation, and says what to add, under <_>' -ForEach @('bash', 'pwsh') {
+        $shell = if ($_ -eq 'bash') { Get-HookBash } else { 'pwsh' }
+        $message = Get-Denial (Invoke-Require 'Remove-Item C:\Temp\x' -Shell $shell)
+        $message | Should -Match 'Missing: What, Why, Changes, Risk, Undo, Where\.'
+        $message | Should -Match 'has not refused this command'
+        $message | Should -Match '(?m)^# Undo: '
+    }
+
+    It 'lets the prompt appear, and never approves, when the explanation is complete: <Name>' -ForEach @(
+        @{ Name = 'a change'; Lines = 'Full'; Mark = '#' }
+        @{ Name = 'a read, without Risk and Undo'; Lines = 'ReadOnly'; Mark = '#' }
+        @{ Name = 'REM comments'; Lines = 'Full'; Mark = 'REM' }
+    ) {
+        $lines = (Get-Variable $Lines -Scope Script -ValueOnly) -replace '^#', $Mark
+        $r = Invoke-Require (($lines + 'do-it') -join "`n")
+        $r.ExitCode | Should -Be 0
+        $r.Text.Trim() | Should -BeNullOrEmpty
+    }
+
+    It 'refuses a change that leaves out <_>' -ForEach @('What', 'Why', 'Changes', 'Risk', 'Undo', 'Where') {
+        $label = $_
+        $lines = $Full | Where-Object { $_ -notmatch "^# ($label):" }
+        Get-Denial (Invoke-Require (($lines + 'do-it') -join "`n")) | Should -Match "Missing: [^.]*\b$label\b"
+    }
+
+    It 'refuses <Name>' -ForEach @(
+        @{ Name = 'a one-word purpose'; Pattern = '^# What:.*'; New = '# What: script'; Missing = 'What' }
+        @{ Name = 'a place that does not say admin or not'; Pattern = ', not as admin'; New = ''; Missing = 'Where \(as admin or not\)' }
+    ) {
+        $lines = @($Full | Where-Object { $_ -ne '# with the new one.' }) -replace $Pattern, $New
+        Get-Denial (Invoke-Require (($lines + 'do-it') -join "`n")) | Should -Match "Missing: $Missing\."
+    }
+
+    It 'does not count comments below the code, because a phone shows only the top' {
+        Get-Denial (Invoke-Require ((@('do-it') + $Full) -join "`n")) | Should -Match 'Missing: What'
+    }
+
+    It 'stays out of the way when it cannot read its input or there is no command' {
+        foreach ($in in 'not json', '{"tool_name":"PowerShell","tool_input":{}}') {
+            $r = Invoke-HookCommand 'pwsh' $Require[0].hooks[0].command $in $TestDrive
+            $r.ExitCode | Should -Be 0
+            $r.Text.Trim() | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'accepts the example in the global rules, so the rule and the check agree' {
+        $example = [regex]::Match((Get-Content -Raw $GlobalRules), '(?s)```powershell\r?\n(  # What:.*?)```').Groups[1].Value
+        $example | Should -Not -BeNullOrEmpty
+        (Invoke-Require $example).Text.Trim() | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Distribution' {
     BeforeAll { . (Join-Path $PSScriptRoot 'Pull-SDLC.ai.ps1') }
 
