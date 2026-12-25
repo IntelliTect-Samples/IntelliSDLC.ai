@@ -56,22 +56,17 @@
   The user decides from this text alone, so a short label is not enough. Leave
   the comments out of a command that runs without asking, because they can stop
   an allow rule from matching.
-  Give these parts, in this order, each with its label:
-  - `What:` what it does, naming the real things it touches, with each condition;
-  - `Why:` why the current task needs it;
-  - `Changes:` what it changes, or `nothing, it only reads`;
-  - `Risk:` what can go wrong;
-  - `Undo:` how to undo it, or that it cannot be undone;
-  - `Where:` the computer, the account, and whether it runs as admin.
+  Give every part in the list at the end of this bullet, each with its label.
   Leave out `Risk` and `Undo` only when it changes nothing. In Claude Code, the
   plugin refuses a command that would ask the user without these parts. That is
-  not the user's refusal: add the parts and send it again. Check that the
-  comments match the code, because the user approves what they say. Give each
-  comment its own line above the code, outside any quoted or encoded part, and
-  use no quote marks in it, so that it cannot change what runs. Use the comment
-  mark of the shell that runs the text: `#` in PowerShell and bash, `REM` in cmd.
-  If the call cannot carry comments: send the whole description in a message
-  just before it. Example:
+  not the user's refusal: add the parts and send it again. Keep the lines short,
+  because a phone shows only the top. Check that the comments match the code,
+  because the user approves what they say. Give each comment its own line above
+  the code, outside any quoted or encoded part, and use no quote marks in it, so
+  that it cannot change what runs. Use the comment mark of the shell that runs
+  the text: `#` in PowerShell and bash, `REM` in cmd. If the call holds no code,
+  so it cannot carry comments: send the whole description in a message just
+  before it. Example:
   ```powershell
   # What: replaces the stored sign-in that the nightly test uses
   # with the new one from C:\Tests\sign-in.json.
@@ -97,11 +92,14 @@
   `</details>`) where the surface renders one, and after the description where
   it does not. When the user must paste a block, put the description first and
   give the code only as the thing to copy.
-  The description, in this order:
-  - says what the command accomplishes, and why the current task needs it;
-  - says whether it only reads. If it changes something: says what it changes,
-    what can go wrong, and whether it can be undone;
-  - says whether it runs as admin or not, on which machine, and as which account;
+  The description, in this order, with the label of each part in a comment:
+  - says what the command accomplishes, and why the current task needs it
+    (`What:`, `Why:`);
+  - says whether it only reads (`Changes: nothing, it only reads`). If it changes
+    something: says what it changes, what can go wrong, and whether it can be
+    undone (`Changes:`, `Risk:`, `Undo:`);
+  - says whether it runs as admin or not, on which machine, and as which account
+    (`Where:`);
   - gives one bullet per action when it does more than one thing (one short
     sentence per action where the field holds plain text);
   - lays out each condition, for example "If the key is already there: nothing

@@ -422,7 +422,8 @@ itself, because a phone app shows only the code there. Claude Code runs it only
 when it is about to ask you. When the code does not start with the labelled
 comments (`What`, `Why`, `Changes`, `Risk`, `Undo`, `Where`), the hook refuses
 the command and tells Claude to add them and send it again. It checks that the
-parts are there, not that they are true, and it never approves a command. In an
+parts are there, not that they are true, and it never approves a command. If `pwsh` is missing, the check cannot run; on
+Windows without Git Bash, Claude Code can then block the command. In an
 app, the first prompt can appear for a moment before the hook refuses it.
 
 ## Cloud Sessions in Claude Projects
