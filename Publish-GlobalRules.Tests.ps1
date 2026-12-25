@@ -71,7 +71,7 @@ BeforeAll {
 AfterAll {
     # The other suites in this process must see the real gh, or none.
     Remove-Item function:gh
-    Remove-Variable SyncTestGitHub -Scope Global -ErrorAction SilentlyContinue
+    Remove-Variable SyncTestGitHub, SyncTestHook -Scope Global -ErrorAction SilentlyContinue
 }
 
 Describe 'Publish-GlobalRules.ps1' {
@@ -102,9 +102,10 @@ Describe 'Publish-GlobalRules.ps1' {
     It 'fast-forwards the default branch to the commit that CI passed on, and removes the branch' {
         Set-GitHub
         $tested = (Invoke-Publish).Commit
-        Set-GitHub -Run $Green
+        Set-GitHub -Run $Green -Required @{ context = 'ci-green' }
         $r = Invoke-Publish
         $r.Status | Should -Be 'Landed'
+        ($SyncTestGitHub.Calls -match '/statuses/').Count | Should -Be 0   # only after a refused push
         Get-Tip main | Should -Be $tested
         Get-Tip $Branch | Should -BeNullOrEmpty
         $SyncTestGitHub.Calls[0] | Should -Match "head_sha=$tested&event=workflow_dispatch"
@@ -310,15 +311,26 @@ Describe 'Publish-GlobalRules.ps1' {
 
         It 'merges nothing when the default branch moved during the run' {
             Remove-Item (Join-Path $Remote 'hooks/update')
-            Set-GitHub -Run $Green
+            Set-GitHub -Run $Green -Required @{ context = 'ci-green' }
             # The move happens while the script asks for the jobs, after its checkout.
             $inner = $SyncTestGitHub.Answer
             $move = { Add-CommitToMain }
             $global:SyncTestGitHub.Answer = { param($line) if ($line -match '/jobs\?') { & $move }; & $inner $line }.GetNewClosure()
             (Invoke-Publish).Status | Should -Be 'Outdated'
-            ($SyncTestGitHub.Calls -match 'pulls').Count | Should -Be 0
+            ($SyncTestGitHub.Calls -match 'pulls|/statuses/').Count | Should -Be 0
             git -C $Remote cat-file -e "main:$File" 2>$null
             $LASTEXITCODE | Should -Not -Be 0
+        }
+
+        It 'merges nothing when the default branch moved while the pull request was opened' {
+            $hook = Join-Path $Remote 'hooks/update'
+            $global:SyncTestHook = $hook
+            Set-GitHub -Run $Green
+            $inner = $SyncTestGitHub.Answer
+            $move = { Remove-Item $SyncTestHook; Add-CommitToMain }
+            $global:SyncTestGitHub.Answer = { param($line) if ($line -match 'title=') { & $move }; & $inner $line }.GetNewClosure()
+            (Invoke-Publish).Status | Should -Be 'Outdated'
+            ($SyncTestGitHub.Calls -match '/merge ').Count | Should -Be 0
         }
 
         It 'fails and names the setting when Actions may not open a pull request' {

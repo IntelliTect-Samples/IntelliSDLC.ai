@@ -119,6 +119,15 @@ function Get-SyncCommit([string]$Base) {
     $parents[0]
 }
 
+function Test-DefaultBranchMoved {
+    # A pull request pins only its own commit. On a branch that moved, it would
+    # land a combination that CI never tested.
+    $tip = ((Invoke-Git 'ls-remote', 'origin', "refs/heads/$DefaultBranch").Text -split '\s')[0]
+    if ($tip -ceq $base) { return $false }
+    Write-Host "$DefaultBranch moved to $tip after CI ran. The next run tests the update again."
+    $true
+}
+
 function Remove-SyncBranch {
     # Fails when there is no such branch, which is the usual case.
     Invoke-Git 'push', 'origin', '--delete', $Branch -AllowFailure | Out-Null
@@ -213,13 +222,7 @@ $status = 'Landed'
 $pushArguments = 'push', 'origin', "${commit}:refs/heads/$DefaultBranch"
 $push = Invoke-Git $pushArguments -AllowFailure
 if (-not $push.Ok) {
-    # A pull request pins only its own commit. On a branch that moved, it would
-    # land a combination that CI never tested.
-    $tip = ((Invoke-Git 'ls-remote', 'origin', "refs/heads/$DefaultBranch").Text -split '\s')[0]
-    if ($tip -cne $base) {
-        Write-Host "$DefaultBranch moved to $tip after CI ran. The next run tests the update again."
-        return New-Result 'Outdated' $commit
-    }
+    if (Test-DefaultBranchMoved) { return New-Result 'Outdated' $commit }
     Publish-RequiredCheck $jobs.Data.jobs $commit $run.html_url
     $push = Invoke-Git $pushArguments -AllowFailure
 }
@@ -240,6 +243,7 @@ else {
         }
         $pull = $created.Data
     }
+    if (Test-DefaultBranchMoved) { return New-Result 'Outdated' $commit }
     # Only one of these can be allowed. The sha pins the commit that CI tested.
     $merged = $false
     $refusals = @()
