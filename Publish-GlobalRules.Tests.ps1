@@ -67,7 +67,8 @@ BeforeAll {
 }
 
 AfterAll {
-    Remove-Item function:global:gh -ErrorAction SilentlyContinue
+    # The other suites in this process must see the real gh, or none.
+    Remove-Item function:gh
     Remove-Variable SyncTestGitHub -Scope Global -ErrorAction SilentlyContinue
 }
 
