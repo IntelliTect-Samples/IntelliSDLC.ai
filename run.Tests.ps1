@@ -344,6 +344,32 @@ Describe 'Integration: detection chain with two projects' {
     }
 }
 
+Describe 'run.ps1 with several projects and no console input (issue #697)' {
+    It 'fails at once and names the projects and -Project' {
+        New-CsprojStub "$TestDrive/src/Alpha/Alpha.csproj"
+        New-CsprojStub "$TestDrive/src/Beta/Beta.csproj"
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'run.ps1') -Destination (Join-Path $TestDrive 'run.ps1')
+        $start = [System.Diagnostics.ProcessStartInfo]::new('pwsh')
+        '-NoProfile', '-File', (Join-Path $TestDrive 'run.ps1') | ForEach-Object { $start.ArgumentList.Add($_) }
+        $start.RedirectStandardInput = $start.RedirectStandardOutput = $start.RedirectStandardError = $true
+        $process = [System.Diagnostics.Process]::Start($start)
+        try {
+            $process.StandardInput.Close()
+            $output = $process.StandardOutput.ReadToEndAsync()
+            $problems = $process.StandardError.ReadToEndAsync()
+
+            $process.WaitForExit(60000) | Should -BeTrue -Because 'a run that nobody can answer must not wait or loop'
+            $process.ExitCode | Should -Be 1
+            # Without the line breaks and margins of the error layout.
+            $text = ("$($output.Result) $($problems.Result)" -replace '\x1b\[[0-9;]*m') -replace '[\s|]+', ' '
+            $text | Should -Match 'Alpha\.csproj'
+            $text | Should -Match 'Beta\.csproj'
+            $text | Should -Match '-Project'
+        }
+        finally { if (-not $process.HasExited) { $process.Kill($true) }; $process.Dispose() }
+    }
+}
+
 Describe 'Get-BuiltAssembly' {
     It 'returns the built assembly matching the project name' {
         New-CsprojStub "$TestDrive/src/App/App.csproj"

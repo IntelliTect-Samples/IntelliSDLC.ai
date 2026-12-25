@@ -284,6 +284,15 @@ function Get-LaunchProfileArgs {
     return , @((Resolve-LaunchProfile -ProjectDir $ProjectDir -ProfileName $ProfileName).Argument)
 }
 
+function Test-InputAvailable {
+    <#
+    .SYNOPSIS
+        $true when a person can answer a prompt. With redirected input,
+        Read-Host returns an empty answer at once, forever.
+    #>
+    return -not [Console]::IsInputRedirected
+}
+
 function Select-Project {
     param([System.IO.FileInfo[]]$Projects)
 
@@ -1501,6 +1510,11 @@ else {
         }
 
         if (-not $selectedProject) {
+            if (-not (Test-InputAvailable)) {
+                $names = @($runnableProjects | ForEach-Object { [System.IO.Path]::GetRelativePath($SearchRoot, $_.FullName) }) -join ', '
+                Write-Error "Several runnable projects found, and nobody can choose one in a run without console input: $names. Name one with -Project <path>."
+                exit 1
+            }
             $selectedProject = Select-Project -Projects $runnableProjects
             Ensure-LaunchSettings -ProjectFile $selectedProject
         }
