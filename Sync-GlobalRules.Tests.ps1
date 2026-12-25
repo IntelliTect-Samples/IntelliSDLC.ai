@@ -126,12 +126,13 @@ Describe 'Cloud-session wiring in this repository' {
             Should -Match ([regex]::Escape('uses: IntelliTect-Samples/IntelliSDLC.ai/.github/workflows/sync-global-rules.yml@deployed'))
     }
 
-    It 'documents the CI trigger and the permission that both callers need (issue #691)' {
+    It 'documents the second daily run and the permission that both callers need (issues #691, #694)' {
         $readme = Get-Content -Raw (Join-Path $PSScriptRoot 'README.md')
         [regex]::Matches($readme, '(?m)^\s+actions: write').Count | Should -Be 2
-        $readme | Should -Match '(?m)^  workflow_run:.*\n\s+workflows: \[CI\].*\n\s+types: \[completed\]\n\s+branches: \[chore/sync-global-rules\]'
-        # Without this, a fork's branch of the same name starts the sync.
-        [regex]::Matches($readme, "github\.event\.workflow_run\.event == 'workflow_dispatch'").Count | Should -Be 2
+        # The first run starts CI and the second one lands the update. GitHub
+        # starts no workflow_run for a CI run that a workflow's token started.
+        $readme | Should -Match "(?m)^    - cron: '17 9,10 \* \* \*'"
+        $readme | Should -Not -Match '(?m)^  workflow_run:'
     }
 
     It 'documents the caller that falls back to a self-hosted runner' {

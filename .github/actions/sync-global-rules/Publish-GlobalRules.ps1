@@ -16,12 +16,16 @@
          the default branch: commit the file there, and push the branch.
       3. CI never ran on that commit: start .github/workflows/ci.yml on the
          branch. A push with a workflow's own token starts no CI by itself.
-      4. CI is still running: leave it to a later run. The caller's
-         workflow_run trigger starts one when CI ends.
+      4. CI is still running: leave it to a later run. The caller's schedule
+         starts one an hour after the first. A workflow_run trigger cannot:
+         GitHub starts no such run for CI that a workflow's own token started
+         (issue #694).
       5. The job `ci-green` passed on that commit: fast-forward the default
          branch to it. If the branch moved since the CI run: leave it to the
          next run, which tests the update again. If the branch refuses the
          push: merge the commit through a pull request.
+      6. The job did not pass: start CI again, because the cause can be
+         temporary, and fail this run, because nobody else reports it.
 
     If the repository has no such CI, or the caller does not let this run start
     it, the update stays on the branch, and the run shows a warning.
@@ -37,11 +41,6 @@
 .PARAMETER DefaultBranch
     Name of the default branch.
 
-.PARAMETER EventName
-    The event that started the workflow. After a failed CI run, every event
-    except workflow_run starts CI again: a workflow_run event reports that
-    failure, so it must not start the next run.
-
 .OUTPUTS
     [pscustomobject] with Status (Current, NoCi, CiStarted, CiRunning, Outdated,
     Landed or Merged) and Commit.
@@ -50,8 +49,7 @@
 param(
     [Parameter(Mandatory)][string]$RepoRoot,
     [Parameter(Mandatory)][string]$Repository,
-    [Parameter(Mandatory)][string]$DefaultBranch,
-    [string]$EventName = ''
+    [Parameter(Mandatory)][string]$DefaultBranch
 )
 
 $ErrorActionPreference = 'Stop'
@@ -162,9 +160,6 @@ if ($run) {
         return Stop-WithoutCi "$CiWorkflow has no job named $CiJob. $($run.html_url)" $commit
     }
     $passed = @($summary | Where-Object { $_.conclusion -ceq 'success' }).Count -gt 0
-    if (-not $passed -and $EventName -eq 'workflow_run') {
-        throw "The job $CiJob did not pass on $commit, so $DefaultBranch stays as it is: $($run.html_url)"
-    }
 }
 
 if (-not $passed) {
@@ -176,6 +171,9 @@ if (-not $passed) {
         return Stop-WithoutCi "GitHub could not start .github/workflows/$CiWorkflow. It needs a workflow_dispatch trigger. $($start.Text)" $commit
     }
     if (-not $start.Ok) { throw "Could not start CI on ${Branch}: $($start.Text)" }
+    if ($run) {
+        throw "The job $CiJob did not pass on $commit, so $DefaultBranch stays as it is: $($run.html_url) This run started CI again."
+    }
     Write-Host "Started CI on $commit. A later run lands it when $CiJob passes."
     return New-Result 'CiStarted' $commit
 }

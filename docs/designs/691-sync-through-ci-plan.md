@@ -22,6 +22,12 @@ Rejected: opening a pull request always, because most repositories do not let Ac
 
 No real choice was open: the owner decided that generated files get no exception.
 
+## Correction After the Pilot (#694)
+
+The pilot landed the exact commit that CI passed on. It also showed that GitHub starts no `workflow_run` for CI that a workflow started with its own token, so nothing started the second run. The caller now runs twice a day, one hour apart: the first run starts CI, and the second one lands the update. A run that finds a failed CI starts it again and fails, whatever started that run. This replaces the two `workflow_run` points above.
+
+Rejected: a job in `ci.yml` that starts the sync, because every repository's CI would then need `actions: write`.
+
 ## Evidence Plan
 
 - **Change type**: cli
@@ -34,7 +40,7 @@ Not covered before the merge: GitHub's own behavior (the dispatch, the `workflow
 ## Acceptance Criteria
 
 - [x] No run of the action changes a default branch without a passing `ci-green` on that commit
-- [ ] A repository with CI receives a rule change with nobody involved (proved in the pilot)
+- [ ] A repository with CI receives a rule change with nobody involved (the pilot landed one after a start by hand; #694 replaces that start)
 - [x] A failed or missing CI run leaves the default branch as it is, and the run says why
 - [x] The README describes the new behavior and the settings it needs
 
