@@ -1,4 +1,4 @@
-#Requires -Version 7.2
+#Requires -Version 7.5
 
 <#
     Tests of the automatic deployment (issue #702). The server's half runs
@@ -78,6 +78,24 @@ Describe 'Publish-GreenCommit' {
         $Hub.Head = 'd' * 40; $Hub.Marked = $Old; $Hub.Status = 'diverged'
         { Publish-GreenCommit -Repository me/app -Commit $New } | Should -Throw '*does not follow*'
         $Hub.Writes | Should -BeNullOrEmpty
+    }
+
+    It 'looks again when another run moved the mark meanwhile' {
+        $Hub.Head = 'd' * 40; $Hub.Marked = $Old
+        $answer = ${function:global:gh}
+        $Hub.Answer = $answer
+        function global:gh {
+            if ($args[3] -eq 'PATCH' -and $global:Hub.Head -eq 'd' * 40) {
+                $null = @($input)
+                # The other run marked a newer commit.
+                $global:Hub.Head = 'e' * 40; $global:Hub.Status = 'behind'
+                $global:LASTEXITCODE = 1
+                return 'gh: Update is not a fast forward (HTTP 422)'
+            }
+            $input | & $global:Hub.Answer @args
+        }
+        Mock Start-Sleep -ModuleName AutoDeploy
+        Publish-GreenCommit -Repository me/app -Commit $New | Should -BeLike 'Nothing to mark*'
     }
 
     It 'fails when GitHub refuses the write' {
@@ -221,12 +239,45 @@ Describe 'Update-AutoDeployProject' {
         (Get-Content (Join-Path $Root 'projects/app/state.json') | ConvertFrom-Json).tries | Should -Be 0
     }
 
-    It 'counts a run that was cut off as a try' {
-        Set-Content (Join-Path $Origin 'deploy.sh') "#!/bin/bash`ncp '$Root/projects/app/state.json' '$Work/during.json'"
-        Invoke-TestGit -C $Origin commit -qam copy | Out-Null
+    It 'tries again after a run that was cut off, and tells it after 3 hours' {
+        # Stops the job itself, as a restart of the server does.
+        Set-Content (Join-Path $Origin 'deploy.sh') "#!/bin/bash`nkill -9 `$(cat '$Work/pid')"
+        Invoke-TestGit -C $Origin commit -qam kill | Out-Null
         Set-Mark (Invoke-TestGit -C $Origin rev-parse HEAD)
+        $module = Join-Path (Split-Path $PSScriptRoot) 'AutoDeploy.psm1'
+        $run = {
+            param($Minutes)
+            pwsh -NoProfile -NonInteractive -Command "`$PID > '$Work/pid'; Import-Module '$module'; Update-AutoDeployProject -Root '$Root' -Project @{ name = 'app'; url = '$Origin'; script = 'deploy.sh' } -Now ([DateTimeOffset]'2026-01-01T00:00:00Z').AddMinutes($Minutes)" 2>&1
+        }
+        & $run 0 | Out-Null
+        $LASTEXITCODE | Should -Not -Be 0
+        # A lock that git left behind, too.
+        New-Item (Join-Path $Root 'projects/app/repo/.git/index.lock') | Out-Null
+        & $run 5 | Out-Null
+        (Get-Content (Join-Path $Root 'projects/app/state.json') | ConvertFrom-Json).tries | Should -Be 2
+        "$(& $run 180)" | Should -BeLike '*NOTICE: app could not be deployed for 3 hours*did not finish*'
+    }
+
+    It 'stops a script that runs too long, and tries again' {
+        InModuleScope AutoDeploy { $script:ScriptLimit = '1s' }
+        try {
+            Set-Content (Join-Path $Origin 'deploy.sh') "#!/bin/bash`nsleep 60"
+            Invoke-TestGit -C $Origin commit -qam sleep | Out-Null
+            Set-Mark (Invoke-TestGit -C $Origin rev-parse HEAD)
+            Step | Should -Be 'NotNow'
+        }
+        finally { InModuleScope AutoDeploy { $script:ScriptLimit = '1h' } }
+    }
+
+    It 'follows the project to a new address' {
+        Rename-Item $Origin 'moved'
+        $Project.url = Join-Path $Work 'moved'
+        $script:Origin = $Project.url
+        Set-Mark $First
         Step | Should -Be 'Deployed'
-        (Get-Content (Join-Path $Work 'during.json') | ConvertFrom-Json).tries | Should -Be 1
+        Rename-Item $Origin 'again'
+        $Project.url = Join-Path $Work 'again'
+        Step 5 | Should -Be 'Current'
     }
 
     It 'tries again when the repository cannot be reached' {
