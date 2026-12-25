@@ -453,6 +453,7 @@ on:
 permissions:
   contents: write
   actions: write           # start CI on the update, and read its result
+  statuses: write          # report the passed checks that the branch requires
   pull-requests: write
 jobs:
   sync:
@@ -485,6 +486,13 @@ workflow makes with its own token. Its job `ci-green` passes only when every
 other check passed, and it runs on every event. If one of these is missing, or
 the caller lacks `actions: write`: the update stays on its branch, and the run
 shows a warning that names the cause.
+
+**A default branch that requires a check** refuses the fast-forward at first,
+because GitHub does not count a job of a run that `workflow_dispatch` started,
+even when it passed. The run then reports each required check whose job passed in
+that CI run as a commit status, and pushes again. It reports nothing before
+`ci-green` passed on that commit. The caller must grant `statuses: write`. If it
+does not: the run fails and names the permission.
 
 **A default branch that takes only pull requests** refuses the fast-forward. The
 run then opens a pull request from the same commit and merges it. A rebase or
@@ -524,6 +532,7 @@ jobs:
     permissions:
       contents: write
       actions: write
+      statuses: write
       pull-requests: write
     steps:
       - uses: IntelliTect-Samples/IntelliSDLC.ai/.github/actions/sync-global-rules@deployed

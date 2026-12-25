@@ -19,7 +19,8 @@ description: "Writes the IntelliSDLC.ai global rules to .claude/rules/intellisdl
 #      only in a later run, after the job `ci-green` passed on it (issue #691).
 #
 # The job must grant `contents: write`, `actions: write` (to start CI and read
-# its result) and `pull-requests: write` (for a default branch that takes only
+# its result), `statuses: write` (to report the passed checks that the default
+# branch requires, issue #700) and `pull-requests: write` (for a default branch that takes only
 # pull requests; that also needs the repository setting "Allow GitHub Actions to
 # create and approve pull requests"). No secrets.
 #
