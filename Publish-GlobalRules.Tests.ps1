@@ -118,6 +118,23 @@ Describe 'Publish-GlobalRules.ps1' {
         $SyncTestGitHub.Calls.Count | Should -Be 0
     }
 
+    # GitHub's pwsh step ends with `exit $LASTEXITCODE`, so an expected failure of
+    # git or gh must not leave its exit code behind.
+    It 'leaves exit code 0 when the rules are current and there is no branch to remove' {
+        Set-GitHub
+        Invoke-Publish | Out-Null
+        Set-GitHub -Run $Green
+        Invoke-Publish | Out-Null
+        (Invoke-Publish).Status | Should -Be 'Current'
+        $LASTEXITCODE | Should -Be 0
+    }
+
+    It 'leaves exit code 0 when the repository has no CI' {
+        Set-GitHub -RunsError 404
+        (Invoke-Publish).Status | Should -Be 'NoCi'
+        $LASTEXITCODE | Should -Be 0
+    }
+
     It 'removes a leftover branch when the default branch has the rules' {
         Set-GitHub
         Invoke-Publish | Out-Null
