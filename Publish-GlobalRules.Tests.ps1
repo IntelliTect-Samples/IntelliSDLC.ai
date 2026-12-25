@@ -24,6 +24,7 @@ BeforeAll {
         $global:SyncTestGitHub.Calls.Add($line)
         $answer = & $global:SyncTestGitHub.Answer $line
         $global:LASTEXITCODE = $answer.Exit
+        Write-Error 'a notice from gh' -ErrorAction Continue
         $answer.Text
     }
 
@@ -233,7 +234,7 @@ Describe 'Publish-GlobalRules.ps1' {
 
         It 'fails when GitHub accepts no merge method' {
             Set-GitHub -Run $Green -MergeMethod 'none'
-            { Invoke-Publish 'workflow_run' } | Should -Throw '*GitHub refused to merge*'
+            { Invoke-Publish 'workflow_run' } | Should -Throw '*GitHub refused to merge*rebase:*squash:*merge:*'
         }
 
         It 'merges nothing when the default branch moved during the run' {

@@ -85,11 +85,13 @@ function Invoke-GitHubApi {
     $all = @(& gh api @Arguments 2>&1)
     $ok = $LASTEXITCODE -eq 0
     $text = ($all | ForEach-Object { "$_" }) -join "`n"
+    # A notice that gh writes to the error stream is not part of the answer.
+    $json = if ($ok) { ($all | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join "`n" } else { '' }
     [pscustomobject]@{
         Ok     = $ok
         Status = if (-not $ok -and $text -match '\(HTTP (\d{3})\)') { [int]$Matches[1] } else { 0 }
         Text   = $text
-        Data   = if ($ok -and $text.Trim()) { $text | ConvertFrom-Json } else { $null }
+        Data   = if ($json.Trim()) { $json | ConvertFrom-Json } else { $null }
     }
 }
 
@@ -206,11 +208,13 @@ else {
     }
     # Only one of these can be allowed. The sha pins the commit that CI tested.
     $merged = $false
+    $refusals = @()
     foreach ($method in 'rebase', 'squash', 'merge') {
         $merge = Invoke-GitHubApi '-X', 'PUT', "repos/$Repository/pulls/$($pull.number)/merge", '-f', "merge_method=$method", '-f', "sha=$commit"
         if ($merge.Ok) { $merged = $true; break }
+        $refusals += "${method}: $($merge.Text)"
     }
-    if (-not $merged) { throw "CI passed, but GitHub refused to merge $($pull.html_url): $($merge.Text)" }
+    if (-not $merged) { throw "CI passed, but GitHub refused to merge $($pull.html_url): $($refusals -join '; ')" }
     Write-Host "CI passed. Merged $($pull.html_url)."
     $status = 'Merged'
 }
