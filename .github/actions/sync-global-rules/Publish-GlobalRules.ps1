@@ -73,6 +73,7 @@ function Invoke-Git {
         -c user.email='41898282+github-actions[bot]@users.noreply.github.com' `
         -c commit.gpgsign=false -c core.hooksPath=/dev/null @Arguments 2>&1 | ForEach-Object { "$_" }
     $ok = $LASTEXITCODE -eq 0
+    $global:LASTEXITCODE = 0   # GitHub ends the step with this code, also after an expected failure
     if (-not $ok -and -not $AllowFailure) { throw "git $($Arguments -join ' ') failed: $($output -join ' ')" }
     [pscustomobject]@{ Ok = $ok; Text = ($output -join "`n").Trim() }
 }
@@ -82,6 +83,7 @@ function Invoke-GitHubApi {
     param([Parameter(Mandatory)][string[]]$Arguments)
     $all = @(& gh api @Arguments 2>&1)
     $ok = $LASTEXITCODE -eq 0
+    $global:LASTEXITCODE = 0   # as in Invoke-Git
     $text = ($all | ForEach-Object { "$_" }) -join "`n"
     # A notice that gh writes to the error stream is not part of the answer.
     $json = if ($ok) { ($all | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join "`n" } else { '' }
