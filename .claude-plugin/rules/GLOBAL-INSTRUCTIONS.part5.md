@@ -51,16 +51,24 @@
   `description` of the Bash or PowerShell tool). Write that description this way
   too, even where the tool asks for a few words.
   Some apps, such as a phone app, show only the code in that prompt, and the
-  prompt can cover your messages. So if a command may need the user's approval:
-  also start its code with the description, as comments (`#` in PowerShell and
-  bash). Put the purpose in the first line, and keep the lines short, because a
-  phone shows only the top. Check that the comments match the code, because the
-  user approves what they say. Example:
+  prompt can cover your messages. So if you will run a command that may need the
+  user's approval: also start its code with the description, as comments. Leave
+  them out of a command that runs without asking, because they can stop an allow
+  rule from matching.
+  Put the purpose in the first line, and keep the lines short, because a phone
+  shows only the top. Check that the comments match the code, because the user
+  approves what they say. Give each comment its own line above the code, outside
+  any quoted or encoded part, and use no quote marks in it, so that it cannot
+  change what runs. Use the comment mark of the shell that runs the text: `#` in
+  PowerShell and bash, `REM` in cmd. If the call cannot carry comments: send the
+  whole description in a message just before it. Example:
   ```powershell
-  # Checks that last night's update finished,
+  # Checks that the update from last night finished,
   # because the report needs its result.
-  # Only reads: the update log, the scheduled task.
+  # Only reads: the update log.
   # Runs on PC1 as PC1\me, not as admin.
+  if ("$env:COMPUTERNAME\$env:USERNAME" -ne 'PC1\me') { throw 'Wrong computer or account.' }
+  Get-Content C:\Logs\update.log -Tail 20
   ```
   With buttons, put the description in the question. If the question or access
   request cannot show the whole description: send the whole description in a
