@@ -23,8 +23,7 @@ overwritten.
 - **Give three parts:** `Change` (what agents do today, and what to do
   instead), `Why` (what went wrong), and `Source` (whether the user asked or
   you suggest it, and which agent in which kind of session). Search first, as
-  **Filing an Issue** above says. If an open `instruction-request` issue already
-  covers it: comment there instead.
+  **Filing an Issue** says: if an open issue covers it, comment there instead.
 - **Send it with GitHub access:**
   `gh api repos/IntelliTect-Samples/IntelliSDLC.ai/issues -f 'title=<title>' -F 'body=@<file>' -f 'labels[]=instruction-request'`.
   If the session's repository scope refuses it and a tool can attach a
