@@ -369,9 +369,11 @@ instructions.
   so the next session reports it.
 - **To stop:** empty the file in the repository. To stop on one computer only,
   sign `gh` out there and delete the local copy.
-- **Not covered:** chat apps such as ChatGPT and Grok, and Claude's cloud
-  sessions, run no updater. Paste the rules into each app's own settings; for
-  Claude, use the personal preferences on claude.ai.
+- **Cloud sessions:** they run no updater. The shared rules tell the session to
+  read the file from your repository before it starts work, so its GitHub
+  connection must be able to reach that repository.
+- **Not covered:** a chat app that cannot reach your GitHub account, such as
+  ChatGPT or Grok on the web.
 
 **Setting up a machine by hand.** The updater does this for you. To run only
 the shared-settings sync in a session, ask the agent to run it from the
