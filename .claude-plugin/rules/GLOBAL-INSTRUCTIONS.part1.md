@@ -26,6 +26,22 @@ change it in that repository. If the repository does not exist: offer to create
 it, as a private one. If you cannot reach it: give the user the text to add,
 under **Needs you**.
 
+**Read the personal rules when they are not loaded.** The machine updater does
+not run in a cloud session or a chat, so that file does not load there. If its
+text is not in your context: read it before you start work, and again when its
+text is no longer in your context. The agent that owns the task reads it, and
+gives a subagent the parts it needs.
+
+- Read it with
+  `gh api repos/<login>/personal-config/contents/agents/INSTRUCTIONS.md -H 'Accept: application/vnd.github.raw'`.
+  `<login>` is the user's GitHub login: `gh api user --jq .login`.
+- If the session's repository scope refuses it and a tool can attach a
+  repository (`add_repo` in a Claude cloud session): attach it and retry once.
+- If you still cannot read it: carry on without it. Before you choose between
+  the user's computers, say that you could not read their order, and ask which
+  one to use.
+- Keep its text out of public places, because the repository is private.
+
 **Repositories you do not own.** Filing issues, opening PRs and merging are
 outward-facing. Do them without asking only in repositories the user owns or
 maintains. In anyone else's repository, keep the local guards (worktree, feature

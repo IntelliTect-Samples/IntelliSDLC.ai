@@ -732,7 +732,17 @@ Describe 'The global floor names the computer in a suggestion or access request 
         $script:GlobalAccess | Should -Match '(?is)message\s+just\s+before\s+the\s+request'
         $script:GlobalAccess | Should -Match '(?is)Name\s+the\s+computer,\s+and\s+the\s+folder\s+when\s+there\s+is\s+one,\s+and\s+say\s+what\s+you\s+will\s+do\s+there\s+and\s+why'
         $script:GlobalAccess | Should -Match '(?is)If\s+the\s+request\s+can\s+name\s+a\s+computer,\s+set\s+it\s+there\s+too'
-        $script:GlobalAccess | Should -Match '(?is)Example:.*on\s+PC1,\s+to\s+run'
+        $script:GlobalAccess | Should -Match '(?is)Example:.*on\s+PC2,\s+to\s+run.*PC1\s+comes\s+first\s+in\s+your\s+order,\s+but'
+    }
+
+    It 'follows the order of computers, and names each one it skipped (issue #708)' {
+        $script:GlobalAccess | Should -Match '(?is)personal\s+rules\s+or\s+the\s+repository''s\s+instructions\s+give\s+an\s+order:\s+try\s+the\s+computers\s+in\s+that\s+order'
+        $script:GlobalAccess | Should -Match '(?is)skipped\s+a\s+computer\s+that\s+comes\s+earlier\s+in\s+the\s+order:\s+name\s+it,\s+and\s+say\s+why'
+    }
+
+    It 'shows the computer in the thread title while the prompt waits (issue #708)' {
+        $script:GlobalAccess | Should -Match '(?is)Otherwise,\s+if\s+a\s+tool\s+can\s+rename\s+the\s+thread:\s+put\s+the\s+computer''s\s+name\s+at\s+the\s+start\s+of\s+the\s+thread''s\s+title\s+before\s+the\s+request'
+        $script:GlobalAccess | Should -Match '(?is)because\s+the\s+prompt\s+can\s+show\s+that\s+title\.\s+Restore\s+the\s+title\s+after\s+the\s+user\s+answers'
     }
 
     It 'looks up an unknown computer, and otherwise asks the user' {

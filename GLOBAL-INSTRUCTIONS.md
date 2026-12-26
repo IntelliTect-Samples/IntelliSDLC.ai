@@ -25,6 +25,22 @@ change it in that repository. If the repository does not exist: offer to create
 it, as a private one. If you cannot reach it: give the user the text to add,
 under **Needs you**.
 
+**Read the personal rules when they are not loaded.** The machine updater does
+not run in a cloud session or a chat, so that file does not load there. If its
+text is not in your context: read it before you start work, and again when its
+text is no longer in your context. The agent that owns the task reads it, and
+gives a subagent the parts it needs.
+
+- Read it with
+  `gh api repos/<login>/personal-config/contents/agents/INSTRUCTIONS.md -H 'Accept: application/vnd.github.raw'`.
+  `<login>` is the user's GitHub login: `gh api user --jq .login`.
+- If the session's repository scope refuses it and a tool can attach a
+  repository (`add_repo` in a Claude cloud session): attach it and retry once.
+- If you still cannot read it: carry on without it. Before you choose between
+  the user's computers, say that you could not read their order, and ask which
+  one to use.
+- Keep its text out of public places, because the repository is private.
+
 **Repositories you do not own.** Filing issues, opening PRs and merging are
 outward-facing. Do them without asking only in repositories the user owns or
 maintains. In anyone else's repository, keep the local guards (worktree, feature
@@ -534,12 +550,21 @@ overwritten.
   a suggestion to work on one of the user's computers, and a request to connect
   to a computer or folder. In a suggestion, name the computer in the suggestion
   itself. The app writes the access prompt, and it can leave out the computer,
-  so the user cannot tell which one they approve. Send a message just before the
-  request. Name the computer, and the folder when there is one, and say what you
-  will do there and why. If the request can name a computer, set it there too. If you do not know which computer it will reach: look it up first.
-  If you cannot: say so, and ask the user which computer to use.
-  Example: "I'd like to work in `C:\Repos\app` on PC1, to run the Windows tests
-  that this change needs. The access prompt comes next."
+  so the user cannot tell which one they approve.
+  - Choose the computer first. If the user's personal rules or the repository's
+    instructions give an order: try the computers in that order.
+  - Send a message just before the request. Name the computer, and the folder
+    when there is one, and say what you will do there and why. If you skipped a
+    computer that comes earlier in the order: name it, and say why.
+  - If the request can name a computer, set it there too. Otherwise, if a tool
+    can rename the thread: put the computer's name at the start of the thread's
+    title before the request, such as "PC2: Fix the export button", because the
+    prompt can show that title. Restore the title after the user answers.
+  - If you do not know which computer it will reach: look it up first. If you
+    cannot: say so, and ask the user which computer to use.
+  - Example: "I'd like to work in `C:\Repos\app` on PC2, to run the Windows
+    tests that this change needs. PC1 comes first in your order, but it runs
+    Linux. The access prompt comes next."
 
 ## Building a Command Block
 
