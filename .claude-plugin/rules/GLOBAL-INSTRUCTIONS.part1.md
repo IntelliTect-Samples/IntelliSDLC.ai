@@ -60,9 +60,9 @@ In any git repository, before you **commit or write files**:
    `.gitignore`.
 2. **Never be on the default branch** (`main`, `master`, ...). Work on a feature
    branch named `<type>/<issue#>-<short-description>`.
-3. **An issue exists for the work.** Create one first if it does not. When the
-   repository has no issue tracker you can reach, say so and carry on with the
-   branch and worktree.
+3. **An issue exists for the work.** Search for one, and create it if there is
+   none, as **Filing an Issue** below says. When the repository has no issue
+   tracker you can reach, say so and carry on with the branch and worktree.
 4. **Merge only through a pull request** linked to that issue (`Closes #<n>`),
    when the repository has a remote that supports them.
 

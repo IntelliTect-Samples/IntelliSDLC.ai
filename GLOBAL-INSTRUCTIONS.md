@@ -59,9 +59,9 @@ In any git repository, before you **commit or write files**:
    `.gitignore`.
 2. **Never be on the default branch** (`main`, `master`, ...). Work on a feature
    branch named `<type>/<issue#>-<short-description>`.
-3. **An issue exists for the work.** Create one first if it does not. When the
-   repository has no issue tracker you can reach, say so and carry on with the
-   branch and worktree.
+3. **An issue exists for the work.** Search for one, and create it if there is
+   none, as **Filing an Issue** below says. When the repository has no issue
+   tracker you can reach, say so and carry on with the branch and worktree.
 4. **Merge only through a pull request** linked to that issue (`Closes #<n>`),
    when the repository has a remote that supports them.
 
@@ -395,6 +395,27 @@ block handed to the user to paste is interactive by definition.
   commands or quoted output. Do not apply it to text a person publishes or
   sends as their own: that text keeps the person's own style.
 
+## Filing an Issue
+
+**Search the existing issues before you file one, or suggest that the user files
+one**, because a duplicate splits the discussion and wastes the user's time. This
+covers every repository and every kind of issue.
+
+- Search open and closed issues, with at least two wordings: one for the subject
+  and one for the symptom. Use
+  `gh api -X GET search/issues -f q='repo:<owner>/<repo> is:issue <words>'`. If
+  the session cannot reach that repository: use a web search.
+- If an open issue covers it: use that issue, and add only what is new. In a
+  repository the user does not own, give the user the link and the text to add
+  instead.
+- If only a closed issue covers it: read why it was closed. File or suggest a
+  new issue only when that reason no longer holds, and link the closed one.
+  Otherwise, give the user the link and the reason.
+- If no issue covers it: file one, or suggest one in a repository the user does
+  not own.
+- If you cannot search: say so when you file or suggest the issue.
+- Report what the search found, with links, so that the user need not repeat it.
+
 ## Requesting a Change to These Rules
 
 Any session, in any project, chat or agent, can ask for a change to these
@@ -418,8 +439,9 @@ overwritten.
   because a public post cannot be recalled. If one appears: reword it.
 - **Give three parts:** `Change` (what agents do today, and what to do
   instead), `Why` (what went wrong), and `Source` (whether the user asked or
-  you suggest it, and which agent in which kind of session). If an open
-  `instruction-request` issue already covers it: comment there instead.
+  you suggest it, and which agent in which kind of session). Search first, as
+  **Filing an Issue** above says. If an open `instruction-request` issue already
+  covers it: comment there instead.
 - **Send it with GitHub access:**
   `gh api repos/IntelliTect-Samples/IntelliSDLC.ai/issues -f 'title=<title>' -F 'body=@<file>' -f 'labels[]=instruction-request'`.
   If the session's repository scope refuses it and a tool can attach a
