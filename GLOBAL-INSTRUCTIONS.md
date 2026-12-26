@@ -551,15 +551,18 @@ overwritten.
   to a computer or folder. In a suggestion, name the computer in the suggestion
   itself. The app writes the access prompt, and it can leave out the computer,
   so the user cannot tell which one they approve.
-  - Choose the computer first. If the user's personal rules or the repository's
-    instructions give an order: try the computers in that order.
+  - Choose the computer first. If the user named one: use it. Otherwise, if the
+    user's personal rules or the repository's instructions give an order: try
+    the computers in that order. If there is no order: choose the one that fits
+    the work, and say why.
   - Send a message just before the request. Name the computer, and the folder
     when there is one, and say what you will do there and why. If you skipped a
     computer that comes earlier in the order: name it, and say why.
-  - If the request can name a computer, set it there too. Otherwise, if a tool
-    can rename the thread: put the computer's name at the start of the thread's
-    title before the request, such as "PC2: Fix the export button", because the
-    prompt can show that title. Restore the title after the user answers.
+  - If the request can name a computer, set it there too.
+  - If a tool can rename the thread: before the request, put the computer's name
+    at the start of the thread's title, such as "PC2: Fix the export button".
+    The prompt can show that title and leave out the computer. Restore the title
+    after the user answers.
   - If you do not know which computer it will reach: look it up first. If you
     cannot: say so, and ask the user which computer to use.
   - Example: "I'd like to work in `C:\Repos\app` on PC2, to run the Windows
