@@ -82,7 +82,7 @@ Describe '<File> makes deployment continuous' -ForEach @(
         Assert-Clause $script:Text @(
             'To request the automated step: file an issue in the project, unless one is open. Link it in the project''s `## Deployment` section and in the report.'
             'Ask for a step that does all of this: - starts only when CI passed on the commit; - checks the result; - restores the earlier version when that check fails.'
-            'If the project runs on a Linux server with systemd: name the shared job that does this in the issue, so that the project does not write its own: <https://github.com/IntelliTect-Samples/IntelliSDLC.ai/tree/deployed/.github/actions/auto-deploy>.'
+            'If the project runs on a Linux server with systemd: name the shared job in the issue. It starts the deployment, and the project adds only a script that deploys, checks and restores: <https://github.com/IntelliTect-Samples/IntelliSDLC.ai/tree/deployed/.github/actions/auto-deploy>.'
         )
     }
 

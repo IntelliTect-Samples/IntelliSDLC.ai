@@ -227,8 +227,9 @@ deployments are easier to check and to undo.
     - starts only when CI passed on the commit;
     - checks the result;
     - restores the earlier version when that check fails.
-  - If the project runs on a Linux server with systemd: name the shared job that
-    does this in the issue, so that the project does not write its own:
+  - If the project runs on a Linux server with systemd: name the shared job in
+    the issue. It starts the deployment, and the project adds only a script that
+    deploys, checks and restores:
     <https://github.com/IntelliTect-Samples/IntelliSDLC.ai/tree/deployed/.github/actions/auto-deploy>.
 - **Timed: wait for the time, event or person it names.** If the merge itself
   deploys: hold the merge until then. Otherwise: merge, and hold only the
