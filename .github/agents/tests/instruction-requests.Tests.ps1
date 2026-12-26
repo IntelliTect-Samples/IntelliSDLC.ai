@@ -62,7 +62,7 @@ Describe 'the global floor: requesting a change to the rules (issue #655)' {
 
     It 'asks for the three parts, and comments on an open duplicate' {
         $script:Rule | Should -Match '`Change`.*`Why`.*`Source`'
-        $script:Rule | Should -Match 'already covers it: comment there instead'
+        $script:Rule | Should -Match 'if an open issue covers it, comment there instead'
     }
 
     It 'files through the REST API, which also works where gh issue create does not' {

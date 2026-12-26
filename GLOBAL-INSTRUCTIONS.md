@@ -397,22 +397,22 @@ block handed to the user to paste is interactive by definition.
 
 ## Filing an Issue
 
-**Search the existing issues before you file one, or suggest that the user files
-one**, because a duplicate splits the discussion and wastes the user's time. This
-covers every repository and every kind of issue.
+**Search the existing issues before you file one or suggest one**, because a
+duplicate splits the discussion and wastes the user's time. This covers every
+repository and every kind of issue.
 
 - Search open and closed issues, with at least two wordings: one for the subject
-  and one for the symptom. Use
+  and one for the symptom. On GitHub, use
   `gh api -X GET search/issues -f q='repo:<owner>/<repo> is:issue <words>'`. If
   the session cannot reach that repository: use a web search.
 - If an open issue covers it: use that issue, and add only what is new. In a
-  repository the user does not own, give the user the link and the text to add
-  instead.
+  repository the user does not own or maintain: ask before you comment there, or
+  give the user the link and the text to add.
 - If only a closed issue covers it: read why it was closed. File or suggest a
-  new issue only when that reason no longer holds, and link the closed one.
-  Otherwise, give the user the link and the reason.
-- If no issue covers it: file one, or suggest one in a repository the user does
-  not own.
+  new issue only when that reason no longer holds, or when the user asked for
+  the work, and link the closed one. Otherwise, give the user the link and the
+  reason.
+- If no issue covers it: file or suggest the issue, as you intended.
 - If you cannot search: say so when you file or suggest the issue.
 - Report what the search found, with links, so that the user need not repeat it.
 
@@ -440,8 +440,7 @@ overwritten.
 - **Give three parts:** `Change` (what agents do today, and what to do
   instead), `Why` (what went wrong), and `Source` (whether the user asked or
   you suggest it, and which agent in which kind of session). Search first, as
-  **Filing an Issue** above says. If an open `instruction-request` issue already
-  covers it: comment there instead.
+  **Filing an Issue** says: if an open issue covers it, comment there instead.
 - **Send it with GitHub access:**
   `gh api repos/IntelliTect-Samples/IntelliSDLC.ai/issues -f 'title=<title>' -F 'body=@<file>' -f 'labels[]=instruction-request'`.
   If the session's repository scope refuses it and a tool can attach a
