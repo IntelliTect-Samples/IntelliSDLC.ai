@@ -143,7 +143,7 @@ Use the Task Complete Summary Format from the shared instructions:
 - **Needs you** -- anything left for the owner, including items whose ownership
   was unclear. Each item stands on its own, so the owner decides without
   looking anything up: what it is, how it stands today and why it needs the
-  owner, in plain words; the options, what each can cost or break, and whether
+  owner, in plain words; the numbered options, what each can cost or break, and whether
   it can be undone, with the exact command for anything the owner must run; the
   recommendation and why; what the answer unblocks and how to answer. A number
   or link alone is not an item, and a re-listed item repeats all of it. Write
