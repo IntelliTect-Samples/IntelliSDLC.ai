@@ -542,7 +542,8 @@ summary. A chat or thread message that reports work, asks the user for
 something, or answers their question is an end-of-turn report, however short,
 because the user answers its items by number too. When an output style, a
 persona, or any other harness-level instruction imposes its own report layout,
-carry the letters into that layout's equivalent sections -- a layout that asks
+carry the letters into that layout and use this format's section names in place
+of its own, such as Results for "Done" and "Still working" -- a layout that asks
 for a bullet list is not an exemption. If the active layout genuinely cannot
 carry them, say so in the report rather than dropping them silently -- and
 reach for that near-never, since `**R1.**` fits wherever the item's own text

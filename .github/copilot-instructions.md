@@ -916,10 +916,12 @@ sections only.
 **An imposed report layout carries the numbers into it.** When an output style,
 a persona, a custom agent prompt, or any other harness-level instruction
 supplies its own report layout -- its own section names, its own ordering, its
-own bullet formatting -- carry the letters into that layout's equivalent
-sections: what was done is `R`-numbered, assumptions `A`-numbered, whatever the
-user must act on `N`-numbered, answers to the user's questions `Q`-numbered,
-under whatever headings the layout uses. A
+own bullet formatting -- carry the letters into it, and use the section names of
+this format in place of its own, because the user looks for the same sections in
+every report: what was done or is still running goes under Results as `R` items,
+assumptions under Assumptions as `A` items, whatever the user must act on under
+Needs you as `N` items, and answers to the user's questions under Questions as
+`Q` items. A
 layout that asks for a bullet list is not an exemption; a numbered item is
 still a bullet, with `**R1.**` at its front. Such a layout typically lives in
 personal machine configuration outside any repository, so it cannot be fixed
@@ -991,8 +993,7 @@ of context, the options, the recommendation, the answer line. Complete comes
 first; within that, shorter is better.
 
 **Like the numbering, this binds every end-of-turn report**, whatever layout
-the harness imposes: an imposed layout's equivalent of **Needs you** carries
-self-contained items too.
+the harness imposes.
 
 Not self-contained -- the user has to go and look:
 

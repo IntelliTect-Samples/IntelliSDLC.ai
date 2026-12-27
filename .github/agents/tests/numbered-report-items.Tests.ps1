@@ -211,7 +211,8 @@ Describe 'Numbering survives an imposed report layout (issue #523)' {
     }
 
     It 'requires the letters to be carried into the imposed layout rather than dropped' {
-        $script:Numbering | Should -Match '(?i)carries the numbers into it|carry the letters into'
+        $script:Numbering | Should -Match '(?is)carry the letters into it, and use the section names of\s+this format in place of its own'
+        $script:Numbering | Should -Match '(?is)what was done or is still running goes under Results as `R` items'
     }
 
     It 'denies a bullet-list layout as an exemption' {
@@ -369,7 +370,7 @@ Describe 'CLAUDE.md mirrors the numbering rule (issue #509)' {
 
     It 'covers an imposed report layout and forbids dropping the numbers silently (issue #523)' {
         $script:ClaudeSec | Should -Match '(?i)output style'
-        $script:ClaudeSec | Should -Match '(?i)carry the letters into that layout'
+        $script:ClaudeSec | Should -Match '(?i)carry the letters into that layout and use this format''s section names\s+in place\s+of its own'
         $script:ClaudeSec | Should -Match '(?i)bullet list is not an\s+exemption'
         $script:ClaudeSec | Should -Match '(?i)say so in the\s+report rather than dropping them silently'
     }
@@ -870,8 +871,8 @@ Describe 'Reports end with a Questions section, and Needs you stands alone (issu
 Describe 'The report format in project chats, long chats and voice (issue #712)' {
 
     BeforeAll {
-        $script:Everywhere = Get-Bullet -Text $script:GlobalRep -LeadIn 'Use this format in every message to the user'
-        $script:LongChat   = Get-Bullet -Text $script:GlobalRep -LeadIn 'Keep this format in a long chat'
+        $script:Everywhere = Get-Bullet -Text $script:GlobalRep -LeadIn 'Use the report format of this section in every end-of-turn report'
+        $script:LongChat   = Get-Bullet -Text $script:GlobalRep -LeadIn 'Keep the format in a long chat'
         $script:Voice      = Get-Bullet -Text $script:GlobalRep -LeadIn 'In a voice conversation'
         $script:Readme     = Get-Section -Path (Join-Path $script:RepoRoot 'README.md') -HeadingPattern 'Chats Without a Repository'
         $script:Address    = 'https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/GLOBAL-INSTRUCTIONS.md'
@@ -885,34 +886,39 @@ Describe 'The report format in project chats, long chats and voice (issue #712)'
 
     It 'says what the format decides and what the app still decides' {
         $script:Everywhere | Should -Match '(?is)format\s+decides\s+the\s+sections,\s+the\s+numbers\s+and\s+the\s+parts\s+of\s+an\s+item'
-        $script:Everywhere | Should -Match "(?is)app's\s+style\s+still\s+decides\s+the\s+tone,\s+the\s+links\s+and\s+when\s+to\s+post"
+        $script:Everywhere | Should -Match "(?is)app's\s+style\s+still\s+decides\s+the\s+links\s+and\s+when\s+to\s+post"
     }
 
     It 'maps the groups of an app to the sections, and refuses a plain numbered list' {
-        $script:Everywhere | Should -Match '(?is)news\s+under\s+Results\s+as\s+`R`\s+items'
+        $script:Everywhere | Should -Match '(?is)what\s+is\s+done\s+or\s+still\s+running\s+under\s+Results\s+as\s+`R`\s+items'
         $script:Everywhere | Should -Match '(?is)waits\s+for\s+the\s+user\s+under\s+Needs\s+you\s+as\s+`N`\s+items'
         $script:Everywhere | Should -Match '(?is)plain\s+1,\s+2,\s+3\s+list\s+does\s+not\s+replace\s+the\s+letters'
-        $script:Everywhere | Should -Match '(?is)only\s+acknowledges[^.]*needs\s+no\s+sections'
     }
 
     It 'has a long chat check for the text itself, and read it again' {
-        $script:LongChat | Should -Match '(?is)Before\s+each\s+message,\s+check\s+that\s+you\s+can\s+see\s+the\s+text\s+of\s+this\s+section'
+        $script:LongChat | Should -Match '(?is)Before\s+each\s+report,\s+check\s+that\s+you\s+can\s+see\s+the\s+text\s+of\s+this\s+section'
         $script:LongChat | Should -Match '(?is)If\s+you\s+cannot:\s+read\s+the\s+rules\s+again\s+first'
         $script:LongChat | Should -Match ([regex]::Escape($script:Address))
-        $script:LongChat | Should -Match '(?is)summary\s+that\s+says\s+you\s+read\s+them\s+is\s+not\s+the\s+text'
-        $script:LongChat | Should -Match '(?is)If\s+you\s+write\s+such\s+a\s+summary:\s+say\s+in\s+it\s+to\s+read\s+the\s+rules\s+again,\s+with\s+that\s+address'
-        $script:LongChat | Should -Match '(?is)Do\s+not\s+copy\s+the\s+style\s+of\s+your\s+earlier\s+messages'
+        $script:LongChat | Should -Match '(?is)summary\s+that\s+says\s+you\s+read\s+the\s+rules\s+is\s+not\s+the\s+text'
+        $script:LongChat | Should -Match '(?is)If\s+you\s+write\s+such\s+a\s+summary:\s+put\s+this\s+instruction\s+and\s+the\s+address\s+in\s+it'
+        $script:LongChat | Should -Match '(?is)The\s+app\s+summarizes\s+a\s+long\s+chat,\s+and\s+the\s+text\s+of\s+these\s+rules\s+is\s+then\s+gone'
+        $script:LongChat | Should -Match '(?is)If\s+that\s+fails:\s+say\s+so\s+in\s+one\s+line,\s+and\s+keep\s+the\s+letters\s+and\s+the\s+sections'
+        $script:LongChat | Should -Match '(?is)Do\s+not\s+copy\s+the\s+style\s+of\s+your\s+earlier\s+messages,\s+because\s+they\s+may\s+have\s+lost\s+the\s+format'
     }
 
-    It 'covers a voice conversation and the first written message after it' {
-        $script:Voice | Should -Match '(?is)speak\s+the\s+items\s+and\s+leave\s+out\s+the\s+Markdown'
-        $script:Voice | Should -Match '(?is)number\s+and\s+every\s+part\s+of\s+a\s+Needs-you\s+item'
-        $script:Voice | Should -Match '(?is)first\s+written\s+message\s+after\s+it,\s+return\s+to\s+the\s+written\s+format\s+and\s+list\s+every\s+open\s+`N`\s+item'
+    It 'covers a voice conversation and the first written report after it' {
+        $script:Voice | Should -Match '(?is)speak\s+the\s+items\s+without\s+Markdown\*\*,\s+because\s+the\s+user\s+still\s+answers\s+by\s+number'
+        $script:Voice | Should -Match '(?is)Say\s+every\s+part\s+of\s+an\s+`N`\s+item\s+in\s+plain\s+sentences'
+        $script:Voice | Should -Match '(?is)first\s+written\s+report\s+after\s+it,\s+list\s+every\s+open\s+`N`\s+item\s+in\s+the\s+written\s+format'
     }
 
     It 'the README gives the one line for chat apps, which holds the address and says which style wins' {
         $script:Readme | Should -Match ([regex]::Escape($script:Address))
         $script:Readme | Should -Match "(?is)where the app's own style for posts differs from it, use my format"
         $script:Readme | Should -Match '(?is)a summary that says you read it is not the text'
+        $script:Readme | Should -Match 'Read it in full before your first reply in every conversation'
+        $script:Readme | Should -Match 'Before each message, check that you can see the text of the file''s "## Reporting" section'
+        $script:Readme | Should -Match 'use curl, because a web tool may return only a summary'
+        $script:Readme | Should -Match 'If you cannot read it all, say so in one line'
     }
 }
