@@ -183,7 +183,7 @@ Describe 'Split-GlobalRules.ps1' {
 
     It 'splits only at level-2 headings outside code fences, and removes a part that is no longer needed' {
         $fence = '```'
-        $rules = "# Title`n`n## One`n`n$('a' * 6000)`n`n## Two`n`n$fence`n## not a heading`n$fence`n$('b' * 6000)`n"
+        $rules = "# Title`n`n## One`n`n$('a' * 6000)`n`n## Two`n`n$fence`n## not a heading`n$fence`n$('b' * 6000)`n`n## Reporting`n`nThe format.`n"
         Set-Content -LiteralPath (Join-Path $Root 'GLOBAL-INSTRUCTIONS.md') -Value $rules -NoNewline
         Set-Content -LiteralPath (Join-Path $Root '.claude-plugin/rules/GLOBAL-INSTRUCTIONS.part9.md') -Value 'stale'
         & $Splitter
@@ -197,6 +197,46 @@ Describe 'Split-GlobalRules.ps1' {
     It 'fails, and names the section, when one section alone is over the cap' {
         Set-Content -LiteralPath (Join-Path $Root 'GLOBAL-INSTRUCTIONS.md') -Value "# Title`n`n## Too long`n`n$('a' * 10000)`n" -NoNewline
         { & $Splitter } | Should -Throw '*## Too long*'
+    }
+
+    It 'writes the chat rules from the Reporting section alone (issue #714)' {
+        $rules = "# Title`n`n## One`n`nNot for a chat.`n`n## Reporting`n`nThe format.`n`n## Two`n`nNot for a chat either.`n"
+        Set-Content -LiteralPath (Join-Path $Root 'GLOBAL-INSTRUCTIONS.md') -Value $rules -NoNewline
+        & $Splitter
+        $chat = Get-Content -Raw -LiteralPath (Join-Path $Root 'CHAT-INSTRUCTIONS.md')
+        $chat | Should -Match '\A# IntelliSDLC\.ai -- Rules for a Chat\n'
+        $chat | Should -Match '(?s)\n## Reporting\n\nThe format\.\n\z'
+        $chat | Should -Not -Match 'Not for a chat'
+    }
+
+    It 'fails when the section that a chat needs is gone (issue #714)' {
+        Set-Content -LiteralPath (Join-Path $Root 'GLOBAL-INSTRUCTIONS.md') -Value "# Title`n`n## One`n`nText.`n" -NoNewline
+        { & $Splitter } | Should -Throw "*one '## Reporting' section*"
+    }
+}
+
+# A chat without a repository reads its rules from the web before its first
+# reply. The user does not want that to slow the reply, so the file it reads
+# holds one section, and stays under the size that a tool shows in one piece.
+Describe 'The short rules file for chats (issue #714)' {
+    BeforeAll {
+        $script:Chat = (Get-Content -Raw -LiteralPath (Join-Path $PluginDir '../CHAT-INSTRUCTIONS.md')) -replace "`r`n", "`n"
+    }
+
+    It 'holds the current Reporting section, word for word' {
+        $section = [regex]::Match((Get-ExpectedRules), '(?ms)^## Reporting\n.*?(?=^## )').Value.TrimEnd()
+        $section | Should -Not -BeNullOrEmpty
+        $Chat.EndsWith("`n$section`n") | Should -BeTrue -Because 'after an edit to GLOBAL-INSTRUCTIONS.md, run .claude-plugin/Split-GlobalRules.ps1 and commit CHAT-INSTRUCTIONS.md'
+    }
+
+    It 'stays small, so that reading it does not slow a reply' {
+        $Chat.Length | Should -BeLessThan 11000
+    }
+
+    It 'says when to read the full rules, and that a chat that hands work over does not' {
+        $Chat | Should -Match '(?s)https://raw\.githubusercontent\.com/IntelliTect-Samples/IntelliSDLC\.ai/deployed/GLOBAL-INSTRUCTIONS\.md'
+        $Chat | Should -Match '(?s)Read the full rules only before you do one of these yourself:\s+change a\s+repository, run a command or ask the user to run one, choose or use one of the\s+user''s computers, or file an issue'
+        $Chat | Should -Match '(?s)If you hand that work to a thread: the thread\s+reads them, and you do not'
     }
 }
 
