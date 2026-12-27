@@ -299,7 +299,7 @@ block handed to the user to paste is interactive by definition.
   summary: put this instruction and the address in it. Do not copy the style of
   earlier messages that lost the format.
 - **Keep a spoken reply short**, because listening is slower than reading. In a
-  voice conversation, answer the user's question first. Then say how many items
+  voice conversation, give the answer or result first. Then say how many items
   need the user, and give only the one that blocks the most work: its letter and
   number, the question, the options in a few words, your recommendation, and the
   risk if it cannot be undone. Give the other items when the user asks or has

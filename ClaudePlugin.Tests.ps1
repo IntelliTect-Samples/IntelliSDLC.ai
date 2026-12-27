@@ -237,7 +237,8 @@ Describe 'The short rules file for chats (issue #714)' {
     It 'says when to read the full rules, and that a chat that hands work over does not' {
         $Chat | Should -Match '(?s)https://raw\.githubusercontent\.com/IntelliTect-Samples/IntelliSDLC\.ai/deployed/GLOBAL-INSTRUCTIONS\.md'
         $Chat | Should -Match '(?s)full rules are long, so read them only before you do one of these yourself:\s+change a repository, finish a document or an analysis, run a command or ask the\s+user to run one, choose or use one of the user''s computers, or file an issue'
-        $Chat | Should -Match '(?s)says that a chat did not follow a rule: read them too'
+        $Chat | Should -Match '(?s)says that a chat did not follow a rule: read them too, because they say\s+how to request a change'
+        $Chat | Should -Match '(?s)A bold rule name\s+that is not here is in the full rules'
         $Chat | Should -Match '(?s)If you hand the work to a thread: the thread reads them,\s+and you do not'
     }
 }
