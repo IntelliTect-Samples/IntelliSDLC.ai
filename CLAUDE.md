@@ -553,7 +553,9 @@ fits.
 alone, without scrolling back, opening an issue, or searching. A re-listed item
 repeats its full explanation every time -- never "unchanged", "see above", or
 the number plus a terse label. Like the numbering, this binds every
-end-of-turn report, whatever its layout. A card or buttons do not replace the
+end-of-turn report, whatever its layout. A spoken reply is the exception:
+see **Keep a spoken reply short** in `GLOBAL-INSTRUCTIONS.md`.
+A card or buttons do not replace the
 item: the message still carries every part, also when the app asks for a short
 message. An item passed on from another agent or thread keeps every part too.
 See **Self-Contained Needs-You Items**.

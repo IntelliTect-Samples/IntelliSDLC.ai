@@ -993,7 +993,8 @@ of context, the options, the recommendation, the answer line. Complete comes
 first; within that, shorter is better.
 
 **Like the numbering, this binds every end-of-turn report**, whatever layout
-the harness imposes.
+the harness imposes. A spoken reply is the exception:
+see **Keep a spoken reply short** in `GLOBAL-INSTRUCTIONS.md`.
 
 Not self-contained -- the user has to go and look:
 

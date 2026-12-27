@@ -62,6 +62,11 @@ foreach ($section in $sections) {
     else { $parts.Add($section) }
 }
 
+$reporting = @($sections | Where-Object { $_ -match '\A## Reporting\n' })
+if ($reporting.Count -ne 1) {
+    throw "Expected one '## Reporting' section in GLOBAL-INSTRUCTIONS.md, found $($reporting.Count)."
+}
+
 New-Item -ItemType Directory -Path $target -Force | Out-Null
 Get-ChildItem -LiteralPath $target -Filter 'GLOBAL-INSTRUCTIONS.part*.md' | Remove-Item
 for ($i = 0; $i -lt $parts.Count; $i++) {
@@ -71,10 +76,6 @@ for ($i = 0; $i -lt $parts.Count; $i++) {
     Write-Output "$path ($($parts[$i].Length) characters)"
 }
 
-$reporting = @($sections | Where-Object { $_ -match '\A## Reporting\n' })
-if ($reporting.Count -ne 1) {
-    throw "Expected one '## Reporting' section in GLOBAL-INSTRUCTIONS.md, found $($reporting.Count)."
-}
 $chatHeader = @'
 # IntelliSDLC.ai -- Rules for a Chat
 
@@ -83,11 +84,14 @@ $chatHeader = @'
 This is the part of the shared rules that every reply needs. A bold rule name
 that is not here is in the full rules:
 <https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/GLOBAL-INSTRUCTIONS.md>.
-Read the full rules only before you do one of these yourself: change a
-repository, run a command or ask the user to run one, choose or use one of the
-user's computers, or file an issue. If you hand that work to a thread: the thread
-reads them, and you do not.
+The full rules are long, so read them only before you do one of these yourself:
+change a repository, finish a document or an analysis, run a command or ask the
+user to run one, choose or use one of the user's computers, or file an issue. If
+the user says that a chat did not follow a rule: read them too, because they say
+how to request a change. If you hand the work to a thread: the thread reads them,
+and you do not.
 '@ -replace "`r`n", "`n"
 $chatPath = Join-Path $PSScriptRoot '../CHAT-INSTRUCTIONS.md'
-[System.IO.File]::WriteAllText($chatPath, "$chatHeader`n`n$($reporting[0])`n", [System.Text.UTF8Encoding]::new($false))
-Write-Output "$chatPath ($($reporting[0].Length + $chatHeader.Length) characters)"
+$chat = "$chatHeader`n`n$($reporting[0])`n"
+[System.IO.File]::WriteAllText($chatPath, $chat, [System.Text.UTF8Encoding]::new($false))
+Write-Output "$chatPath ($($chat.Length) characters)"

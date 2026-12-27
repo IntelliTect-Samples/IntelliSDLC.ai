@@ -880,7 +880,7 @@ Describe 'The report format in project chats, long chats and voice (issue #712)'
 
     It 'wins over the style that an app has for posts, in a main chat too' {
         $script:Everywhere | Should -Match '(?is)also\s+where\s+the\s+app\s+has\s+its\s+own\s+style\s+for\s+posts'
-        $script:Everywhere | Should -Match '(?is)main\s+chat\s+that\s+passes\s+on\s+the\s+news\s+of\s+its\s+threads'
+        $script:Everywhere | Should -Match '(?is)main\s+chat\s+that\s+passes\s+on\s+its\s+threads''\s+news'
         $script:Everywhere | Should -Match '(?is)because\s+the\s+user\s+answers\s+items\s+by\s+number'
     }
 
@@ -896,13 +896,13 @@ Describe 'The report format in project chats, long chats and voice (issue #712)'
     }
 
     It 'has a chat read the rules again once after a summary, from the short file (issues #712, #714)' {
-        $script:LongChat | Should -Match '(?is)The\s+app\s+summarizes\s+a\s+long\s+chat,\s+and\s+the\s+text\s+of\s+these\s+rules\s+is\s+then\s+gone'
-        $script:LongChat | Should -Match '(?is)After\s+a\s+summary,\s+read\s+this\s+section\s+again\s+once,\s+before\s+your\s+next\s+report'
+        $script:LongChat | Should -Match '(?is)summarizes\s+a\s+long\s+chat,\s+it\s+can\s+drop\s+the\s+text\s+of\s+these\s+rules'
+        $script:LongChat | Should -Match '(?is)If\s+you\s+cannot\s+see\s+this\s+section\s+after\s+a\s+summary:\s+read\s+it\s+again\s+once,\s+before\s+your\s+next\s+report'
         $script:LongChat | Should -Match ([regex]::Escape($script:Address))
         $script:LongChat | Should -Match '(?is)If\s+that\s+fails:\s+say\s+so\s+in\s+one\s+line,\s+and\s+keep\s+the\s+letters\s+and\s+the\s+sections'
         $script:LongChat | Should -Match '(?is)summary\s+that\s+says\s+you\s+read\s+the\s+rules\s+is\s+not\s+the\s+text'
         $script:LongChat | Should -Match '(?is)If\s+you\s+write\s+such\s+a\s+summary:\s+put\s+this\s+instruction\s+and\s+the\s+address\s+in\s+it'
-        $script:LongChat | Should -Match '(?is)Do\s+not\s+copy\s+the\s+style\s+of\s+your\s+earlier\s+messages,\s+because\s+they\s+may\s+have\s+lost\s+the\s+format'
+        $script:LongChat | Should -Match '(?is)Do\s+not\s+copy\s+the\s+style\s+of\s+earlier\s+messages\s+that\s+lost\s+the\s+format'
     }
 
     It 'asks for no check before each report, because that would slow every reply (issue #714)' {
@@ -912,11 +912,17 @@ Describe 'The report format in project chats, long chats and voice (issue #712)'
 
     It 'keeps a spoken reply to the most urgent item, and lists every item in the next written report (issue #714)' {
         $script:Voice | Should -Match '(?is)because\s+listening\s+is\s+slower\s+than\s+reading'
-        $script:Voice | Should -Match '(?is)say\s+how\s+many\s+items\s+need\s+the\s+user'
-        $script:Voice | Should -Match '(?is)only\s+the\s+most\s+urgent\s+one:\s+its\s+letter\s+and\s+number,\s+the\s+question,\s+your\s+recommendation,\s+and\s+the\s+risk\s+if\s+it\s+cannot\s+be\s+undone'
-        $script:Voice | Should -Match '(?is)Give\s+the\s+rest\s+when\s+the\s+user\s+asks\s+or\s+has\s+answered'
+        $script:Voice | Should -Match '(?is)answer\s+the\s+user''s\s+question\s+first\.\s+Then\s+say\s+how\s+many\s+items\s+need\s+the\s+user'
+        $script:Voice | Should -Match '(?is)only\s+the\s+one\s+that\s+blocks\s+the\s+most\s+work:\s+its\s+letter\s+and\s+number,\s+the\s+question,\s+the\s+options\s+in\s+a\s+few\s+words,\s+your\s+recommendation,\s+and\s+the\s+risk\s+if\s+it\s+cannot\s+be\s+undone'
+        $script:Voice | Should -Match '(?is)Give\s+the\s+other\s+items\s+when\s+the\s+user\s+asks\s+or\s+has\s+answered'
         $script:Voice | Should -Match '(?is)Leave\s+out\s+the\s+Markdown'
-        $script:Voice | Should -Match '(?is)first\s+written\s+report\s+after\s+it,\s+list\s+every\s+open\s+`N`\s+item\s+in\s+full,\s+because\s+speech\s+leaves\s+no\s+list'
+        $script:Voice | Should -Match '(?is)next\s+written\s+report,\s+list\s+every\s+open\s+`N`\s+item\s+in\s+full,\s+because\s+speech\s+leaves\s+no\s+list'
+    }
+
+    It 'makes the spoken reply the one exception to the complete Needs-you item (issue #714)' {
+        Get-Bullet -Text $script:GlobalRep -LeadIn 'Every Needs-you item stands on its own' | Should -Match '(?is)applies\s+to\s+every\s+written\s+report'
+        $script:Standalone | Should -Match '(?is)A\s+spoken\s+reply\s+is\s+the\s+exception:\s+see\s+\*\*Keep\s+a\s+spoken\s+reply\s+short\*\*'
+        $script:ClaudeSec  | Should -Match '(?is)A\s+spoken\s+reply\s+is\s+the\s+exception:\s+see\s+\*\*Keep\s+a\s+spoken\s+reply\s+short\*\*'
     }
 
     It 'the README gives the one text for chat apps, which holds the address and says which style wins' {
@@ -924,6 +930,6 @@ Describe 'The report format in project chats, long chats and voice (issue #712)'
         $script:Readme | Should -Match "(?is)where the app's own style for posts differs from it, use my format"
         $script:Readme | Should -Match 'Read the file once before your first reply, and once more after the conversation was summarized, because a summary drops its text'
         $script:Readme | Should -Match 'Use curl if you have a shell, because a web tool may return only a summary'
-        $script:Readme | Should -Match 'If you cannot read it, say so in one line'
+        $script:Readme | Should -Match 'If you cannot read its text, say so in one line'
     }
 }

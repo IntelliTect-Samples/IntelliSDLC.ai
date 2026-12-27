@@ -211,13 +211,14 @@ Describe 'Split-GlobalRules.ps1' {
 
     It 'fails when the section that a chat needs is gone (issue #714)' {
         Set-Content -LiteralPath (Join-Path $Root 'GLOBAL-INSTRUCTIONS.md') -Value "# Title`n`n## One`n`nText.`n" -NoNewline
+        Set-Content -LiteralPath (Join-Path $Root '.claude-plugin/rules/GLOBAL-INSTRUCTIONS.part9.md') -Value 'earlier'
         { & $Splitter } | Should -Throw "*one '## Reporting' section*"
+        Join-Path $Root '.claude-plugin/rules/GLOBAL-INSTRUCTIONS.part9.md' | Should -Exist -Because 'a failed run leaves the earlier parts alone'
     }
 }
 
 # A chat without a repository reads its rules from the web before its first
-# reply. The user does not want that to slow the reply, so the file it reads
-# holds one section, and stays under the size that a tool shows in one piece.
+# reply. That must not slow the reply, so the file it reads holds one section.
 Describe 'The short rules file for chats (issue #714)' {
     BeforeAll {
         $script:Chat = (Get-Content -Raw -LiteralPath (Join-Path $PluginDir '../CHAT-INSTRUCTIONS.md')) -replace "`r`n", "`n"
@@ -235,8 +236,9 @@ Describe 'The short rules file for chats (issue #714)' {
 
     It 'says when to read the full rules, and that a chat that hands work over does not' {
         $Chat | Should -Match '(?s)https://raw\.githubusercontent\.com/IntelliTect-Samples/IntelliSDLC\.ai/deployed/GLOBAL-INSTRUCTIONS\.md'
-        $Chat | Should -Match '(?s)Read the full rules only before you do one of these yourself:\s+change a\s+repository, run a command or ask the user to run one, choose or use one of the\s+user''s computers, or file an issue'
-        $Chat | Should -Match '(?s)If you hand that work to a thread: the thread\s+reads them, and you do not'
+        $Chat | Should -Match '(?s)full rules are long, so read them only before you do one of these yourself:\s+change a repository, finish a document or an analysis, run a command or ask the\s+user to run one, choose or use one of the user''s computers, or file an issue'
+        $Chat | Should -Match '(?s)says that a chat did not follow a rule: read them too'
+        $Chat | Should -Match '(?s)If you hand the work to a thread: the thread reads them,\s+and you do not'
     }
 }
 
