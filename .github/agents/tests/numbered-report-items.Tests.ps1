@@ -907,9 +907,9 @@ Describe 'The report format in project chats, long chats and voice (issue #712)'
     }
 
     It 'covers a voice conversation and the first written report after it' {
-        $script:Voice | Should -Match '(?is)speak\s+the\s+items\s+without\s+Markdown\*\*,\s+because\s+the\s+user\s+still\s+answers\s+by\s+number'
+        $script:Voice | Should -Match '(?is)say\s+each\s+item''s\s+letter\s+and\s+number,\s+and\s+leave\s+out\s+the\s+Markdown\*\*,\s+because\s+the\s+user\s+still\s+answers\s+by\s+number'
         $script:Voice | Should -Match '(?is)Say\s+every\s+part\s+of\s+an\s+`N`\s+item\s+in\s+plain\s+sentences'
-        $script:Voice | Should -Match '(?is)first\s+written\s+report\s+after\s+it,\s+list\s+every\s+open\s+`N`\s+item\s+in\s+the\s+written\s+format'
+        $script:Voice | Should -Match '(?is)first\s+written\s+report\s+after\s+it,\s+list\s+every\s+open\s+`N`\s+item\s+in\s+the\s+written\s+format,\s+because\s+speech\s+leaves\s+no\s+list'
     }
 
     It 'the README gives the one line for chat apps, which holds the address and says which style wins' {

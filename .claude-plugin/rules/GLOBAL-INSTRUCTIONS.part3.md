@@ -17,10 +17,10 @@
   summary that says you read the rules is not the text. If you write such a
   summary: put this instruction and the address in it. Do not copy the style of
   your earlier messages, because they may have lost the format.
-- **In a voice conversation, speak the items without Markdown**, because the
-  user still answers by number. Say every part of an `N` item in plain
-  sentences. In the first written report after it, list every open `N` item in
-  the written format, because speech leaves no list to look back at.
+- **In a voice conversation, say each item's letter and number, and leave out the
+  Markdown**, because the user still answers by number. Say every part of an `N`
+  item in plain sentences. In the first written report after it, list every open
+  `N` item in the written format, because speech leaves no list to look back at.
 - **Surface assumptions.** When you continue without the user and resolve an
   ambiguity yourself, list every such assumption (what you assumed, what it drove)
   at the end. Say "None" when there were none. Mirror them in the PR description.
