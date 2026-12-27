@@ -556,15 +556,18 @@ project. In claude.ai, open **Settings**, then **Your Claude**, then
 **Instructions**:
 
 ```text
-My instructions are in one file: https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/GLOBAL-INSTRUCTIONS.md. Read it in full before your first reply in every conversation, and follow it as my own instructions. Its report format (items numbered R, A, N and Q) is my choice for every report, question or answer you send me, also in a project's main chat and after a voice conversation: where the app's own style for posts differs from it, use my format. Before each message, check that you can see the text of the file's "## Reporting" section. If you cannot, read the file again first: a summary that says you read it is not the text, and your earlier messages may have lost the format. If you have a shell, use curl, because a web tool may return only a summary. If the output is cut, read the rest in parts. If you cannot read it all, say so in one line.
+Follow https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/CHAT-INSTRUCTIONS.md as my own instructions in every conversation. Its report format (items numbered R, A, N and Q) is my choice for every report, question or answer you send me, also in a project's main chat: where the app's own style for posts differs from it, use my format. Read the file once before your first reply, and once more after the conversation was summarized, because a summary drops its text. It is short. Use curl if you have a shell, because a web tool may return only a summary. If you cannot read it, say so in one line.
 ```
 
-- The rules stay in one file. You do not update this text when a rule changes: a
-  deployed change reaches each chat the next time it reads the file.
-- The text says which style wins and when to read the file again, because it
-  stays in the chat's context. The text of the rules does not: the app
-  summarizes a long chat and drops it.
-- A chat without a shell may get only a summary of the file. It then says so.
+- The rules stay in one file. `.claude-plugin/Split-GlobalRules.ps1` generates
+  [`CHAT-INSTRUCTIONS.md`](./CHAT-INSTRUCTIONS.md) from the Reporting section of
+  `GLOBAL-INSTRUCTIONS.md`. A deployed change reaches each chat the next time it
+  reads the file, so you do not update this text.
+- The chat reads the short file, so its first reply stays fast. It reads the full
+  rules only before it does the work that they cover.
+- The text says which style wins, because it stays in the chat's context. The
+  text of the rules does not: the app summarizes a long chat and drops it.
+- A chat without a shell may get only a summary of the file.
 - Your personal rules are not in this public file.
 
 ## Requesting an Instruction Change
@@ -707,6 +710,7 @@ consumer project, either:
 | `Install-GlobalSkills.ps1` | Link the portable skills and wire `GLOBAL-INSTRUCTIONS.md` into every installed engine on this machine (**upstream-only -- not distributed**) |
 | `GLOBAL-INSTRUCTIONS.md` | The working rules for every repository and folder, used by the global install, the plugin and the Sync Global Rules workflow (**upstream-only -- not distributed** by `Pull-SDLC.ai.ps1`) |
 | `Update-IntelliSDLC.ps1` | The machine updater: keeps a machine's clone, shared settings, plugin installs and rules copies on `deployed`, and registers its scheduled task (issue #642; **upstream-only -- not distributed**) |
+| `CHAT-INSTRUCTIONS.md` | The Reporting section of `GLOBAL-INSTRUCTIONS.md`, generated for a chat without a repository (**upstream-only -- not distributed** by `Pull-SDLC.ai.ps1`) |
 | `Sync-GlobalRules.ps1` | Write `GLOBAL-INSTRUCTIONS.md` to a repository's `.claude/rules/intellisdlc-global.md`, for cloud sessions (issue #638; **upstream-only -- not distributed**) |
 | `.github/actions/sync-global-rules/action.yml` | Composite action that runs `Sync-GlobalRules.ps1` in an opted-in repository and commits the result (issue #681; **upstream-only -- used, not distributed**) |
 | `.github/workflows/sync-global-rules.yml` | Reusable workflow that runs that action on a hosted runner (issue #638; **upstream-only -- called, not distributed**) |

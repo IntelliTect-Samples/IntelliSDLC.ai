@@ -873,9 +873,9 @@ Describe 'The report format in project chats, long chats and voice (issue #712)'
     BeforeAll {
         $script:Everywhere = Get-Bullet -Text $script:GlobalRep -LeadIn 'Use the report format of this section in every end-of-turn report'
         $script:LongChat   = Get-Bullet -Text $script:GlobalRep -LeadIn 'Keep the format in a long chat'
-        $script:Voice      = Get-Bullet -Text $script:GlobalRep -LeadIn 'In a voice conversation'
+        $script:Voice      = Get-Bullet -Text $script:GlobalRep -LeadIn 'Keep a spoken reply short'
         $script:Readme     = Get-Section -Path (Join-Path $script:RepoRoot 'README.md') -HeadingPattern 'Chats Without a Repository'
-        $script:Address    = 'https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/GLOBAL-INSTRUCTIONS.md'
+        $script:Address    = 'https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/CHAT-INSTRUCTIONS.md'
     }
 
     It 'wins over the style that an app has for posts, in a main chat too' {
@@ -895,30 +895,35 @@ Describe 'The report format in project chats, long chats and voice (issue #712)'
         $script:Everywhere | Should -Match '(?is)plain\s+1,\s+2,\s+3\s+list\s+does\s+not\s+replace\s+the\s+letters'
     }
 
-    It 'has a long chat check for the text itself, and read it again' {
-        $script:LongChat | Should -Match '(?is)Before\s+each\s+report,\s+check\s+that\s+you\s+can\s+see\s+the\s+text\s+of\s+this\s+section'
-        $script:LongChat | Should -Match '(?is)If\s+you\s+cannot:\s+read\s+the\s+rules\s+again\s+first'
+    It 'has a chat read the rules again once after a summary, from the short file (issues #712, #714)' {
+        $script:LongChat | Should -Match '(?is)The\s+app\s+summarizes\s+a\s+long\s+chat,\s+and\s+the\s+text\s+of\s+these\s+rules\s+is\s+then\s+gone'
+        $script:LongChat | Should -Match '(?is)After\s+a\s+summary,\s+read\s+this\s+section\s+again\s+once,\s+before\s+your\s+next\s+report'
         $script:LongChat | Should -Match ([regex]::Escape($script:Address))
+        $script:LongChat | Should -Match '(?is)If\s+that\s+fails:\s+say\s+so\s+in\s+one\s+line,\s+and\s+keep\s+the\s+letters\s+and\s+the\s+sections'
         $script:LongChat | Should -Match '(?is)summary\s+that\s+says\s+you\s+read\s+the\s+rules\s+is\s+not\s+the\s+text'
         $script:LongChat | Should -Match '(?is)If\s+you\s+write\s+such\s+a\s+summary:\s+put\s+this\s+instruction\s+and\s+the\s+address\s+in\s+it'
-        $script:LongChat | Should -Match '(?is)The\s+app\s+summarizes\s+a\s+long\s+chat,\s+and\s+the\s+text\s+of\s+these\s+rules\s+is\s+then\s+gone'
-        $script:LongChat | Should -Match '(?is)If\s+that\s+fails:\s+say\s+so\s+in\s+one\s+line,\s+and\s+keep\s+the\s+letters\s+and\s+the\s+sections'
         $script:LongChat | Should -Match '(?is)Do\s+not\s+copy\s+the\s+style\s+of\s+your\s+earlier\s+messages,\s+because\s+they\s+may\s+have\s+lost\s+the\s+format'
     }
 
-    It 'covers a voice conversation and the first written report after it' {
-        $script:Voice | Should -Match '(?is)say\s+each\s+item''s\s+letter\s+and\s+number,\s+and\s+leave\s+out\s+the\s+Markdown\*\*,\s+because\s+the\s+user\s+still\s+answers\s+by\s+number'
-        $script:Voice | Should -Match '(?is)Say\s+every\s+part\s+of\s+an\s+`N`\s+item\s+in\s+plain\s+sentences'
-        $script:Voice | Should -Match '(?is)first\s+written\s+report\s+after\s+it,\s+list\s+every\s+open\s+`N`\s+item\s+in\s+the\s+written\s+format,\s+because\s+speech\s+leaves\s+no\s+list'
+    It 'asks for no check before each report, because that would slow every reply (issue #714)' {
+        $script:GlobalRep | Should -Not -Match '(?is)Before\s+each\s+(report|message),\s+check'
+        $script:Readme    | Should -Not -Match '(?is)Before\s+each\s+(report|message),\s+check'
     }
 
-    It 'the README gives the one line for chat apps, which holds the address and says which style wins' {
+    It 'keeps a spoken reply to the most urgent item, and lists every item in the next written report (issue #714)' {
+        $script:Voice | Should -Match '(?is)because\s+listening\s+is\s+slower\s+than\s+reading'
+        $script:Voice | Should -Match '(?is)say\s+how\s+many\s+items\s+need\s+the\s+user'
+        $script:Voice | Should -Match '(?is)only\s+the\s+most\s+urgent\s+one:\s+its\s+letter\s+and\s+number,\s+the\s+question,\s+your\s+recommendation,\s+and\s+the\s+risk\s+if\s+it\s+cannot\s+be\s+undone'
+        $script:Voice | Should -Match '(?is)Give\s+the\s+rest\s+when\s+the\s+user\s+asks\s+or\s+has\s+answered'
+        $script:Voice | Should -Match '(?is)Leave\s+out\s+the\s+Markdown'
+        $script:Voice | Should -Match '(?is)first\s+written\s+report\s+after\s+it,\s+list\s+every\s+open\s+`N`\s+item\s+in\s+full,\s+because\s+speech\s+leaves\s+no\s+list'
+    }
+
+    It 'the README gives the one text for chat apps, which holds the address and says which style wins' {
         $script:Readme | Should -Match ([regex]::Escape($script:Address))
         $script:Readme | Should -Match "(?is)where the app's own style for posts differs from it, use my format"
-        $script:Readme | Should -Match '(?is)a summary that says you read it is not the text'
-        $script:Readme | Should -Match 'Read it in full before your first reply in every conversation'
-        $script:Readme | Should -Match 'Before each message, check that you can see the text of the file''s "## Reporting" section'
-        $script:Readme | Should -Match 'use curl, because a web tool may return only a summary'
-        $script:Readme | Should -Match 'If you cannot read it all, say so in one line'
+        $script:Readme | Should -Match 'Read the file once before your first reply, and once more after the conversation was summarized, because a summary drops its text'
+        $script:Readme | Should -Match 'Use curl if you have a shell, because a web tool may return only a summary'
+        $script:Readme | Should -Match 'If you cannot read it, say so in one line'
     }
 }

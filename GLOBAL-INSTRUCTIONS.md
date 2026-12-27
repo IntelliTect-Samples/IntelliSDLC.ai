@@ -291,17 +291,19 @@ block handed to the user to paste is interactive by definition.
   or still running under Results as `R` items, and what waits for the user under
   Needs you as `N` items. A plain 1, 2, 3 list does not replace the letters.
 - **Keep the format in a long chat.** The app summarizes a long chat, and the
-  text of these rules is then gone. Before each report, check that you can see
-  the text of this section. If you cannot: read the rules again first, at
-  <https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/GLOBAL-INSTRUCTIONS.md>.
+  text of these rules is then gone. After a summary, read this section again
+  once, before your next report, at
+  <https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/CHAT-INSTRUCTIONS.md>.
   If that fails: say so in one line, and keep the letters and the sections. A
   summary that says you read the rules is not the text. If you write such a
   summary: put this instruction and the address in it. Do not copy the style of
   your earlier messages, because they may have lost the format.
-- **In a voice conversation, say each item's letter and number, and leave out the
-  Markdown**, because the user still answers by number. Say every part of an `N`
-  item in plain sentences. In the first written report after it, list every open
-  `N` item in the written format, because speech leaves no list to look back at.
+- **Keep a spoken reply short**, because listening is slower than reading. In a
+  voice conversation, say how many items need the user. Then say only the most
+  urgent one: its letter and number, the question, your recommendation, and the
+  risk if it cannot be undone. Give the rest when the user asks or has answered.
+  Leave out the Markdown. In the first written report after it, list every open
+  `N` item in full, because speech leaves no list.
 - **Surface assumptions.** When you continue without the user and resolve an
   ambiguity yourself, list every such assumption (what you assumed, what it drove)
   at the end. Say "None" when there were none. Mirror them in the PR description.
@@ -314,7 +316,7 @@ block handed to the user to paste is interactive by definition.
   there once. An item withdrawn without an answer moves there too, with the
   reason. Omit the section when no item was answered or withdrawn. Keep **Needs you**
   for open items only. `R`, `A` and `Q` restart in
-  each report. This applies to every end-of-turn report, whatever its layout.
+  each report.
   A chat or thread message that reports work, asks the user for something, or
   answers their question is an end-of-turn report, however short, because the
   user answers its items by number too. Leave out an empty section, except
@@ -346,8 +348,8 @@ block handed to the user to paste is interactive by definition.
   every `Q` item, as if the user has not read Results, Assumptions or Closed:
   never point to them, and restate any fact from them that the item needs. A
   re-listed item repeats its full explanation every time -- never "unchanged" or
-  "see above". Short, but complete. This too applies to every end-of-turn
-  report. Give, in plain words:
+  "see above". Short, but complete. This applies to every written report. Give,
+  in plain words:
   - what the thing is, what it is for and how it stands today, with exact names
     (a number, issue/PR reference or label is not context; a link never replaces
     the explanation);
