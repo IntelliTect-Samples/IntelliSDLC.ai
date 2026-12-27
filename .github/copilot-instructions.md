@@ -950,8 +950,9 @@ Each item carries:
 1. **What is being decided, and why it needs the user**, in plain words: what
    the thing is, what it is for and how it stands today, with exact names; why
    the decision came up; and why the session cannot settle it alone.
-2. **The options**, each with what it does or what it changes, what it can cost
-   or break, and whether it can be undone. For an action the user must take
+2. **The options**, numbered **1**, **2** and so on, so that the user can answer
+   by number, each with what it does or what it changes, what it can cost or
+   break, and whether it can be undone. For an action the user must take
    themselves, the exact command or steps.
 3. **The recommendation and why**, when there is one.
 4. **What the answer unblocks, and how to answer** -- e.g. "reply `N3: 2`"; or,
@@ -962,10 +963,11 @@ Each item carries:
 of a card are too short for the facts, so an item split between a card and a
 message loses them. If the app asks for a short message, or asks you not to
 repeat a card: shorten the other sections, and keep every part of the item. If
-you pass on an item from another agent or thread: send every part, not a
-summary, because the user may read only your message. If a part is missing from
-an item you write or pass on: look it up, or ask the agent that knows, before
-you send it. If you cannot get it: say in the item what is unknown.
+you pass on an item from another agent or thread: send every part, with the same
+option numbers, not a summary, because the user may read only your message. If a
+part is missing from an item you write or pass on: look it up, or ask the agent
+that knows, before you send it. If you cannot get it: say in the item what is
+unknown.
 
 **Write each Needs-you and Questions item as if the user has not read Results,
 Assumptions or Closed.** The user reads a report from the bottom up and often

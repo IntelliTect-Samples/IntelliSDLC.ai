@@ -74,30 +74,31 @@
     (a number, issue/PR reference or label is not context; a link never replaces
     the explanation);
   - what is being decided, why it came up and why it needs the user;
-  - the options and what each does, what each can cost or break, and whether it
-    can be undone, with the exact command for anything they must run;
+  - the options, numbered **1**, **2** and so on: what each does, what it can cost
+    or break, and whether it can be undone, with the exact command for anything
+    they must run;
   - your recommendation and why;
   - what the answer unblocks and how to answer ("reply N3: 2", or its buttons --
     see **Offer each Needs-you decision as buttons**).
-- **Put the whole Needs-you item in the message, also beside a card or buttons.**
-  The fields of a card are too short for the facts, so an item split between a
-  card and a message loses them. If the app asks for a short message, or asks
-  you not to repeat a card: shorten the other sections, and keep every part of
+- **Put the whole Needs-you item in the message, also beside a card or
+  buttons.** The fields of a card are too short for the facts, so an item split
+  between a card and a message loses them. If the app asks for a short message,
+  or not to repeat a card: shorten the other sections, and keep every part of
   the item. If you pass on an item from another agent or thread: send every
-  part, not a summary, because the user may read only your message. If a part is
-  missing from an item you write or pass on: look it up, or ask the agent that
-  knows, before you send it. If you cannot get it: say in the item what is
-  unknown. If an item you pass on asks the user to paste a command: check first
-  whether you or another agent can run it, as **Run a command yourself** says.
-  Pass on the paste only when one of the cases there applies.
+  part, with the same option numbers, not a summary, because the user may read
+  only your message. If a part is missing from an item you write or pass on:
+  look it up, or ask the agent that knows, before you send it. If you cannot get
+  it: say in the item what is unknown. If an item you pass on asks the user to
+  paste a command: check first whether you or another agent can run it, as **Run
+  a command yourself** says. Pass on the paste only when one of the cases there
+  applies.
 - **Keep one topic in one item.** When a result or an assumption leads to
-  something the user must decide or do, write it once, as the `N` item, with
-  the facts behind it, and leave out the separate `R` or `A` item, because a
-  topic split between two sections makes the user search for its other half.
-  Make an assumption an `N` item when later work depends on the user's answer;
-  otherwise it stays an `A` item. An assumption stated in an `N` item counts as
-  listed: when no other is left, Assumptions says "None beyond N2", with that
-  item's number. The PR description still mirrors it.
+  something the user must decide or do, write it once, as the `N` item, with the
+  facts behind it, and leave out the separate `R` or `A` item, because a split
+  topic makes the user search for its other half. Make an assumption an `N` item
+  when later work depends on the user's answer; otherwise it stays an `A` item.
+  An assumption stated in an `N` item counts as listed: when no other is left,
+  Assumptions says "None beyond N2", with that item's number.
 - **Offer each Needs-you decision as buttons** when a user is present and the
   harness has a tool that shows clickable choices (in Claude Code,
   `AskUserQuestion`). Not in an unattended run or a subagent: there, the text
