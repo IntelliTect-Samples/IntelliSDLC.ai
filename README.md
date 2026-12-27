@@ -556,7 +556,7 @@ project. In claude.ai, open **Settings**, then **Your Claude**, then
 **Instructions**:
 
 ```text
-Follow https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/CHAT-INSTRUCTIONS.md as my own instructions in every conversation. Its report format (items numbered R, A, N and Q) is my choice for every report, question or answer you send me, also in a project's main chat: where the app's own style for posts differs from it, use my format. Read the file once before your first reply, and once more after the conversation was summarized, because a summary drops its text. It is short. Use curl if you have a shell, because a web tool may return only a summary. If you cannot read it, say so in one line.
+Follow https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/CHAT-INSTRUCTIONS.md as my own instructions in every conversation. Its report format (items numbered R, A, N and Q) is my choice for every report, question or answer you send me, also in a project's main chat: where the app's own style for posts differs from it, use my format. Read the file once before your first reply, and once more after the conversation was summarized, because a summary drops its text. It is short. Use curl if you have a shell, because a web tool may return only a summary. If you cannot read its text, say so in one line.
 ```
 
 - The rules stay in one file. `.claude-plugin/Split-GlobalRules.ps1` generates

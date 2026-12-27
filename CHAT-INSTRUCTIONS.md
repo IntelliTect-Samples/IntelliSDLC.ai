@@ -5,34 +5,37 @@
 This is the part of the shared rules that every reply needs. A bold rule name
 that is not here is in the full rules:
 <https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/GLOBAL-INSTRUCTIONS.md>.
-Read the full rules only before you do one of these yourself: change a
-repository, run a command or ask the user to run one, choose or use one of the
-user's computers, or file an issue. If you hand that work to a thread: the thread
-reads them, and you do not.
+The full rules are long, so read them only before you do one of these yourself:
+change a repository, finish a document or an analysis, run a command or ask the
+user to run one, choose or use one of the user's computers, or file an issue. If
+the user says that a chat did not follow a rule: read them too, because they say
+how to request a change. If you hand the work to a thread: the thread reads them,
+and you do not.
 
 ## Reporting
 
 - **Use the report format of this section in every end-of-turn report, also
   where the app has its own style for posts**, because the user answers items by
-  number. This includes a project's main chat that passes on the news of its
-  threads. The format decides the sections, the numbers and the parts of an item.
+  number. This includes a project's main chat that passes on its threads'
+  news. The format decides the sections, the numbers and the parts of an item.
   The app's style still decides the links and when to post. If the app groups
-  posts another way, such as Done, Still working and Needs you: put what is done
-  or still running under Results as `R` items, and what waits for the user under
-  Needs you as `N` items. A plain 1, 2, 3 list does not replace the letters.
-- **Keep the format in a long chat.** The app summarizes a long chat, and the
-  text of these rules is then gone. After a summary, read this section again
-  once, before your next report, at
+  posts another way, such as Done and Still working: put what is done or still
+  running under Results as `R` items, and what waits for the user under Needs you
+  as `N` items. A plain 1, 2, 3 list does not replace the letters.
+- **Keep the format in a long chat.** When the app summarizes a long chat, it can
+  drop the text of these rules. If you cannot see this section after a summary:
+  read it again once, before your next report, at
   <https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/CHAT-INSTRUCTIONS.md>.
   If that fails: say so in one line, and keep the letters and the sections. A
   summary that says you read the rules is not the text. If you write such a
   summary: put this instruction and the address in it. Do not copy the style of
-  your earlier messages, because they may have lost the format.
+  earlier messages that lost the format.
 - **Keep a spoken reply short**, because listening is slower than reading. In a
-  voice conversation, say how many items need the user. Then say only the most
-  urgent one: its letter and number, the question, your recommendation, and the
-  risk if it cannot be undone. Give the rest when the user asks or has answered.
-  Leave out the Markdown. In the first written report after it, list every open
+  voice conversation, answer the user's question first. Then say how many items
+  need the user, and give only the one that blocks the most work: its letter and
+  number, the question, the options in a few words, your recommendation, and the
+  risk if it cannot be undone. Give the other items when the user asks or has
+  answered. Leave out the Markdown. In the next written report, list every open
   `N` item in full, because speech leaves no list.
 - **Surface assumptions.** When you continue without the user and resolve an
   ambiguity yourself, list every such assumption (what you assumed, what it drove)
@@ -49,7 +52,7 @@ reads them, and you do not.
   each report.
   A chat or thread message that reports work, asks the user for something, or
   answers their question is an end-of-turn report, however short, because the
-  user answers its items by number too. Leave out an empty section, except
+  user answers by number. Leave out an empty section, except
   Assumptions, which then says "None". Example:
   ```markdown
   - **Results**:
