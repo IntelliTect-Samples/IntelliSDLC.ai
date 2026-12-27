@@ -303,14 +303,16 @@ Describe 'Chat messages are reports, and one topic stays in one item (issue #656
         $script:OneTopic | Should -Match '(?is)result\s+or\s+an\s+assumption\s+leads\s+to\s+something\s+the\s+user\s+must\s+decide\s+or\s+do'
         $script:OneTopic | Should -Match '(?is)write\s+it\s+once,\s+as\s+the\s+`N`\s+item'
         $script:OneTopic | Should -Match '(?is)leave\s+out\s+the\s+separate\s+`R`\s+or\s+`A`\s+item'
-        $script:OneTopic | Should -Match '(?is)because\s+a\s+topic\s+split'
+        $script:OneTopic | Should -Match '(?is)because\s+a\s+(?:split\s+topic|topic\s+split)'
     }
 
     It '<_> says when an assumption is an N item, and what Assumptions then says' -ForEach @('global', 'canonical', 'CLAUDE.md') {
         $text = switch ($_) { 'global' { $script:OneTopic } 'canonical' { $script:Standalone } 'CLAUDE.md' { $script:ClaudeSec } }
         $text | Should -Match '(?is)assumption\s+an\s+`N`\s+item\s+when\s+later\s+work\s+depends\s+on\s+the\s+user''s\s+answer;\s+otherwise\s+it\s+stays\s+an\s+`A`\s+item'
         $text | Should -Match '(?is)counts\s+as\s+listed:\s+when\s+no\s+other\s+is\s+left,\s+Assumptions\s+says\s+"None\s+beyond\s+N2"'
-        $text | Should -Match '(?is)PR\s+description\s+still\s+mirrors\s+it'
+        # The global floor states this once, in its Surface assumptions bullet, which covers every assumption.
+        $mirror = if ($_ -eq 'global') { $script:GlobalRep } else { $text }
+        $mirror | Should -Match '(?is)PR\s+description\s+still\s+mirrors\s+it|list\s+every\s+such\s+assumption.*?Mirror\s+them\s+in\s+the\s+PR\s+description'
     }
 
     It 'the global floor drops an empty section, except Assumptions' {
@@ -416,7 +418,7 @@ Describe 'Every Needs-you item stands on its own (issue #604)' {
     }
 
     It 'lists the options, each with what it does, and the exact command for an action the user takes' {
-        $script:Carries | Should -Match '(?im)^2\.\s+\*\*The\s+options\*\*,\s+each\s+with\s+what\s+it\s+does'
+        $script:Carries | Should -Match '(?ism)^2\.\s+\*\*The\s+options\*\*,\s+numbered\s.*?\seach\s+with\s+what\s+it\s+does'
         $script:Carries | Should -Match '(?is)the\s+user\s+must\s+take\s+themselves,\s+the\s+exact\s+command\s+or\s+steps'
     }
 
@@ -492,7 +494,7 @@ Describe 'CLAUDE.md summarizes the self-contained rule (issue #604)' {
         $script:ClaudeNeeds | Should -Match '(?is)self-contained'
         $script:ClaudeNeeds | Should -Match '(?is)what\s+is\s+being\s+decided\s+and\s+why\s+it\s+needs\s+the\s+user'
         $script:ClaudeNeeds | Should -Match '(?is)is\s+not\s+context'
-        $script:ClaudeNeeds | Should -Match '(?is)the\s+options\s+and\s+what\s+each\s+does'
+        $script:ClaudeNeeds | Should -Match '(?is)the\s+options,\s+numbered[^:]+:\s+what\s+each\s+does'
         $script:ClaudeNeeds | Should -Match '(?is)exact\s+command'
         $script:ClaudeNeeds | Should -Match '(?is)the\s+recommendation\s+and\s+why'
         $script:ClaudeNeeds | Should -Match '(?is)what\s+the\s+answer\s+unblocks\s+and\s+how\s+to\s+answer'
@@ -524,7 +526,7 @@ Describe 'The global floor carries the self-contained rule (issue #604)' {
     It 'says what each item carries' {
         $script:GlobalNeeds | Should -Match '(?is)decide\s+from\s+the\s+item\s+alone'
         $script:GlobalNeeds | Should -Match '(?is)is\s+not\s+context'
-        $script:GlobalNeeds | Should -Match '(?is)the\s+options\s+and\s+what\s+each\s+does'
+        $script:GlobalNeeds | Should -Match '(?is)the\s+options,\s+numbered[^:]+:\s+what\s+each\s+does'
         $script:GlobalNeeds | Should -Match '(?is)exact\s+command'
         $script:GlobalNeeds | Should -Match '(?is)recommendation\s+and\s+why'
         $script:GlobalNeeds | Should -Match '(?is)what\s+the\s+answer\s+unblocks\s+and\s+how\s+to\s+answer'
@@ -917,6 +919,15 @@ Describe 'The report format in project chats, long chats and voice (issue #712)'
         $script:Voice | Should -Match '(?is)Give\s+the\s+other\s+items\s+when\s+the\s+user\s+asks\s+or\s+has\s+answered'
         $script:Voice | Should -Match '(?is)Leave\s+out\s+the\s+Markdown'
         $script:Voice | Should -Match '(?is)next\s+written\s+report,\s+list\s+every\s+open\s+`N`\s+item\s+in\s+full,\s+because\s+speech\s+leaves\s+no\s+list'
+    }
+
+    It 'numbers the options, and keeps the numbers when an item is passed on (issue #716)' {
+        $script:GlobalRep | Should -Match '(?is)the\s+options,\s+numbered\s+\*\*1\*\*,\s+\*\*2\*\*\s+and\s+so\s+on'
+        $script:GlobalRep | Should -Match '(?is)pass\s+on\s+an\s+item\s+from\s+another\s+agent\s+or\s+thread:\s+send\s+every\s+part,\s+with\s+the\s+same\s+option\s+numbers'
+        $script:Standalone | Should -Match '(?is)\*\*The\s+options\*\*,\s+numbered\s+\*\*1\*\*,\s+\*\*2\*\*\s+and\s+so\s+on'
+        $script:Standalone | Should -Match '(?is)send\s+every\s+part,\s+with\s+the\s+same\s+option\s+numbers'
+        $script:ClaudeSec | Should -Match '(?is)the\s+options,\s+numbered\s+`1`,\s+`2`\s+and\s+so\s+on'
+        $script:ClaudeSec | Should -Match '(?is)keeps\s+every\s+part\s+too,\s+with\s+the\s+same\s+option\s+numbers'
     }
 
     It 'makes the spoken reply the one exception to the complete Needs-you item (issue #714)' {
