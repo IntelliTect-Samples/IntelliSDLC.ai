@@ -506,8 +506,8 @@ autonomous assumptions.
   act on, each one self-contained: what is being decided and why it needs the
   user, in plain words (a number, issue/PR reference or label is not context,
   and a link never replaces the explanation); how the thing stands today, with
-  exact names; the options, numbered `1`, `2` and so on: what each does, what it
-  can cost or break, and whether it can be undone, with the exact command for
+  exact names; the options, numbered **1**, **2** and so on: what each does,
+  what it can cost or break, and whether it can be undone, with the exact command for
   anything the user must run; the recommendation and why; what the answer
   unblocks and how to answer (`N3: 2`, or a note that its buttons follow where
   the harness shows clickable choices). Omit when nothing needs the user.

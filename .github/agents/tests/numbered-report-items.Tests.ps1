@@ -307,11 +307,12 @@ Describe 'Chat messages are reports, and one topic stays in one item (issue #656
     }
 
     It '<_> says when an assumption is an N item, and what Assumptions then says' -ForEach @('global', 'canonical', 'CLAUDE.md') {
-        $text = switch ($_) { 'global' { $script:OneTopic } 'canonical' { $script:Standalone } 'CLAUDE.md' { $script:ClaudeSec } }
+        $source = $_ # switch overwrites $_
+        $text = switch ($source) { 'global' { $script:OneTopic } 'canonical' { $script:Standalone } 'CLAUDE.md' { $script:ClaudeSec } }
         $text | Should -Match '(?is)assumption\s+an\s+`N`\s+item\s+when\s+later\s+work\s+depends\s+on\s+the\s+user''s\s+answer;\s+otherwise\s+it\s+stays\s+an\s+`A`\s+item'
         $text | Should -Match '(?is)counts\s+as\s+listed:\s+when\s+no\s+other\s+is\s+left,\s+Assumptions\s+says\s+"None\s+beyond\s+N2"'
         # The global floor states this once, in its Surface assumptions bullet, which covers every assumption.
-        $mirror = if ($_ -eq 'global') { $script:GlobalRep } else { $text }
+        $mirror = if ($source -eq 'global') { $script:GlobalRep } else { $text }
         $mirror | Should -Match '(?is)PR\s+description\s+still\s+mirrors\s+it|list\s+every\s+such\s+assumption.*?Mirror\s+them\s+in\s+the\s+PR\s+description'
     }
 
@@ -924,9 +925,9 @@ Describe 'The report format in project chats, long chats and voice (issue #712)'
     It 'numbers the options, and keeps the numbers when an item is passed on (issue #716)' {
         $script:GlobalRep | Should -Match '(?is)the\s+options,\s+numbered\s+\*\*1\*\*,\s+\*\*2\*\*\s+and\s+so\s+on'
         $script:GlobalRep | Should -Match '(?is)pass\s+on\s+an\s+item\s+from\s+another\s+agent\s+or\s+thread:\s+send\s+every\s+part,\s+with\s+the\s+same\s+option\s+numbers'
-        $script:Standalone | Should -Match '(?is)\*\*The\s+options\*\*,\s+numbered\s+\*\*1\*\*,\s+\*\*2\*\*\s+and\s+so\s+on'
+        $script:Standalone | Should -Match '(?is)\*\*The\s+options\*\*,\s+numbered\s+\*\*1\*\*,\s+\*\*2\*\*\s+and\s+so\s+on,\s+so\s+that\s+the\s+user\s+can\s+answer\s+by\s+number'
         $script:Standalone | Should -Match '(?is)send\s+every\s+part,\s+with\s+the\s+same\s+option\s+numbers'
-        $script:ClaudeSec | Should -Match '(?is)the\s+options,\s+numbered\s+`1`,\s+`2`\s+and\s+so\s+on'
+        $script:ClaudeSec | Should -Match '(?is)the\s+options,\s+numbered\s+\*\*1\*\*,\s+\*\*2\*\*\s+and\s+so\s+on'
         $script:ClaudeSec | Should -Match '(?is)keeps\s+every\s+part\s+too,\s+with\s+the\s+same\s+option\s+numbers'
     }
 
