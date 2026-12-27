@@ -36,11 +36,11 @@ Describe '<_> keeps a Needs-you item whole (issue #674)' -ForEach $script:Files 
     }
 
     It 'keeps every part when the app asks for a short message or no repeat of the card' {
-        $script:Rule | Should -MatchExactly '\. If the app asks for a short message, or asks you not to repeat a card: shorten the other sections, and keep every part of the item\.'
+        $script:Rule | Should -MatchExactly '\. If the app asks for a short message, or (asks you )?not to repeat a card: shorten the other sections, and keep every part of the item\.'
     }
 
     It 'passes on an item from another agent in full' {
-        $script:Rule | Should -MatchExactly '\. If you pass on an item from another agent or thread: send every part, not a summary, because the user may read only your message\.'
+        $script:Rule | Should -MatchExactly '\. If you pass on an item from another agent or thread: send every part, with the same option numbers, not a summary, because the user may read only your message\.'
     }
 
     It 'fills a missing part before sending, and names one that cannot be found' {
@@ -54,7 +54,7 @@ Describe 'what an item carries includes the state, the risk and the way back (is
         $flat = Get-Flat 'GLOBAL-INSTRUCTIONS.md'
         $flat | Should -MatchExactly '- what the thing is, what it is for and how it stands today, with exact names'
         $flat | Should -MatchExactly '- what is being decided, why it came up and why it needs the user;'
-        $flat | Should -MatchExactly '- the options and what each does, what each can cost or break, and whether it can be undone, with the exact command'
+        $flat | Should -MatchExactly '- the options, numbered \*\*1\*\*, \*\*2\*\* and so on: what each does, what it can cost or break, and whether it can be undone, with the exact command'
     }
 
     It 'the canonical section' {
@@ -65,17 +65,17 @@ Describe 'what an item carries includes the state, the risk and the way back (is
 
     It 'the CLAUDE.md summary' {
         $flat = Get-Flat 'CLAUDE.md'
-        $flat | Should -MatchExactly 'how the thing stands today, with exact names; the options and what each does, what each can cost or break, and whether it can be undone, with the exact command'
-        $flat | Should -MatchExactly 'A card or buttons do not replace the item: the message still carries every part, also when the app asks for a short message\. An item passed on from another agent or thread keeps every part too\.'
+        $flat | Should -MatchExactly 'how the thing stands today, with exact names; the options, numbered \*\*1\*\*, \*\*2\*\* and so on: what each does, what it can cost or break, and whether it can be undone, with the exact command'
+        $flat | Should -MatchExactly 'A card or buttons do not replace the item: the message still carries every part, also when the app asks for a short message\. An item passed on from another agent or thread keeps every part too, with the same option numbers\.'
     }
 
     It 'the Needs you row of the summary format' {
-        Get-Flat '.github/copilot-instructions.md' | Should -MatchExactly 'the current state, the options with their risks and whether each can be undone, the recommendation, and how to answer\.'
+        Get-Flat '.github/copilot-instructions.md' | Should -MatchExactly 'the current state, the numbered options with their risks and whether each can be undone, the recommendation, and how to answer\.'
     }
 
     It 'the /wrap-up skill, which ships where these files may be absent' {
         $flat = Get-Flat '.claude/skills/wrap-up/SKILL.md'
-        $flat | Should -MatchExactly 'what it is, how it stands today and why it needs the owner, in plain words; the options, what each can cost or break, and whether it can be undone, with the exact command'
+        $flat | Should -MatchExactly 'what it is, how it stands today and why it needs the owner, in plain words; the numbered options, what each can cost or break, and whether it can be undone, with the exact command'
         $flat | Should -MatchExactly 'Write the whole item in the message, also when buttons or a card carry the choice\.'
     }
 }

@@ -659,7 +659,7 @@ Describe 'Needs-you items the skills write stand on their own' {
         $script:wrapNeeds | Should -Not -BeNullOrEmpty
         $script:wrapNeeds | Should -Match '(?is)stands\s+on\s+its\s+own'
         $script:wrapNeeds | Should -Match '(?is)why\s+it\s+needs\s+the\s+owner'
-        $script:wrapNeeds | Should -Match '(?is)the\s+options'
+        $script:wrapNeeds | Should -Match '(?is)the\s+(numbered\s+)?options'
         $script:wrapNeeds | Should -Match '(?is)exact\s+command'
         $script:wrapNeeds | Should -Match '(?is)recommendation'
         $script:wrapNeeds | Should -Match '(?is)how\s+to\s+answer'
