@@ -861,3 +861,58 @@ Describe 'Reports end with a Questions section, and Needs you stands alone (issu
         $needs | Should -Match '(?is)never\s+point\s+to\s+them'
     }
 }
+
+# #712: a project's main chat had read these rules, and still dropped the
+# format. First the app's own style for posts won, from the first reply of a
+# voice conversation on, because no rule said which one decides. Then the app
+# summarized the long chat, the text of the rules was gone, and the chat did
+# not read it again.
+Describe 'The report format in project chats, long chats and voice (issue #712)' {
+
+    BeforeAll {
+        $script:Everywhere = Get-Bullet -Text $script:GlobalRep -LeadIn 'Use this format in every message to the user'
+        $script:LongChat   = Get-Bullet -Text $script:GlobalRep -LeadIn 'Keep this format in a long chat'
+        $script:Voice      = Get-Bullet -Text $script:GlobalRep -LeadIn 'In a voice conversation'
+        $script:Readme     = Get-Section -Path (Join-Path $script:RepoRoot 'README.md') -HeadingPattern 'Chats Without a Repository'
+        $script:Address    = 'https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/GLOBAL-INSTRUCTIONS.md'
+    }
+
+    It 'wins over the style that an app has for posts, in a main chat too' {
+        $script:Everywhere | Should -Match '(?is)also\s+where\s+the\s+app\s+has\s+its\s+own\s+style\s+for\s+posts'
+        $script:Everywhere | Should -Match '(?is)main\s+chat\s+that\s+passes\s+on\s+the\s+news\s+of\s+its\s+threads'
+        $script:Everywhere | Should -Match '(?is)because\s+the\s+user\s+answers\s+items\s+by\s+number'
+    }
+
+    It 'says what the format decides and what the app still decides' {
+        $script:Everywhere | Should -Match '(?is)format\s+decides\s+the\s+sections,\s+the\s+numbers\s+and\s+the\s+parts\s+of\s+an\s+item'
+        $script:Everywhere | Should -Match "(?is)app's\s+style\s+still\s+decides\s+the\s+tone,\s+the\s+links\s+and\s+when\s+to\s+post"
+    }
+
+    It 'maps the groups of an app to the sections, and refuses a plain numbered list' {
+        $script:Everywhere | Should -Match '(?is)news\s+under\s+Results\s+as\s+`R`\s+items'
+        $script:Everywhere | Should -Match '(?is)waits\s+for\s+the\s+user\s+under\s+Needs\s+you\s+as\s+`N`\s+items'
+        $script:Everywhere | Should -Match '(?is)plain\s+1,\s+2,\s+3\s+list\s+does\s+not\s+replace\s+the\s+letters'
+        $script:Everywhere | Should -Match '(?is)only\s+acknowledges[^.]*needs\s+no\s+sections'
+    }
+
+    It 'has a long chat check for the text itself, and read it again' {
+        $script:LongChat | Should -Match '(?is)Before\s+each\s+message,\s+check\s+that\s+you\s+can\s+see\s+the\s+text\s+of\s+this\s+section'
+        $script:LongChat | Should -Match '(?is)If\s+you\s+cannot:\s+read\s+the\s+rules\s+again\s+first'
+        $script:LongChat | Should -Match ([regex]::Escape($script:Address))
+        $script:LongChat | Should -Match '(?is)summary\s+that\s+says\s+you\s+read\s+them\s+is\s+not\s+the\s+text'
+        $script:LongChat | Should -Match '(?is)If\s+you\s+write\s+such\s+a\s+summary:\s+say\s+in\s+it\s+to\s+read\s+the\s+rules\s+again,\s+with\s+that\s+address'
+        $script:LongChat | Should -Match '(?is)Do\s+not\s+copy\s+the\s+style\s+of\s+your\s+earlier\s+messages'
+    }
+
+    It 'covers a voice conversation and the first written message after it' {
+        $script:Voice | Should -Match '(?is)speak\s+the\s+items\s+and\s+leave\s+out\s+the\s+Markdown'
+        $script:Voice | Should -Match '(?is)number\s+and\s+every\s+part\s+of\s+a\s+Needs-you\s+item'
+        $script:Voice | Should -Match '(?is)first\s+written\s+message\s+after\s+it,\s+return\s+to\s+the\s+written\s+format\s+and\s+list\s+every\s+open\s+`N`\s+item'
+    }
+
+    It 'the README gives the one line for chat apps, which holds the address and says which style wins' {
+        $script:Readme | Should -Match ([regex]::Escape($script:Address))
+        $script:Readme | Should -Match "(?is)where the app's own style for posts differs from it, use my format"
+        $script:Readme | Should -Match '(?is)a summary that says you read it is not the text'
+    }
+}

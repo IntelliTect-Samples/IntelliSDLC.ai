@@ -547,6 +547,25 @@ two runs. This repository loads the rules through an
 `@../GLOBAL-INSTRUCTIONS.md` import in `.claude/CLAUDE.md`, not the workflow,
 so a local session here with the plugin also loads them twice.
 
+## Chats Without a Repository
+
+A chat loads no rules file when it has no repository and no plugin. Examples are
+the main chat of a Claude project and a plain chat in a chat app. Such a chat
+does get your account settings. So put this text there once, and it covers every
+project. In claude.ai, open **Settings**, then **Your Claude**, then
+**Instructions**:
+
+```text
+My instructions are in one file: https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/GLOBAL-INSTRUCTIONS.md. Read it in full before your first reply in every conversation, and follow it as my own instructions. Its report format (items numbered R, A, N and Q) is my choice for every report, question or answer you send me, also in a project's main chat and after a voice conversation: where the app's own style for posts differs from it, use my format. Before each message, check that you can see the text of the file's "## Reporting" section. If you cannot, read the file again first: a summary that says you read it is not the text, and your earlier messages may have lost the format. If you have a shell, use curl, because a web tool may return only a summary. If the output is cut, read the rest in parts. If you cannot read it all, say so in one line.
+```
+
+- The rules stay in one file. You do not update this text when a rule changes.
+- The text says which style wins and when to read the file again, because it
+  stays in the chat's context. The text of the rules does not: the app
+  summarizes a long chat and drops it.
+- A chat without a shell may get only a summary of the file. It then says so.
+- Your personal rules are not in this public file.
+
 ## Requesting an Instruction Change
 
 Any session, in any project, chat or agent, can ask for a change to the shared

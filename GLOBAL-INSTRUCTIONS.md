@@ -282,6 +282,27 @@ block handed to the user to paste is interactive by definition.
 
 ## Reporting
 
+- **Use this format in every message to the user, also where the app has its own
+  style for posts**, because the user answers items by number. This includes a
+  project's main chat that passes on the news of its threads. This format
+  decides the sections, the numbers and the parts of an item. The app's style
+  still decides the tone, the links and when to post. If the app groups posts
+  another way, such as Done, Still working and Needs you: put the news under
+  Results as `R` items, and what waits for the user under Needs you as `N`
+  items. A plain 1, 2, 3 list does not replace the letters. A message that only
+  acknowledges, such as "On it", needs no sections.
+- **Keep this format in a long chat.** The app summarizes a long chat, and the
+  text of these rules is then gone. Before each message, check that you can see
+  the text of this section. If you cannot: read the rules again first, from
+  where you got them or from
+  <https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/GLOBAL-INSTRUCTIONS.md>.
+  A summary that says you read them is not the text. If you write such a
+  summary: say in it to read the rules again, with that address. Do not copy the
+  style of your earlier messages, because they may have lost the format.
+- **In a voice conversation, speak the items and leave out the Markdown.** Say
+  the number and every part of a Needs-you item in plain sentences. In the first
+  written message after it, return to the written format and list every open `N`
+  item.
 - **Surface assumptions.** When you continue without the user and resolve an
   ambiguity yourself, list every such assumption (what you assumed, what it drove)
   at the end. Say "None" when there were none. Mirror them in the PR description.

@@ -1,6 +1,27 @@
 <!-- IntelliSDLC.ai global rules, part 3 of 6. Every part applies in every repository and folder. -->
 ## Reporting
 
+- **Use this format in every message to the user, also where the app has its own
+  style for posts**, because the user answers items by number. This includes a
+  project's main chat that passes on the news of its threads. This format
+  decides the sections, the numbers and the parts of an item. The app's style
+  still decides the tone, the links and when to post. If the app groups posts
+  another way, such as Done, Still working and Needs you: put the news under
+  Results as `R` items, and what waits for the user under Needs you as `N`
+  items. A plain 1, 2, 3 list does not replace the letters. A message that only
+  acknowledges, such as "On it", needs no sections.
+- **Keep this format in a long chat.** The app summarizes a long chat, and the
+  text of these rules is then gone. Before each message, check that you can see
+  the text of this section. If you cannot: read the rules again first, from
+  where you got them or from
+  <https://raw.githubusercontent.com/IntelliTect-Samples/IntelliSDLC.ai/deployed/GLOBAL-INSTRUCTIONS.md>.
+  A summary that says you read them is not the text. If you write such a
+  summary: say in it to read the rules again, with that address. Do not copy the
+  style of your earlier messages, because they may have lost the format.
+- **In a voice conversation, speak the items and leave out the Markdown.** Say
+  the number and every part of a Needs-you item in plain sentences. In the first
+  written message after it, return to the written format and list every open `N`
+  item.
 - **Surface assumptions.** When you continue without the user and resolve an
   ambiguity yourself, list every such assumption (what you assumed, what it drove)
   at the end. Say "None" when there were none. Mirror them in the PR description.
@@ -113,24 +134,3 @@
   recommendation in every Needs-you item, stay. Do not apply it to code,
   commands or quoted output. Do not apply it to text a person publishes or
   sends as their own: that text keeps the person's own style.
-
-## Filing an Issue
-
-**Search the existing issues before you file one or suggest one**, because a
-duplicate splits the discussion and wastes the user's time. This covers every
-repository and every kind of issue.
-
-- Search open and closed issues, with at least two wordings: one for the subject
-  and one for the symptom. On GitHub, use
-  `gh api -X GET search/issues -f q='repo:<owner>/<repo> is:issue <words>'`. If
-  the session cannot reach that repository: use a web search.
-- If an open issue covers it: use that issue, and add only what is new. In a
-  repository the user does not own or maintain: ask before you comment there, or
-  give the user the link and the text to add.
-- If only a closed issue covers it: read why it was closed. File or suggest a
-  new issue only when that reason no longer holds, or when the user asked for
-  the work, and link the closed one. Otherwise, give the user the link and the
-  reason.
-- If no issue covers it: file or suggest the issue, as you intended.
-- If you cannot search: say so when you file or suggest the issue.
-- Report what the search found, with links, so that the user need not repeat it.
