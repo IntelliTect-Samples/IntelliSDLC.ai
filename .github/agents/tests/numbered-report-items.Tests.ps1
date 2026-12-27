@@ -912,7 +912,7 @@ Describe 'The report format in project chats, long chats and voice (issue #712)'
 
     It 'keeps a spoken reply to the most urgent item, and lists every item in the next written report (issue #714)' {
         $script:Voice | Should -Match '(?is)because\s+listening\s+is\s+slower\s+than\s+reading'
-        $script:Voice | Should -Match '(?is)answer\s+the\s+user''s\s+question\s+first\.\s+Then\s+say\s+how\s+many\s+items\s+need\s+the\s+user'
+        $script:Voice | Should -Match '(?is)In\s+a\s+voice\s+conversation,\s+give\s+the\s+answer\s+or\s+result\s+first\.\s+Then\s+say\s+how\s+many\s+items\s+need\s+the\s+user'
         $script:Voice | Should -Match '(?is)only\s+the\s+one\s+that\s+blocks\s+the\s+most\s+work:\s+its\s+letter\s+and\s+number,\s+the\s+question,\s+the\s+options\s+in\s+a\s+few\s+words,\s+your\s+recommendation,\s+and\s+the\s+risk\s+if\s+it\s+cannot\s+be\s+undone'
         $script:Voice | Should -Match '(?is)Give\s+the\s+other\s+items\s+when\s+the\s+user\s+asks\s+or\s+has\s+answered'
         $script:Voice | Should -Match '(?is)Leave\s+out\s+the\s+Markdown'
@@ -928,7 +928,7 @@ Describe 'The report format in project chats, long chats and voice (issue #712)'
     It 'the README gives the one text for chat apps, which holds the address and says which style wins' {
         $script:Readme | Should -Match ([regex]::Escape($script:Address))
         $script:Readme | Should -Match "(?is)where the app's own style for posts differs from it, use my format"
-        $script:Readme | Should -Match 'Read the file once before your first reply, and once more after the conversation was summarized, because a summary drops its text'
+        $script:Readme | Should -Match 'Read the file once before your first reply, and once after each summary of the conversation, because a summary drops its text'
         $script:Readme | Should -Match 'Use curl if you have a shell, because a web tool may return only a summary'
         $script:Readme | Should -Match 'If you cannot read its text, say so in one line'
     }
