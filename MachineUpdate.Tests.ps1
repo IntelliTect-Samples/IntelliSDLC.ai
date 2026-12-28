@@ -117,7 +117,22 @@ exit 0
         [bool](& $Condition)
     }
 
+    # Set-Content creates the file before it writes the line, so a file that
+    # exists can still be empty: wait for the line, not for the file.
+    function Test-OutputLine([string]$Path) { [bool](Get-Content -LiteralPath $Path -ErrorAction SilentlyContinue) }
+
     function Get-LiveProcessId([int[]]$Ids) { @($Ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }) }
+}
+
+Describe 'Test-OutputLine' {
+    It 'waits for the line, because the file exists before its line does (issue #718)' {
+        $file = Join-Path (New-TestDir) 'run.txt'
+        Test-OutputLine $file | Should -BeFalse -Because 'the file does not exist yet'
+        New-Item -ItemType File -Path $file | Out-Null
+        Test-OutputLine $file | Should -BeFalse -Because 'the file is still empty'
+        Set-Content -LiteralPath $file -Value '123 456'
+        Test-OutputLine $file | Should -BeTrue
+    }
 }
 
 Describe 'Get-MachineUpdatePaths' {
@@ -900,7 +915,7 @@ Describe 'Start-TaskHostWatch' {
         $conhost = Start-HeadlessPwsh $script
         $ids = @()
         try {
-            Wait-Until { Test-Path -LiteralPath $out } 180 | Should -BeTrue -Because 'the run starts within 3 minutes'
+            Wait-Until { Test-OutputLine $out } 180 | Should -BeTrue -Because 'the run starts within 3 minutes'
             $line = (Get-Content -LiteralPath $out) -split ' '
             $ids = @([int]$line[0])
             $line[1] | Should -Be "$($conhost.Id)"
@@ -928,7 +943,7 @@ Describe 'Start-TaskHostWatch' {
         $conhost = Start-HeadlessPwsh $top
         $ids = @()
         try {
-            Wait-Until { Test-Path -LiteralPath $childOut } 180 | Should -BeTrue -Because 'the handed-over run starts within 3 minutes'
+            Wait-Until { Test-OutputLine $childOut } 180 | Should -BeTrue -Because 'the handed-over run starts within 3 minutes'
             $topLine = (Get-Content -LiteralPath $topOut) -split ' '
             $childLine = (Get-Content -LiteralPath $childOut) -split ' '
             $ids = @([int]$topLine[0], [int]$childLine[0])
@@ -1613,7 +1628,7 @@ Describe 'Update-IntelliSDLC.ps1' {
         $conhost = Use-UpdaterEnvironment $dir $repo.Remote { Start-HeadlessPwsh $Updater }
         $ids = @()
         try {
-            Wait-Until { Test-Path -LiteralPath $out } 180 | Should -BeTrue -Because 'the updater hands over within 3 minutes'
+            Wait-Until { Test-OutputLine $out } 180 | Should -BeTrue -Because 'the updater hands over within 3 minutes'
             $line = (Get-Content -LiteralPath $out) -split ' '
             $handedOver = [int]$line[0]; $updater = [int]$line[1]
             $ids = @($handedOver, $updater)
@@ -1640,7 +1655,7 @@ Describe 'Update-IntelliSDLC.ps1' {
         $conhost = Use-UpdaterEnvironment $dir $repo.Remote { Start-HeadlessPwsh $Updater }
         $ids = @()
         try {
-            Wait-Until { Test-Path -LiteralPath $out } 180 | Should -BeTrue -Because 'the updater hands over within 3 minutes'
+            Wait-Until { Test-OutputLine $out } 180 | Should -BeTrue -Because 'the updater hands over within 3 minutes'
             $line = (Get-Content -LiteralPath $out) -split ' '
             $ids = @([int]$line[0], [int]$line[1])
 
