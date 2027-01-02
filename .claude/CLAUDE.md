@@ -25,9 +25,10 @@ moves `deployed` to a `main` commit whose required checks all passed.
 5. Report the commit `deployed` now points at.
 
 The Deploy workflow (`.github/workflows/deploy.yml`) does the same on its
-own after CI passes. Run these steps anyway: the push is a no-op when the
-workflow got there first, and the workflow cannot run without its
-`DEPLOY_TOKEN` secret.
+own after CI passes, with GitHub's built-in token. Wait for its run to finish
+before step 4, because a push by hand hides that the workflow is broken. If it
+moved `deployed`: skip step 4. If it did not: do step 4, and report why the
+workflow failed.
 
 **Rollback:** revert the change on `main` through a PR, then deploy the revert
 the same way. Never move `deployed` backwards.

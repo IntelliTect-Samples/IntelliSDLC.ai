@@ -210,8 +210,8 @@ Describe 'Workflows' {
         $DeployYml | Should -Match 'vars\.DEPLOY_PAUSED'
     }
 
-    It 'deploy pushes with the DEPLOY_TOKEN secret and fails loudly without it' {
-        $DeployYml | Should -Match 'secrets\.DEPLOY_TOKEN'
-        $DeployYml | Should -Match 'DEPLOY_TOKEN is not set'
+    It 'deploy pushes with the built-in token, so that it needs no secret' {
+        $DeployYml | Should -Not -Match 'secrets\.'
+        [regex]::Match($DeployYml, '(?ms)^permissions:\s*$.*?(?=^\S)').Value | Should -Match '(?m)^  contents: write\s*$'
     }
 }
