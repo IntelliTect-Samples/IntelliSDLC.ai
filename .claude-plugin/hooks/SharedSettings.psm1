@@ -384,6 +384,9 @@ function Resolve-CommandPath {
     $homeVars = '\$\{HOME\}|\$HOME|\$env:HOME|\$env:USERPROFILE|%USERPROFILE%|~'
     if ($t -match "^(?i:$configVars)") { $t = $ConfigDir + $t.Substring($Matches[0].Length) }
     elseif ($t -match "^(?i:$homeVars)(?=$|[\\/])") { $t = $HomeDir + $t.Substring($Matches[0].Length) }
+    elseif ($t -match '^(?i:\$\{?(env:)?(TEMP|TMP|TMPDIR)\}?|%(TEMP|TMP)%)(?=$|[\\/])') {
+        $t = [System.IO.Path]::GetTempPath().TrimEnd('/', '\') + $t.Substring($Matches[0].Length)
+    }
     $t = $t -replace '\\', '/'
     # Git Bash spells C:\Users as /c/Users.
     if ($IsWindows -and $t -match '^/([a-zA-Z])(/|$)') { $t = "$($Matches[1]):/" + $t.Substring(3) }
@@ -519,29 +522,54 @@ function Remove-LeadingComment {
 }
 
 function Get-RunScriptFile {
-    <# The script files that a command runs, by name or through an interpreter, as full paths. #>
+    <#
+        The script files that a command runs, by name or through an
+        interpreter, as full paths. It knows the common forms only: not a path
+        in a variable, a script without a suffix, or a script that runs another.
+    #>
     param([string]$Command, [string]$Cwd, [string]$HomeDir, [string]$ConfigDir)
     $suffix = '\.(?:ps1|sh|bash|zsh|py|js|mjs|cjs|ts|rb|pl|cmd|bat)'
-    $interpreter = '(?i)(?:^|[\s/\\''"])(?:pwsh|powershell|bash|sh|zsh|python[\d.]*|py|node|bun|deno|ruby|perl|cmd|source)(?:\.exe)?[''"]?(?=\s)'
+    $interpreter = '(?i)(?:^|[\s/\\''"])(?:pwsh|powershell|bash|sh|zsh|python[\d.]*|py|node|bun|deno|ruby|perl|cmd|source|uv|npx|tsx)(?:\.exe)?[''"]?(?=\s)'
+    # What can stand before a script that runs by its own name.
+    $prefix = '^(?:[\s&.(]+(?=[\s''"$%~\w/\\])|(?:sudo|nohup|time|exec|env|then|do|else)\s+|\w+=\S*\s+)+'
     foreach ($segment in ($Command -split '\|\||&&|[|;\n]')) {
-        $start = $segment -replace '^[\s&.(]+(?=[\s''"$~\w/\\])', ''
-        foreach ($token in (Get-PathTokens -Command $segment -SuffixPattern $suffix)) {
-            $runs = $segment -match $interpreter -or $start.TrimStart('"', "'", '.', '/', '\').StartsWith($token.TrimStart('.', '/', '\'))
-            if (-not $runs) { continue }
+        # A test run or a syntax check does not do what the script does.
+        if ($segment -match '(?i)\bInvoke-Pester\b|\b(?:bash|sh|zsh)\s+-n\s') { continue }
+        $start = ($segment -replace $prefix, '').TrimStart('"', "'")
+        $quoted = [regex]::Matches($segment, "`"([^`"]*$suffix)`"|'([^']*$suffix)'", 'IgnoreCase') | ForEach-Object { $_.Groups[1].Value + $_.Groups[2].Value }
+        foreach ($token in (@($quoted) + @(Get-PathTokens -Command $segment -SuffixPattern $suffix) | Where-Object { $_ } | Select-Object -Unique)) {
+            if ($segment -notmatch $interpreter -and -not $start.TrimStart('.', '/', '\').StartsWith($token.TrimStart('.', '/', '\'))) { continue }
             $path = Resolve-CommandPath -Token $token -HomeDir $HomeDir -ConfigDir $ConfigDir -Cwd $Cwd
             if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) { $path }
         }
     }
 }
 
+function Get-ScriptText {
+    <# The first megabyte of a script file, so that a large file cannot stall the prompt. #>
+    param([string]$Path)
+    $reader = [System.IO.StreamReader]::new($Path)
+    try {
+        $buffer = [char[]]::new(1MB)
+        return [string]::new($buffer, 0, $reader.ReadBlock($buffer, 0, $buffer.Length))
+    }
+    finally { $reader.Dispose() }
+}
+
 function Test-CommittedFile {
-    <# True when git tracks the file and it has no changes: that code went through review, and is not a stand-in for a command. #>
+    <#
+        True when git tracks the file and it has no changes. A project's own
+        script is then not asked about on every run. This does not prove a
+        review: a commit on a branch counts too.
+    #>
     param([string]$Path)
     if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { return $false }
     $dir = Split-Path -Parent $Path
-    & git -C $dir ls-files --error-unmatch -- $Path *> $null
+    # The repository's own configuration must not make git start a program here.
+    $git = '-C', $dir, '-c', 'core.fsmonitor=false'
+    & git @git ls-files --error-unmatch -- $Path *> $null
     if ($LASTEXITCODE -ne 0) { return $false }
-    & git -C $dir diff --quiet HEAD -- $Path *> $null
+    & git @git diff --quiet --no-ext-diff --no-textconv HEAD -- $Path *> $null
     return $LASTEXITCODE -eq 0
 }
 
@@ -689,7 +717,8 @@ function Get-SettingsGuardDecision {
     }
 
     if ($tool -in 'Bash', 'PowerShell') {
-        $command = Remove-LeadingComment -Command ([string]$toolInput['command']) -Tool $tool
+        $whole = [string]$toolInput['command']
+        $command = Remove-LeadingComment -Command $whole -Tool $tool
         $where = @{ Cwd = $cwd; HomeDir = $HomeDir; ConfigDir = $configDir }
         $guarded = @($settingsPath, $manifestPath)
         if (Test-RunsSyncScript -Command $command @where) {
@@ -699,15 +728,17 @@ function Get-SettingsGuardDecision {
         if ($command -match $script:PluginCommand) {
             return New-AskDecision @($header, "This command changes the plugin or marketplace entries in $settingsPath.")
         }
-        if ((Test-NamesUserSettings -Command $command -GuardedPath $guarded @where) -and -not (Test-ReadOnlyText -Text $command -Tool $tool)) {
+        # The description counts here: it can name the file when the code hides the name.
+        if ((Test-NamesUserSettings -Command $whole -GuardedPath $guarded @where) -and -not (Test-ReadOnlyText -Text $command -Tool $tool)) {
             return New-AskDecision @("IntelliSDLC.ai: this command names your Claude settings file ($settingsPath, or the sync's record beside it), and this check cannot confirm that it only reads the file. Deny if Claude's description does not say what happens to that file.")
         }
         # A command that runs a script file shows only the file's name, so read the file (issue #722).
         foreach ($file in @(Get-RunScriptFile -Command $command @where | Select-Object -Unique)) {
             $language = switch -Regex ($file) { '\.ps1$' { 'PowerShell'; break } '\.(sh|bash|zsh)$' { 'Bash'; break } default { 'Other' } }
-            $text = Remove-LeadingComment -Command ([string](Get-Content -LiteralPath $file -Raw)) -Tool $language
+            $text = Remove-LeadingComment -Command (Get-ScriptText $file) -Tool $language
             $touches = (Test-RunsSyncScript -Command $text @where) -or $text -match $script:PluginCommand -or
-                ((Test-NamesUserSettings -Command $text -GuardedPath $guarded @where) -and -not (Test-ReadOnlyText -Text $text -Tool $language))
+                # A long script can name another settings.json, and the home folder elsewhere.
+                ($text -match '(?i)\.claude|CLAUDE_CONFIG_DIR' -and (Test-NamesUserSettings -Command $text -GuardedPath $guarded @where) -and -not (Test-ReadOnlyText -Text $text -Tool $language))
             if ($touches -and -not (Test-CommittedFile $file)) {
                 return New-AskDecision @("IntelliSDLC.ai: this command runs the script $file. The script names your Claude settings or the tools that change them ($settingsPath), and this check cannot confirm that it only reads them. Deny if Claude's description does not say what happens to those settings.")
             }

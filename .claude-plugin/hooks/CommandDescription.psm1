@@ -31,7 +31,7 @@ function Get-DescriptionPart {
 function Test-LongCode {
     # More than three lines or 300 characters, from the first line of code on.
     param([string]$Command)
-    $lines = @($Command -split '\r?\n' | Where-Object { $_.Trim() })
+    $lines = @($Command -split '\r\n|\r|\n' | Where-Object { $_.Trim() })
     $first = 0
     while ($first -lt $lines.Count -and $lines[$first] -match '^\s*#') { $first++ }
     $code = @($lines | Select-Object -Skip $first)
@@ -54,13 +54,13 @@ function Get-MissingPart {
 
 function Get-CommandRefusal {
     <# The message that refuses the command and tells Claude what to send instead, or nothing when the command is fine. #>
-    param([Parameter(Mandatory)][string]$Command, [Parameter(Mandatory)][string]$Tool)
+    param([Parameter(Mandatory)][string]$Command, [AllowEmptyString()][string]$Tool)
     $missing = @(Get-MissingPart (Get-DescriptionPart -Command $Command -Tool $Tool))
     $long = $Tool -in 'Bash', 'PowerShell' -and (Test-LongCode $Command)
     if ($missing.Count -eq 0 -and -not $long) { return }
     $missingText = if ($missing) { " Missing: $($missing -join ', ')." }
     $longText = if ($long) {
-        "`nThe code is too long for a prompt: more than three lines or 300 characters. Write it to a script file in a temporary folder with the file-writing tool, and send a command that only runs that file. The explanation must cover everything the script does. Do not do this for code that the user or a permission check refused."
+        "`nThe code is too long for a prompt: more than three lines or 300 characters. Write it to a script file with the file-writing tool, and send a command that only runs that file. The explanation must cover everything the script does. This length check is the only refusal that a script file answers: do not do this for code that the user or another check refused."
     }
 
     return @"

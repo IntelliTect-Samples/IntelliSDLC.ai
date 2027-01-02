@@ -712,20 +712,20 @@ Describe 'The global floor keeps code out of a permission prompt (issue #722)' {
 
     It 'causes fewer prompts: a read goes in a command of its own' {
         $KeepOut | Should -MatchExactly 'If a step only reads: put it in a command of its own, made of plain read commands, so that the harness can run it without asking\.'
-        $KeepOut | Should -MatchExactly 'the plugin asks about a command that names the user settings file unless every part of it is a plain read, such as `jq` or `Get-Content`\.'
+        $KeepOut | Should -MatchExactly 'The plugin asks about a command that names it, unless every part is a plain read, such as `jq` or `Get-Content`\.'
     }
 
     It 'moves code over the limit to a script file' {
-        $KeepOut | Should -MatchExactly 'longer than three lines or 300 characters: write the code to a script file, then run that file\.'
-        $KeepOut | Should -MatchExactly 'Use the file-writing tool, and a temporary folder outside the repository\.'
-        $KeepOut | Should -MatchExactly 'If the command runs on another computer: copy the script there first, or send the file through SSH\. If you can do neither: keep the code as short as you can\.'
+        $KeepOut | Should -MatchExactly 'The limit is three lines and 300 characters, below the comments\. If a command may need the user''s approval, and its code is longer: write the code to a script file, then run that file\.'
+        $KeepOut | Should -MatchExactly 'Write the file with your file-writing tool, in a place where that tool does not ask: the session''s scratch folder, or a folder in the working directory that git ignores\. Otherwise use a temporary folder\.'
+        $KeepOut | Should -MatchExactly 'If the command runs on another computer: copy the script there first, or send the file through SSH\. If the tool for that computer allows neither: keep the code as short as you can\.'
         $KeepOut | Should -MatchExactly 'the plugin refuses longer code\. That is not the user''s refusal: move the code to a script file and send the command again\.'
     }
 
     It 'keeps the description true to the script, and gives no way past a refusal' {
         $KeepOut | Should -MatchExactly 'Put the whole description above the command, and again at the top of the script\. It covers everything that the script does, because a file name tells the user nothing\. Put the computer and account check in the script\.'
         $KeepOut | Should -MatchExactly 'If you change the script: update both descriptions before you run it again\.'
-        $KeepOut | Should -MatchExactly 'If a permission check or the user refused the code: do not run it from a script file either\.'
+        $KeepOut | Should -MatchExactly 'If the user, or any check other than this length check, refused the code: do not run it from a script file either\.'
     }
 }
 
