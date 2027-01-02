@@ -386,15 +386,15 @@ Describe 'Get-SettingsGuardDecision' {
 
     It 'stays silent for a plain read that starts with its description: <name> (issue #722)' -ForEach @(
         @{ name = 'bash'; tool = 'Bash'; cmd = "# What: reads one value from the user's settings.`n`n# Changes: nothing -> it only reads.`njq .model ~/.claude/settings.json" }
-        @{ name = 'PowerShell'; tool = 'PowerShell'; cmd = "# What: reads the configuration.`r`nGet-Content ~/.claude/settings.json" }
-        @{ name = 'another command whose description names the file'; tool = 'Bash'; cmd = "# Changes: nothing in ~/.claude/settings.json`ngit push" }
+        @{ name = 'PowerShell'; tool = 'PowerShell'; cmd = "# What: reads the configuration file.`r`nGet-Content ~/.claude/settings.json" }
     ) {
         Get-Decision $H (New-HookInput $tool @{ command = $cmd } $Root) | Should -BeNullOrEmpty
     }
 
     It 'still asks for a write below a description: <name> (issue #722)' -ForEach @(
         @{ name = 'bash'; tool = 'Bash'; cmd = "# What: reads.`necho {} > ~/.claude/settings.json" }
-        @{ name = 'PowerShell after a lone carriage return'; tool = 'PowerShell'; cmd = "# What: reads.`rSet-Content ~/.claude/settings.json '{}'" }
+        @{ name = 'PowerShell after a lone carriage return'; tool = 'PowerShell'; cmd = "# What: reads.`rSet-Content ~/.claude/settings.json '{}'`nGet-Content ~/.claude/settings.json" }
+        @{ name = 'code that hides the name its description gives'; tool = 'Bash'; cmd = "# What: adds a rule to ~/.claude/settings.json`npython3 -c 'build_the_path()'" }
     ) {
         (Get-Decision $H (New-HookInput $tool @{ command = $cmd } $Root)).hookSpecificOutput.permissionDecision | Should -Be 'ask'
     }
@@ -405,6 +405,9 @@ Describe 'Get-SettingsGuardDecision' {
         @{ name = 'bash'; file = 'a.sh'; text = "#!/bin/bash`nsed -i s/a/b/ ~/.claude/settings.json"; cmd = 'bash FILE' }
         @{ name = 'a script sent to another shell'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'ssh pc2 bash -s < FILE' }
         @{ name = 'its own name'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'cd /tmp && FILE --now' }
+        @{ name = 'its own name after sudo and a variable'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'X=1 sudo FILE' }
+        @{ name = 'a quoted path with a space'; file = 'a b.ps1'; text = "Remove-Item ~/.claude/settings.json"; cmd = 'pwsh -File "FILE"' }
+        @{ name = 'a path assembled over two lines'; file = 'a.ps1'; text = "`$d = Join-Path `$HOME .claude`nSet-Content `"`$d/settings.json`" '{}'"; cmd = 'pwsh -File FILE' }
         @{ name = 'Python, which the guard cannot check'; file = 'a.py'; text = "import os`nopen(os.path.expanduser('~/.claude/settings.json')).read()"; cmd = 'python3 -I FILE' }
         @{ name = 'the plugin commands'; file = 'a.sh'; text = 'claude plugin disable x'; cmd = 'bash FILE' }
         @{ name = 'the sync script'; file = 'a.sh'; text = 'pwsh ./Sync-SharedSettings.ps1'; cmd = 'bash FILE' }
@@ -418,12 +421,26 @@ Describe 'Get-SettingsGuardDecision' {
 
     It 'stays silent for a script file that <name> (issue #722)' -ForEach @(
         @{ name = 'only reads the settings'; file = 'b.ps1'; text = 'Get-Content ~/.claude/settings.json'; cmd = 'pwsh -File FILE' }
+        @{ name = 'names another settings.json and the home folder'; file = 'b.ps1'; text = "Copy-Item `$HOME/x y`nSet-Content .vscode/settings.json '{}'"; cmd = 'pwsh -File FILE' }
+        @{ name = 'is a test run, not the script itself'; file = 'b.Tests.ps1'; text = "Set-Content ~/.claude/settings.json '{}'"; cmd = 'pwsh -c "Invoke-Pester FILE"' }
+        @{ name = 'bash only checks for errors'; file = 'b.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'bash -n FILE' }
         @{ name = 'does not name the settings'; file = 'b.py'; text = 'print(1)'; cmd = 'python3 FILE' }
         @{ name = 'the command reads and does not run'; file = 'b.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'grep echo FILE' }
     ) {
         $path = (Join-Path $H $file) -replace '\\', '/'
         Set-Content -LiteralPath $path -Value $text
         Get-Decision $H (New-HookInput 'Bash' @{ command = $cmd.Replace('FILE', $path) } $Root) | Should -BeNullOrEmpty
+    }
+
+    It 'finds a script in the temporary folder, written as <_> (issue #722)' -ForEach @('$env:TEMP', '$TMPDIR', '${TMPDIR}', '%TEMP%') {
+        $name = "guard-$([guid]::NewGuid().ToString('N')).ps1"
+        $path = Join-Path ([System.IO.Path]::GetTempPath()) $name
+        try {
+            Set-Content -LiteralPath $path -Value "Set-Content ~/.claude/settings.json '{}'"
+            $d = Get-Decision $H (New-HookInput 'PowerShell' @{ command = "pwsh -File $_/$name" } $Root)
+            $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
+        }
+        finally { Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue }
     }
 
     It 'trusts a committed script, and reads it again once it has changes (issue #722)' {

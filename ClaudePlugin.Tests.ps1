@@ -379,12 +379,18 @@ Describe 'Command description hook (issue #680)' {
     It 'refuses long code, and points to a script file: <Name> (issue #722)' -ForEach @(
         @{ Name = 'four lines'; Code = "a`nb`n`nc`nd" }
         @{ Name = 'one line over 300 characters'; Code = 'a' * 301 }
+        @{ Name = 'four lines split by a lone carriage return'; Code = "a`rb`rc`rd" }
         @{ Name = 'a comment among the code'; Code = "a`n# b`nc`nd"; Tool = 'Bash' }
     ) {
         $message = Get-Denial (Invoke-Require (($Full + $Code) -join "`n") -Tool ($Tool ? $Tool : 'PowerShell'))
-        $message | Should -Match 'more than three lines or 300 characters\. Write it to a script file'
-        $message | Should -Match 'Do not do this for code that the user or a permission check refused'
+        $message | Should -Match 'more than three lines or 300 characters\. Write it to a script file with the file-writing tool'
+        $message | Should -Match 'do not do this for code that the user or another check refused'
         $message | Should -Not -Match 'Missing:'
+    }
+
+    It 'still refuses when the input names no tool (issue #722)' {
+        $r = Invoke-HookCommand 'pwsh' $Require[0].hooks[0].command '{"tool_input":{"command":"do-it"}}' $TestDrive
+        Get-Denial $r | Should -Match 'Missing: What'
     }
 
     It 'names the missing parts and the long code together, so that one retry is enough (issue #722)' {
