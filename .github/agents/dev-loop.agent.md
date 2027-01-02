@@ -464,7 +464,7 @@ Opus reviews; any other author -> the latest Fable reviews) and have it review t
 If that model is not offered, the strongest available model other than the author reviews;
 record which one did. **Pass an explicit model override when launching it** -- a subagent spawned without one
 inherits the authoring model, which is self-review, not independent review -- and
-**record the reviewing model's name**, the commit it reviewed and the outcome in a PR comment
+**record the reviewing model's name**, the last commit it read and the outcome in a PR comment
 before the merge, and in the loop summary, as the evidence. If the runtime
 offers no model other than the authoring one, **stop and request a re-run with an eligible
 model** rather than self-reviewing (same last-resort escape as the Phase 6 gate).
@@ -572,7 +572,7 @@ the merge without asking. When the merge would deploy a project whose deployment
 is timed, hold it. See **Deployment Is Continuous** in `CLAUDE.md`.
 
 **Record the review, then merge in a command of its own.** Before the merge,
-check that a PR comment names the reviewer's model, the commit it reviewed and
+check that a PR comment names the reviewer's model, the last commit it read and
 the outcome. If none does: post it first. Run the merge without any other step
 in the same command. `CLAUDE.md` says why, and what to do when a permission
 check refuses the merge, under **Record the review in the PR**.

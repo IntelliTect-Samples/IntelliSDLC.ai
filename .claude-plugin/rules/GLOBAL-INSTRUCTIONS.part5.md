@@ -31,7 +31,8 @@
   - If the harness's permission check, not the user, refuses it: do not send it
     by another route or agent, because a refusal is not an unreachable computer.
     Tell the user what refused it and why, and ask them to approve it. If they
-    approve: try once more. If they decline: do not run it.
+    approve: try once more. If they decline: do not run it. If it refuses a
+    merge: first follow **Record the review in the PR**.
   - Give the user a block to paste only in these cases. Say which one applies,
     and what you tried:
     - no route reaches that computer or account;

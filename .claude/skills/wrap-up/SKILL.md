@@ -56,7 +56,7 @@ even if this session did not obviously cause it.
 For each PR this session owns, merge **only if every exit criterion holds**:
 
 - the independent review ran, under an explicit model override, by a model that
-  did not author the change -- and the reviewer's model is recorded;
+  did not author the change -- and a PR comment records the reviewer's model;
 - its findings were triaged, every accepted Critical/Important finding fixed,
   and the reviewer re-read the updated diff;
 - the CI gate is satisfied -- hosted CI is green, or, where the instructions
