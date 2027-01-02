@@ -294,8 +294,9 @@ Describe 'the review is recorded in the PR before a merge that runs alone (issue
         @{ Name = 'dev-loop.agent.md Phase 8' }
     ) {
         $text = $script:Sections[$Name]
-        $text | Should -Match '(?i)before\s+the\s+merge,\s+(post\s+a|check\s+that\s+a)\s+PR\s+comment'
-        $text | Should -Match '(?i)names\s+the\s+reviewer''s\s+model,\s+the\s+commit\s+it\s+reviewed\s+and\s+the\s+outcome'
+        $text | Should -Match '(?i)before\s+the\s+merge,\s+check\s+that\s+a\s+PR\s+comment'
+        $text | Should -Match '(?i)names\s+the\s+reviewer''s\s+model,\s+the\s+last\s+commit\s+it\s+read\s+and\s+the\s+outcome'
+        $text | Should -Match '(?i)if\s+none\s+does:\s+post\s+it'
         $text | Should -Match '(?i)run\s+the\s+merge\s+without\s+any\s+other\s+step\s+in\s+the\s+same\s+command'
     }
 
@@ -304,11 +305,12 @@ Describe 'the review is recorded in the PR before a merge that runs alone (issue
         @{ Name = 'CLAUDE.md merge section' }
     ) {
         $text = $script:Sections[$Name]
-        $text | Should -Match '(?i)see\s+only\s+what\s+the\s+PR\s+shows'
-        $text | Should -Match '(?i)check\s+that\s+the\s+comment\s+is\s+there'
+        $text | Should -Match '(?i)other\s+sessions\s+and\s+a\s+permission\s+check\s+see\s+only\s+what\s+the\s+PR\s+shows'
+        $text | Should -Match '(?i)post\s+it,\s+and\s+check\s+that\s+it\s+is\s+there'
+        $text | Should -Match '(?i)if\s+no\s+review\s+was\s+done,\s+or\s+you\s+cannot\s+name\s+the\s+model:\s+do\s+not\s+write\s+a\s+record,\s+and\s+finish\s+the\s+review\s+first'
         $text | Should -Match '(?i)refuses\s+one\s+step\s+refuses\s+the\s+whole\s+command'
         $text | Should -Match '(?i)had\s+no\s+such\s+record:\s+add\s+the\s+record,\s+and\s+try\s+the\s+merge\s+once\s+more'
-        $text | Should -Match '(?i)second\s+try\s+is\s+refused:\s+follow\s+\*\*Respect\s+a\s+block\*\*'
+        $text | Should -Match '(?i)if\s+the\s+PR\s+had\s+the\s+record,\s+or\s+the\s+second\s+try\s+is\s+refused:\s+follow\s+\*\*Respect\s+a\s+block\*\*\s+below,\s+and\s+say\s+what\s+refused\s+it'
     }
 
     It '<Name> points at the canonical rule in CLAUDE.md' -ForEach @(
@@ -324,5 +326,20 @@ Describe 'the review is recorded in the PR before a merge that runs alone (issue
     ) {
         Get-Content -LiteralPath (Join-Path $script:RepoRoot $File) -Raw |
             Should -Match '(?i)in\s+a\s+PR\s+comment\s+before\s+the\s+merge,\s+and\s+in\s+the\s+loop\s+summary'
+    }
+
+    It 'the dev loop asks for the last commit and the outcome beside the model' {
+        Get-Content -LiteralPath $script:DevLoop -Raw |
+            Should -Match '(?i)reviewing\s+model''s\s+name\*\*,\s+the\s+last\s+commit\s+it\s+read\s+and\s+the\s+outcome\s+in\s+a\s+PR\s+comment'
+    }
+
+    It 'the general rule for a refused command sends a refused merge here first' {
+        Get-Content -LiteralPath (Join-Path $script:RepoRoot 'GLOBAL-INSTRUCTIONS.md') -Raw |
+            Should -Match '(?i)if\s+it\s+refuses\s+a\s+merge:\s+first\s+follow\s+\*\*Record\s+the\s+review\s+in\s+the\s+PR\*\*'
+    }
+
+    It 'wrap-up merges only when a PR comment records the reviewer''s model' {
+        Get-Content -LiteralPath (Join-Path $script:RepoRoot '.claude/skills/wrap-up/SKILL.md') -Raw |
+            Should -Match '(?i)a\s+PR\s+comment\s+records\s+the\s+reviewer''s\s+model'
     }
 }
