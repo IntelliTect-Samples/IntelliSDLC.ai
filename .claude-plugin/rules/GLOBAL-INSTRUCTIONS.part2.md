@@ -12,6 +12,16 @@ does not stop a rebase of your own or another session's PR. When the merge would
 deploy a project whose deployment is timed, hold it as **Deployment Is
 Continuous** below says.
 
+**Record the review in the PR, then run the merge as a command of its own.**
+Before the merge, post a PR comment that names the reviewer's model, the commit
+it reviewed and the outcome, because other sessions and a permission check see
+only what the PR shows. Check that the comment is there. Then run the merge
+without any other step in the same command, because a permission check that
+refuses one step refuses the whole command, and the record with it. If the check
+refuses the merge, and the PR had no such record: add the record, and try the
+merge once more. If the PR had the record, or the second try is refused: follow
+**Respect a block** below, and say what refused it.
+
 **Merge only when CI ran on the PR's latest commit and passed**, because a check
 that did not run proves nothing. This covers every change, including a
 documentation-only or generated-file change. If the repository holds code, CI
