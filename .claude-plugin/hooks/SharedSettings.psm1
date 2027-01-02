@@ -531,10 +531,11 @@ function Get-RunScriptFile {
     $suffix = '\.(?:ps1|sh|bash|zsh|py|js|mjs|cjs|ts|rb|pl|cmd|bat)'
     $interpreter = '(?i)(?:^|[\s/\\''"])(?:pwsh|powershell|bash|sh|zsh|python[\d.]*|py|node|bun|deno|ruby|perl|cmd|source|uv|npx|tsx)(?:\.exe)?[''"]?(?=\s)'
     # What can stand before a script that runs by its own name.
-    $prefix = '^(?:[\s&.(]+(?=[\s''"$%~\w/\\])|(?:sudo|nohup|time|exec|env|then|do|else)\s+|\w+=\S*\s+)+'
+    $prefix = '^(?:[\s&.(]+(?=[\s''"$%~\w/\\])|(?:sudo|nohup|nice|time|exec|env|then|do|else|[!{]|timeout\s+\S+)\s+|\w+=\S*\s+)+'
     foreach ($segment in ($Command -split '\|\||&&|[|;\n]')) {
         # A test run or a syntax check does not do what the script does.
-        if ($segment -match '(?i)\bInvoke-Pester\b|\b(?:bash|sh|zsh)\s+-n\s') { continue }
+        # Both count only as the command itself, not as an argument or a file name.
+        if ($segment -match '(?i)(?:^\s*|\s-(?:c|Command)\s+["'']?\s*)Invoke-Pester\b|^\s*(?:[\w./]*/)?(?:bash|sh|zsh)\s+-n\s') { continue }
         $start = ($segment -replace $prefix, '').TrimStart('"', "'")
         $quoted = [regex]::Matches($segment, "`"([^`"]*$suffix)`"|'([^']*$suffix)'", 'IgnoreCase') | ForEach-Object { $_.Groups[1].Value + $_.Groups[2].Value }
         foreach ($token in (@($quoted) + @(Get-PathTokens -Command $segment -SuffixPattern $suffix) | Where-Object { $_ } | Select-Object -Unique)) {
@@ -577,10 +578,10 @@ function Test-RunsSyncScript {
     <# The command names the sync script, or runs a script file that carries its marker (a renamed copy). #>
     param([string]$Command, [string]$Cwd, [string]$HomeDir, [string]$ConfigDir)
     if ($Command -match '(?i)Sync-SharedSettings|SharedSettingsSync|SharedSettings\.psm1|' + [regex]::Escape($script:SyncMarker)) { return $true }
-    foreach ($token in (Get-PathTokens -Command $Command -SuffixPattern '\.ps1')) {
+    foreach ($token in (Get-PathTokens -Command $Command -SuffixPattern '\.ps1' | Select-Object -Unique)) {
         $path = Resolve-CommandPath -Token $token -HomeDir $HomeDir -ConfigDir $ConfigDir -Cwd $Cwd
         if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) {
-            $text = Get-Content -LiteralPath $path -Raw -ErrorAction SilentlyContinue
+            $text = try { Get-ScriptText $path } catch { $null }
             if ($text -and $text.Contains($script:SyncMarker)) { return $true }
         }
     }
@@ -733,12 +734,13 @@ function Get-SettingsGuardDecision {
             return New-AskDecision @("IntelliSDLC.ai: this command names your Claude settings file ($settingsPath, or the sync's record beside it), and this check cannot confirm that it only reads the file. Deny if Claude's description does not say what happens to that file.")
         }
         # A command that runs a script file shows only the file's name, so read the file (issue #722).
+        $configHint = '(?i)\.claude|CLAUDE_CONFIG_DIR|' + ([regex]::Escape(($configDir -replace '\\', '/')) -replace '/', '[\\/]+')
         foreach ($file in @(Get-RunScriptFile -Command $command @where | Select-Object -Unique)) {
             $language = switch -Regex ($file) { '\.ps1$' { 'PowerShell'; break } '\.(sh|bash|zsh)$' { 'Bash'; break } default { 'Other' } }
             $text = Remove-LeadingComment -Command (Get-ScriptText $file) -Tool $language
             $touches = (Test-RunsSyncScript -Command $text @where) -or $text -match $script:PluginCommand -or
                 # A long script can name another settings.json, and the home folder elsewhere.
-                ($text -match '(?i)\.claude|CLAUDE_CONFIG_DIR' -and (Test-NamesUserSettings -Command $text -GuardedPath $guarded @where) -and -not (Test-ReadOnlyText -Text $text -Tool $language))
+                ($text -match $configHint -and (Test-NamesUserSettings -Command $text -GuardedPath $guarded @where) -and -not (Test-ReadOnlyText -Text $text -Tool $language))
             if ($touches -and -not (Test-CommittedFile $file)) {
                 return New-AskDecision @("IntelliSDLC.ai: this command runs the script $file. The script names your Claude settings or the tools that change them ($settingsPath), and this check cannot confirm that it only reads them. Deny if Claude's description does not say what happens to those settings.")
             }

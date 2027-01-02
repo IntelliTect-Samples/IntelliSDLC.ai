@@ -406,6 +406,10 @@ Describe 'Get-SettingsGuardDecision' {
         @{ name = 'a script sent to another shell'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'ssh pc2 bash -s < FILE' }
         @{ name = 'its own name'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'cd /tmp && FILE --now' }
         @{ name = 'its own name after sudo and a variable'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'X=1 sudo FILE' }
+        @{ name = 'its own name, with -n as its argument'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'FILE -n 5' }
+        @{ name = 'bash, with -n for the script'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'bash FILE -n 5' }
+        @{ name = 'pwsh, with Invoke-Pester as an argument'; file = 'a.ps1'; text = "Remove-Item ~/.claude/settings.json"; cmd = 'pwsh -File FILE -Name Invoke-Pester' }
+        @{ name = 'its own name after timeout'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'timeout 10 FILE' }
         @{ name = 'a quoted path with a space'; file = 'a b.ps1'; text = "Remove-Item ~/.claude/settings.json"; cmd = 'pwsh -File "FILE"' }
         @{ name = 'a path assembled over two lines'; file = 'a.ps1'; text = "`$d = Join-Path `$HOME .claude`nSet-Content `"`$d/settings.json`" '{}'"; cmd = 'pwsh -File FILE' }
         @{ name = 'Python, which the guard cannot check'; file = 'a.py'; text = "import os`nopen(os.path.expanduser('~/.claude/settings.json')).read()"; cmd = 'python3 -I FILE' }
@@ -441,6 +445,14 @@ Describe 'Get-SettingsGuardDecision' {
             $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
         }
         finally { Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue }
+    }
+
+    It 'asks for a script that writes the settings in a config folder with another name (issue #722)' {
+        $alt = (Join-Path $H 'cfg') -replace '\\', '/'
+        $path = (Join-Path $H 'cfg.sh') -replace '\\', '/'
+        Set-Content -LiteralPath $path -Value "echo {} > $alt/settings.json"
+        $d = Get-SettingsGuardDecision -HookInput (New-HookInput 'Bash' @{ command = "bash $path" } $Root) -PluginRoot $Root -HomeDir $H -Environment @{ CLAUDE_CONFIG_DIR = $alt }
+        $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
     }
 
     It 'trusts a committed script, and reads it again once it has changes (issue #722)' {
