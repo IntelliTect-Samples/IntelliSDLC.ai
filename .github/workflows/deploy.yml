@@ -12,9 +12,9 @@ name: "Deploy"
 #   fast-forward. An older run that finishes late finds `deployed` already
 #   past it and does nothing.
 # - Pushes with the built-in GITHUB_TOKEN, so there is no secret to create or
-#   renew (issue #724). That token cannot add a workflow file that is new to
-#   the repository, but a deployed commit is already on `main`. If a push is
-#   refused, the run fails loudly, and the merging agent moves `deployed`.
+#   renew (issue #724). GitHub may refuse it for a commit that changes a
+#   workflow file, although that commit is already on `main`. Then the run
+#   fails loudly, and the merging agent moves `deployed` by hand.
 # - The repository variable DEPLOY_PAUSED=true pauses deploys.
 # - A workflow_run trigger works only once this file is on the default branch.
 # - The logic is in .github/ci/Deploy.psm1, unit-tested in .github/ci/tests/.

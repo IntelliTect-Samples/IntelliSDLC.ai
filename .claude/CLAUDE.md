@@ -18,17 +18,18 @@ moves `deployed` to a `main` commit whose required checks all passed.
    and `Claude plugin validate` (`gh api repos/{owner}/{repo}/commits/<sha>/check-runs`).
    Success or skipped counts as passed. If one failed, do not deploy: fix
    `main` first.
-4. If `deployed` does not already contain the commit, push exactly that
-   commit as a fast-forward -- never a force push, never the tip of `main`
-   if it has moved on:
-   `git push origin <sha>:refs/heads/deployed`.
-5. Report the commit `deployed` now points at.
-
-The Deploy workflow (`.github/workflows/deploy.yml`) does the same on its
-own after CI passes, with GitHub's built-in token. Wait for its run to finish
-before step 4, because a push by hand hides that the workflow is broken. If it
-moved `deployed`: skip step 4. If it did not: do step 4, and report why the
-workflow failed.
+4. Wait until the Deploy workflow (`.github/workflows/deploy.yml`) has moved
+   `deployed` to the commit. It starts after CI, twice for each commit, and
+   pushes with GitHub's built-in token. A push by hand before it finishes hides
+   a broken workflow.
+   - If `deployed` contains the commit: go to step 5.
+   - If it still does not 10 minutes after the last required check finished:
+     push exactly that commit as a fast-forward -- never a force push, never
+     the tip of `main` if it has moved on:
+     `git push origin <sha>:refs/heads/deployed`. Report what the Deploy runs
+     said, or that none started.
+5. Report the commit `deployed` now points at, and whether the workflow or you
+   moved it.
 
 **Rollback:** revert the change on `main` through a PR, then deploy the revert
 the same way. Never move `deployed` backwards.
