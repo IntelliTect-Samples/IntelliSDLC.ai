@@ -11,10 +11,10 @@ name: "Deploy"
 # - Pushes exactly that commit, never the tip of `main`, as a plain
 #   fast-forward. An older run that finishes late finds `deployed` already
 #   past it and does nothing.
-# - Pushes with the DEPLOY_TOKEN secret, a fine-grained token with Contents
-#   and Workflows write on this repository. GITHUB_TOKEN cannot push a commit
-#   that changes .github/workflows/. Without the secret the run fails loudly,
-#   and the merging agent moves `deployed` instead.
+# - Pushes with the built-in GITHUB_TOKEN, so there is no secret to create or
+#   renew (issue #724). That token cannot add a workflow file that is new to
+#   the repository, but a deployed commit is already on `main`. If a push is
+#   refused, the run fails loudly, and the merging agent moves `deployed`.
 # - The repository variable DEPLOY_PAUSED=true pauses deploys.
 # - A workflow_run trigger works only once this file is on the default branch.
 # - The logic is in .github/ci/Deploy.psm1, unit-tested in .github/ci/tests/.
@@ -25,7 +25,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
   checks: read
 
 # One group per commit: a late run for an older commit cannot cancel the
@@ -41,21 +41,11 @@ jobs:
     if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     steps:
-      - name: Require the deploy token
-        env:
-          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
-        run: |
-          if [ -z "$DEPLOY_TOKEN" ]; then
-            echo "::error::DEPLOY_TOKEN is not set. Add a fine-grained token with Contents and Workflows write as the DEPLOY_TOKEN repository secret."
-            exit 1
-          fi
-
       - name: Checkout code
         uses: actions/checkout@v5
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ secrets.DEPLOY_TOKEN }}
 
       - name: Deploy
         shell: pwsh
