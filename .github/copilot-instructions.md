@@ -669,6 +669,12 @@ when the repository has no CI, or when CI leaves out these checks. Deploy after
 the merge without asking. When the merge would deploy a project whose deployment
 is timed, hold it. See **Deployment Is Continuous** in `CLAUDE.md`.
 
+**Record the review, then merge in a command of its own.** Before the merge,
+check that a PR comment names the reviewer's model, the commit it reviewed and
+the outcome. If none does: post it first. Run the merge without any other step
+in the same command. `CLAUDE.md` says why, and what to do when a permission
+check refuses the merge, under **Record the review in the PR**.
+
 **This repo only allows rebase merges:**
 
 ```powershell

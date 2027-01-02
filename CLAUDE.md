@@ -121,7 +121,7 @@ author reviews; record which one did.
 without an explicit model override **inherits the authoring model**, which would
 be self-review dressed up as independent review. Always pass an explicit model
 override when launching the reviewer, and **record which model actually ran the
-review** in the loop summary. "I spawned a review subagent" is not evidence the
+review** in a PR comment before the merge, and in the loop summary. "I spawned a review subagent" is not evidence the
 invariant held; the reviewer's model name is.
 
 If the runtime genuinely offers **no model other than the authoring one**, stop
@@ -176,6 +176,16 @@ held is a reason to finish the review, not to ask about the merge.
 implemented, the PR and issue links, the result display, **Assumptions**, and
 anything that needs the user. The report replaces the permission prompt; it is
 not optional.
+
+**Record the review in the PR, then run the merge as a command of its own.**
+Before the merge, post a PR comment that names the reviewer's model, the commit
+it reviewed and the outcome, because other sessions and a permission check see
+only what the PR shows. Check that the comment is there. Then run the merge
+without any other step in the same command, because a permission check that
+refuses one step refuses the whole command, and the record with it. If the check
+refuses the merge, and the PR had no such record: add the record, and try the
+merge once more. If the PR had the record, or the second try is refused: follow
+**Respect a block** below, and say what refused it.
 
 **Merge only when CI ran on the PR's latest commit and passed**, because a check
 that did not run proves nothing. This covers every change, including a
