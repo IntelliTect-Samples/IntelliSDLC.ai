@@ -409,7 +409,8 @@ Describe 'Get-SettingsGuardDecision' {
         @{ name = 'its own name, with -n as its argument'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'FILE -n 5' }
         @{ name = 'bash, with -n for the script'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'bash FILE -n 5' }
         @{ name = 'pwsh, with Invoke-Pester as an argument'; file = 'a.ps1'; text = "Remove-Item ~/.claude/settings.json"; cmd = 'pwsh -File FILE -Name Invoke-Pester' }
-        @{ name = 'its own name after timeout'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'timeout 10 FILE' }
+        @{ name = 'its own name after timeout'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'timeout -s KILL 10 FILE' }
+        @{ name = 'its own name after nice'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'nice -n 5 FILE' }
         @{ name = 'a quoted path with a space'; file = 'a b.ps1'; text = "Remove-Item ~/.claude/settings.json"; cmd = 'pwsh -File "FILE"' }
         @{ name = 'a path assembled over two lines'; file = 'a.ps1'; text = "`$d = Join-Path `$HOME .claude`nSet-Content `"`$d/settings.json`" '{}'"; cmd = 'pwsh -File FILE' }
         @{ name = 'Python, which the guard cannot check'; file = 'a.py'; text = "import os`nopen(os.path.expanduser('~/.claude/settings.json')).read()"; cmd = 'python3 -I FILE' }
@@ -426,7 +427,7 @@ Describe 'Get-SettingsGuardDecision' {
     It 'stays silent for a script file that <name> (issue #722)' -ForEach @(
         @{ name = 'only reads the settings'; file = 'b.ps1'; text = 'Get-Content ~/.claude/settings.json'; cmd = 'pwsh -File FILE' }
         @{ name = 'names another settings.json and the home folder'; file = 'b.ps1'; text = "Copy-Item `$HOME/x y`nSet-Content .vscode/settings.json '{}'"; cmd = 'pwsh -File FILE' }
-        @{ name = 'is a test run, not the script itself'; file = 'b.Tests.ps1'; text = "Set-Content ~/.claude/settings.json '{}'"; cmd = 'pwsh -c "Invoke-Pester FILE"' }
+        @{ name = 'is a test run, not the script itself'; file = 'b.Tests.ps1'; text = "Set-Content ~/.claude/settings.json '{}'"; cmd = 'pwsh -c "$r = Invoke-Pester FILE"' }
         @{ name = 'bash only checks for errors'; file = 'b.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'bash -n FILE' }
         @{ name = 'does not name the settings'; file = 'b.py'; text = 'print(1)'; cmd = 'python3 FILE' }
         @{ name = 'the command reads and does not run'; file = 'b.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'grep echo FILE' }
@@ -447,10 +448,12 @@ Describe 'Get-SettingsGuardDecision' {
         finally { Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue }
     }
 
-    It 'asks for a script that writes the settings in a config folder with another name (issue #722)' {
+    It 'asks for a script that writes the settings in a config folder with another name: <_> (issue #722)' -ForEach @(
+        'echo {} > ALT/settings.json', 'echo {} > ~/cfg/settings.json', 'echo {} > $HOME/cfg/settings.json', "cd ~`necho {} > cfg/settings.json"
+    ) {
         $alt = (Join-Path $H 'cfg') -replace '\\', '/'
         $path = (Join-Path $H 'cfg.sh') -replace '\\', '/'
-        Set-Content -LiteralPath $path -Value "echo {} > $alt/settings.json"
+        Set-Content -LiteralPath $path -Value $_.Replace('ALT', $alt)
         $d = Get-SettingsGuardDecision -HookInput (New-HookInput 'Bash' @{ command = "bash $path" } $Root) -PluginRoot $Root -HomeDir $H -Environment @{ CLAUDE_CONFIG_DIR = $alt }
         $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
     }
