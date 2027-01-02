@@ -268,6 +268,19 @@ Describe 'Shared-settings hooks (issue #621)' {
         $out.hookSpecificOutput.permissionDecisionReason | Should -Match ([regex]::Escape('+ Bash(curl *)'))
     }
 
+    It 'refuses, instead of asking, for a command that <Name> (issue #722)' -ForEach @(
+        @{ Name = 'does not explain itself'; Explained = $false; Code = 'echo {} > ~/.claude/settings.json'; Decision = 'deny'; Reason = 'Missing: What' }
+        @{ Name = 'shows long code'; Explained = $true; Code = "a`nb`nc`necho {} > ~/.claude/settings.json"; Decision = 'deny'; Reason = 'script file' }
+        @{ Name = 'neither, which still asks'; Explained = $true; Code = 'echo {} > ~/.claude/settings.json'; Decision = 'ask'; Reason = 'cannot confirm that it only reads' }
+    ) {
+        $head = if ($Explained) { "# What: empties the Claude settings file.`n# Why: the test needs an empty file.`n# Changes: the settings file.`n# Risk: all settings are lost.`n# Undo: not possible.`n# Where: PC1, as PC1\me, not as admin.`n" }
+        $in = @{ hook_event_name = 'PreToolUse'; tool_name = 'Bash'; cwd = $TestHome; tool_input = @{ command = "$head$Code" } } | ConvertTo-Json -Depth 5
+        $out = ((Invoke-HookCommand 'pwsh' $Guard[0].hooks[0].command $in $TestHome).Text | ConvertFrom-Json).hookSpecificOutput
+        $out.hookEventName | Should -Be 'PreToolUse'
+        $out.permissionDecision | Should -Be $Decision
+        $out.permissionDecisionReason | Should -Match $Reason
+    }
+
     It 'prints nothing for an unrelated call under <_>' -ForEach @('bash', 'pwsh') {
         $shell = if ($_ -eq 'bash') { Get-HookBash } else { 'pwsh' }
         $in = @{ hook_event_name = 'PreToolUse'; tool_name = 'Bash'; cwd = $TestHome; tool_input = @{ command = 'git status' } } | ConvertTo-Json -Depth 5
@@ -361,6 +374,30 @@ Describe 'Command description hook (issue #680)' {
     ) {
         $lines = @($Full | Where-Object { $_ -ne '# with the new one.' }) -replace $Pattern, $New
         Get-Denial (Invoke-Require (($lines + 'do-it') -join "`n")) | Should -Match "Missing: $Missing\."
+    }
+
+    It 'refuses long code, and points to a script file: <Name> (issue #722)' -ForEach @(
+        @{ Name = 'four lines'; Code = "a`nb`n`nc`nd" }
+        @{ Name = 'one line over 300 characters'; Code = 'a' * 301 }
+        @{ Name = 'a comment among the code'; Code = "a`n# b`nc`nd"; Tool = 'Bash' }
+    ) {
+        $message = Get-Denial (Invoke-Require (($Full + $Code) -join "`n") -Tool ($Tool ? $Tool : 'PowerShell'))
+        $message | Should -Match 'more than three lines or 300 characters\. Write it to a script file'
+        $message | Should -Match 'Do not do this for code that the user or a permission check refused'
+        $message | Should -Not -Match 'Missing:'
+    }
+
+    It 'names the missing parts and the long code together, so that one retry is enough (issue #722)' {
+        $message = Get-Denial (Invoke-Require "a`nb`nc`nd")
+        $message | Should -Match 'Missing: What'
+        $message | Should -Match 'script file'
+    }
+
+    It 'lets short code through, and long code on a computer where Claude may not be able to write a file: <Name> (issue #722)' -ForEach @(
+        @{ Name = 'three lines of 300 characters in all'; Code = "a`nb`n" + ('c' * 296); Tool = 'Bash' }
+        @{ Name = 'a remote tool'; Code = "a`nb`nc`nd"; Tool = 'mcp__remote-devices__SSH__run_command' }
+    ) {
+        (Invoke-Require (($Full + $Code) -join "`n") -Tool $Tool).Text.Trim() | Should -BeNullOrEmpty
     }
 
     It 'does not count comments below the code, because a phone shows only the top' {

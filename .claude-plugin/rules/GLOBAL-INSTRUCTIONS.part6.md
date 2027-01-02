@@ -1,4 +1,30 @@
 <!-- IntelliSDLC.ai global rules, part 6 of 6. Every part applies in every repository and folder. -->
+## Keeping Code Out of a Permission Prompt
+
+An app can show the user the whole command, and the user does not read code.
+Every prompt also costs attention, and a user who sees many stops reading them.
+These rules cover a command that you run, not a block that the user pastes.
+
+- **Cause fewer prompts.** If a step only reads: put it in a command of its own,
+  made of plain read commands, so that the harness can run it without asking. In
+  Claude Code, the plugin asks about a command that names the user settings file
+  unless every part of it is a plain read, such as `jq` or `Get-Content`.
+- **Show at most three lines of code.** If a command may need the user's
+  approval, and its code below the comments is longer than three lines or 300
+  characters: write the code to a script file, then run that file.
+  - Use the file-writing tool, and a temporary folder outside the repository.
+  - Put the whole description above the command, and again at the top of the
+    script. It covers everything that the script does, because a file name tells
+    the user nothing. Put the computer and account check in the script.
+  - If you change the script: update both descriptions before you run it again.
+  - If the command runs on another computer: copy the script there first, or
+    send the file through SSH. If you can do neither: keep the code as short as
+    you can.
+  - In Claude Code, the plugin refuses longer code. That is not the user's
+    refusal: move the code to a script file and send the command again.
+- **A script file is not a way past a refusal.** If a permission check or the
+  user refused the code: do not run it from a script file either.
+
 ## Building a Command Block
 
 - **Commands to run go in one block.** When the user has to run more than one

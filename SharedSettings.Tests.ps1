@@ -380,9 +380,64 @@ Describe 'Get-SettingsGuardDecision' {
     It 'gives a reason the user can act on without reading the code (issue #659)' {
         $reason = (Get-Decision $H (New-HookInput 'PowerShell' @{ command = 'Set-Content ~/.claude/settings.json ''{}''' } $Root)).hookSpecificOutput.permissionDecisionReason
         $reason | Should -Match 'cannot confirm that it only reads'
-        $reason | Should -Match "Claude's description"
-        $reason | Should -Match 'Deny if the description does not say'
+        $reason | Should -Match "Deny if Claude's description does not say what happens to that file"
         $reason | Should -Not -Match '(?i)read the command'
+    }
+
+    It 'stays silent for a plain read that starts with its description: <name> (issue #722)' -ForEach @(
+        @{ name = 'bash'; tool = 'Bash'; cmd = "# What: reads one value from the user's settings.`n`n# Changes: nothing -> it only reads.`njq .model ~/.claude/settings.json" }
+        @{ name = 'PowerShell'; tool = 'PowerShell'; cmd = "# What: reads the configuration.`r`nGet-Content ~/.claude/settings.json" }
+        @{ name = 'another command whose description names the file'; tool = 'Bash'; cmd = "# Changes: nothing in ~/.claude/settings.json`ngit push" }
+    ) {
+        Get-Decision $H (New-HookInput $tool @{ command = $cmd } $Root) | Should -BeNullOrEmpty
+    }
+
+    It 'still asks for a write below a description: <name> (issue #722)' -ForEach @(
+        @{ name = 'bash'; tool = 'Bash'; cmd = "# What: reads.`necho {} > ~/.claude/settings.json" }
+        @{ name = 'PowerShell after a lone carriage return'; tool = 'PowerShell'; cmd = "# What: reads.`rSet-Content ~/.claude/settings.json '{}'" }
+    ) {
+        (Get-Decision $H (New-HookInput $tool @{ command = $cmd } $Root)).hookSpecificOutput.permissionDecision | Should -Be 'ask'
+    }
+
+    It 'asks when the command runs a script file that can change the settings: <name> (issue #722)' -ForEach @(
+        @{ name = 'pwsh -File'; file = 'a.ps1'; text = "# What: x`nSet-Content ~/.claude/settings.json '{}'"; cmd = 'pwsh -NoProfile -File "FILE"' }
+        @{ name = 'the call operator'; file = 'a.ps1'; text = "Remove-Item ~/.claude/settings.json"; cmd = "& 'FILE'"; tool = 'PowerShell' }
+        @{ name = 'bash'; file = 'a.sh'; text = "#!/bin/bash`nsed -i s/a/b/ ~/.claude/settings.json"; cmd = 'bash FILE' }
+        @{ name = 'a script sent to another shell'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'ssh pc2 bash -s < FILE' }
+        @{ name = 'its own name'; file = 'a.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'cd /tmp && FILE --now' }
+        @{ name = 'Python, which the guard cannot check'; file = 'a.py'; text = "import os`nopen(os.path.expanduser('~/.claude/settings.json')).read()"; cmd = 'python3 -I FILE' }
+        @{ name = 'the plugin commands'; file = 'a.sh'; text = 'claude plugin disable x'; cmd = 'bash FILE' }
+        @{ name = 'the sync script'; file = 'a.sh'; text = 'pwsh ./Sync-SharedSettings.ps1'; cmd = 'bash FILE' }
+    ) {
+        $path = (Join-Path $H $file) -replace '\\', '/'
+        Set-Content -LiteralPath $path -Value $text
+        $d = Get-Decision $H (New-HookInput ($tool ? $tool : 'Bash') @{ command = $cmd.Replace('FILE', $path) } $Root)
+        $d.hookSpecificOutput.permissionDecision | Should -Be 'ask'
+        $d.hookSpecificOutput.permissionDecisionReason | Should -Match ([regex]::Escape((Split-Path $path -Leaf)))
+    }
+
+    It 'stays silent for a script file that <name> (issue #722)' -ForEach @(
+        @{ name = 'only reads the settings'; file = 'b.ps1'; text = 'Get-Content ~/.claude/settings.json'; cmd = 'pwsh -File FILE' }
+        @{ name = 'does not name the settings'; file = 'b.py'; text = 'print(1)'; cmd = 'python3 FILE' }
+        @{ name = 'the command reads and does not run'; file = 'b.sh'; text = 'echo {} > ~/.claude/settings.json'; cmd = 'grep echo FILE' }
+    ) {
+        $path = (Join-Path $H $file) -replace '\\', '/'
+        Set-Content -LiteralPath $path -Value $text
+        Get-Decision $H (New-HookInput 'Bash' @{ command = $cmd.Replace('FILE', $path) } $Root) | Should -BeNullOrEmpty
+    }
+
+    It 'trusts a committed script, and reads it again once it has changes (issue #722)' {
+        $repo = Join-Path $H 'repo'
+        New-Item -ItemType Directory -Path $repo | Out-Null
+        $path = (Join-Path $repo 'c.sh') -replace '\\', '/'
+        Set-Content -LiteralPath $path -Value 'echo {} > ~/.claude/settings.json'
+        git -C $repo init -q
+        git -C $repo add c.sh
+        git -C $repo -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm x --no-verify
+        $call = New-HookInput 'Bash' @{ command = "bash $path" } $Root
+        Get-Decision $H $call | Should -BeNullOrEmpty
+        Add-Content -LiteralPath $path -Value 'echo more'
+        (Get-Decision $H $call).hookSpecificOutput.permissionDecision | Should -Be 'ask'
     }
 
     It 'asks for a relative path that resolves to the user settings file from the home folder' {
