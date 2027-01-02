@@ -30,6 +30,8 @@ $script:ManifestName = 'intellisdlc-shared-settings.json'
 $script:DeployBranch = 'deployed'
 $script:BlockBegin = '<!-- BEGIN IntelliSDLC.ai global instructions -- managed by Install-GlobalSkills.ps1; edits inside this block are overwritten -->'
 $script:BlockEnd = '<!-- END IntelliSDLC.ai global instructions -->'
+# Claude Code commands that change the plugin or marketplace entries in the user settings.
+$script:PluginCommand = '(?i)\bclaude(\.exe|\.cmd)?\s+plugins?\s+(marketplace\s+(add|remove|rm)|install|i|uninstall|remove|enable|disable)\b'
 $script:EnvNames = @('HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR')
 
 # Bash commands that only read. A call that names the user settings is allowed
@@ -494,6 +496,55 @@ function Test-ReadOnlyCommandAst {
     return $true
 }
 
+function Test-ReadOnlyText {
+    <# True when the text, in the language of $Tool, only reads. Any other language cannot be checked. #>
+    param([string]$Text, [string]$Tool)
+    switch ($Tool) {
+        'PowerShell' { return Test-ReadOnlyPowerShellCommand -Command $Text }
+        'Bash' { return Test-ReadOnlyCommand -Command $Text }
+        default { return $false }
+    }
+}
+
+function Remove-LeadingComment {
+    <#
+        The command without the comment lines above its first line of code. They
+        hold the description for the user (issue #680) and never run, so they
+        must not make a plain read look like something else (issue #722).
+    #>
+    param([string]$Command, [string]$Tool)
+    # PowerShell also ends a line at a lone carriage return; bash does not.
+    $text = if ($Tool -eq 'PowerShell') { '[^\r\n]*(?:\r\n|\r|\n)' } else { '[^\n]*\n' }
+    return $Command -replace "\A(?:[ \t]*#$text|[ \t\r]*\n)+", ''
+}
+
+function Get-RunScriptFile {
+    <# The script files that a command runs, by name or through an interpreter, as full paths. #>
+    param([string]$Command, [string]$Cwd, [string]$HomeDir, [string]$ConfigDir)
+    $suffix = '\.(?:ps1|sh|bash|zsh|py|js|mjs|cjs|ts|rb|pl|cmd|bat)'
+    $interpreter = '(?i)(?:^|[\s/\\''"])(?:pwsh|powershell|bash|sh|zsh|python[\d.]*|py|node|bun|deno|ruby|perl|cmd|source)(?:\.exe)?[''"]?(?=\s)'
+    foreach ($segment in ($Command -split '\|\||&&|[|;\n]')) {
+        $start = $segment -replace '^[\s&.(]+(?=[\s''"$~\w/\\])', ''
+        foreach ($token in (Get-PathTokens -Command $segment -SuffixPattern $suffix)) {
+            $runs = $segment -match $interpreter -or $start.TrimStart('"', "'", '.', '/', '\').StartsWith($token.TrimStart('.', '/', '\'))
+            if (-not $runs) { continue }
+            $path = Resolve-CommandPath -Token $token -HomeDir $HomeDir -ConfigDir $ConfigDir -Cwd $Cwd
+            if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) { $path }
+        }
+    }
+}
+
+function Test-CommittedFile {
+    <# True when git tracks the file and it has no changes: that code went through review, and is not a stand-in for a command. #>
+    param([string]$Path)
+    if (-not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) { return $false }
+    $dir = Split-Path -Parent $Path
+    & git -C $dir ls-files --error-unmatch -- $Path *> $null
+    if ($LASTEXITCODE -ne 0) { return $false }
+    & git -C $dir diff --quiet HEAD -- $Path *> $null
+    return $LASTEXITCODE -eq 0
+}
+
 function Test-RunsSyncScript {
     <# The command names the sync script, or runs a script file that carries its marker (a renamed copy). #>
     param([string]$Command, [string]$Cwd, [string]$HomeDir, [string]$ConfigDir)
@@ -638,19 +689,28 @@ function Get-SettingsGuardDecision {
     }
 
     if ($tool -in 'Bash', 'PowerShell') {
-        $command = [string]$toolInput['command']
-        if (Test-RunsSyncScript -Command $command -Cwd $cwd -HomeDir $HomeDir -ConfigDir $configDir) {
+        $command = Remove-LeadingComment -Command ([string]$toolInput['command']) -Tool $tool
+        $where = @{ Cwd = $cwd; HomeDir = $HomeDir; ConfigDir = $configDir }
+        $guarded = @($settingsPath, $manifestPath)
+        if (Test-RunsSyncScript -Command $command @where) {
             $plan = Get-SharedSettingsPlan -PluginRoot $PluginRoot -HomeDir $HomeDir -Environment $Environment
             return New-AskDecision (@($header, 'The shared-settings sync will make these changes:') + (Format-SharedSettingsPlan -Plan $plan))
         }
-        if ($command -match '(?i)\bclaude(\.exe|\.cmd)?\s+plugins?\s+(marketplace\s+(add|remove|rm)|install|i|uninstall|remove|enable|disable)\b') {
+        if ($command -match $script:PluginCommand) {
             return New-AskDecision @($header, "This command changes the plugin or marketplace entries in $settingsPath.")
         }
-        if ((Test-NamesUserSettings -Command $command -Cwd $cwd -HomeDir $HomeDir -ConfigDir $configDir -GuardedPath @($settingsPath, $manifestPath)) -and
-            -not $(if ($tool -eq 'PowerShell') { Test-ReadOnlyPowerShellCommand -Command $command } else { Test-ReadOnlyCommand -Command $command })) {
-            return New-AskDecision @(
-                'IntelliSDLC.ai: this command names your Claude user settings file, and this check cannot confirm that it only reads the file.',
-                "Claude's description of the command should say what it does to $settingsPath (or to the sync's record of managed rules). Approve if you want that. Deny if the description does not say, and ask Claude to explain.")
+        if ((Test-NamesUserSettings -Command $command -GuardedPath $guarded @where) -and -not (Test-ReadOnlyText -Text $command -Tool $tool)) {
+            return New-AskDecision @("IntelliSDLC.ai: this command names your Claude settings file ($settingsPath, or the sync's record beside it), and this check cannot confirm that it only reads the file. Deny if Claude's description does not say what happens to that file.")
+        }
+        # A command that runs a script file shows only the file's name, so read the file (issue #722).
+        foreach ($file in @(Get-RunScriptFile -Command $command @where | Select-Object -Unique)) {
+            $language = switch -Regex ($file) { '\.ps1$' { 'PowerShell'; break } '\.(sh|bash|zsh)$' { 'Bash'; break } default { 'Other' } }
+            $text = Remove-LeadingComment -Command ([string](Get-Content -LiteralPath $file -Raw)) -Tool $language
+            $touches = (Test-RunsSyncScript -Command $text @where) -or $text -match $script:PluginCommand -or
+                ((Test-NamesUserSettings -Command $text -GuardedPath $guarded @where) -and -not (Test-ReadOnlyText -Text $text -Tool $language))
+            if ($touches -and -not (Test-CommittedFile $file)) {
+                return New-AskDecision @("IntelliSDLC.ai: this command runs the script $file. The script names your Claude settings or the tools that change them ($settingsPath), and this check cannot confirm that it only reads them. Deny if Claude's description does not say what happens to those settings.")
+            }
         }
     }
     return $null

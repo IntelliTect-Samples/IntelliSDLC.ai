@@ -47,10 +47,14 @@
   computer, and a block to paste. Write it so that a reader who never opens
   the code knows what will happen. Name the real things it touches, not the
   commands it calls: "Replaces the stored sign-in that the nightly test uses",
-  not "Runs a script to update a value". A permission prompt for your own
-  command shows the description you write for that command (in Claude Code, the
-  `description` of the Bash or PowerShell tool). Write that description this way
-  too, even where the tool asks for a few words.
+  not "Runs a script to update a value". Use everyday words, because the reader
+  may not know the project's internal terms: "Checks that each change was
+  reviewed before it was merged", not "Compares review records with merges".
+  A permission prompt for your own command shows the description you write for
+  that command (in Claude Code, the `description` of the Bash or PowerShell
+  tool). Say there, in one or two sentences, what the command does and what it
+  changes, such as "Checks that last night's update finished. Changes nothing."
+  Leave the other parts to the comments below, because the prompt shows both.
   Some apps, such as a phone app, show only the code in that prompt, and the
   prompt can cover your messages. So if you will run a command that may need the
   user's approval: also start its code with the whole description, as comments.
@@ -76,18 +80,12 @@
   # Risk: if the new sign-in is wrong, the test keeps failing.
   # Undo: not possible, because GitHub never shows the old one.
   # Where: PC1, as PC1\me, not as admin.
-  $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-  if ($env:COMPUTERNAME -ne 'PC1' -or $me -ne 'PC1\me') { throw "Wrong place: $env:COMPUTERNAME, $me" }
-  Get-Content C:\Tests\sign-in.json -Raw | gh secret set NIGHTLY_SIGN_IN
-  if ($LASTEXITCODE -ne 0) { throw "gh failed ($LASTEXITCODE)" }
+  pwsh -NoProfile -File C:\Temp\Update-SignIn.ps1
   ```
   With buttons, put the description in the question. If the question or access
   request cannot show the whole description: send the whole description in a
   message just before it. That message also names the computer. The question then
   says in a few words what will run and where.
-  Example of a tool description: "Checks that last night's update finished,
-  because the report needs its result. Only reads. Runs on PC1 as PC1\me, not
-  as admin. Reads the update log. Reads the scheduled task."
   In a message, put the code in a collapsed block
   (`<details><summary>Show the code</summary>`, a blank line, the code fence,
   `</details>`) where the surface renders one, and after the description where

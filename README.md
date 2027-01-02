@@ -410,7 +410,8 @@ call that writes the user settings -- the sync, a direct edit, a `jq` or shell
 write, a renamed copy of the script -- and the prompt lists the changes. A
 hook's `"ask"` goes to the permission prompt in auto mode too, not to the
 classifier. A shell command that only reads the settings is not asked about; a
-command that the hook cannot confirm as a read is. A `SessionStart` hook checks for drift: when the user settings
+command that the hook cannot confirm as a read is. The hook also reads a
+script file that a command runs, unless git tracks the file without changes. A `SessionStart` hook checks for drift: when the user settings
 differ from the shared settings, it tells the agent the exact changes and to
 offer the sync. It also reports copies of the global rules from
 `Install-GlobalSkills.ps1` that differ from the deployed rules. It does not
@@ -427,7 +428,10 @@ A `PermissionRequest` hook makes each approval prompt for a command explain
 itself, because a phone app shows only the code there. Claude Code runs it only
 when it is about to ask you. When the code does not start with the labelled
 comments (`What`, `Why`, `Changes`, `Risk`, `Undo`, `Where`), the hook refuses
-the command and tells Claude to add them and send it again. It checks that the
+the command and tells Claude to add them and send it again. It also refuses a
+Bash or PowerShell command with more than three lines or 300 characters of code
+below the comments, and tells Claude to run a script file instead. The settings
+hook above makes the same check before it asks you. It checks that the
 parts are there, not that they are true, and it never approves a command. If `pwsh` is missing, the check cannot run; on
 Windows without Git Bash, Claude Code can then block the command. In an
 app, the first prompt can appear for a moment before the hook refuses it.

@@ -655,7 +655,6 @@ Describe 'The global floor describes a command instead of showing it (issue #628
 
     It 'says what the command accomplishes and why, then whether it only reads (issue #659)' {
         $script:GlobalDescribe | Should -Match '(?is)what\s+the\s+command\s+accomplishes,\s+and\s+why\s+the\s+current\s+task\s+needs\s+it.*only\s+reads\s.*If\s+it\s+changes\s+something:\s+says\s+what\s+it\s+changes,\s+what\s+can\s+go\s+wrong,\s+and\s+whether\s+it\s+can\s+be\s+undone\s.*admin\s+or\s+not'
-        $script:GlobalDescribe | Should -Match '(?is)even\s+where\s+the\s+tool\s+asks\s+for\s+a\s+few\s+words'
         $script:GlobalDescribe | Should -Match '(?is)decides\s+from\s+the\s+description\s+and\s+rarely\s+reads\s+the\s+code'
         # Not every agent's prompt shows a description (Claude Code's does).
         $script:GlobalDescribe | Should -Match '(?is)question\s+or\s+access\s+request\s+cannot\s+show\s+the\s+whole\s+description:\s+send\s+the\s+whole\s+description\s+in\s+a\s+message\s+just\s+before\s+it'
@@ -687,14 +686,46 @@ Describe 'The global floor describes a command instead of showing it (issue #628
         ($code -split '\r?\n' | Where-Object { $_ -match '^\s*#' }) -join '' | Should -Not -Match '[''"`]'
     }
 
-    It 'gives an example that has every part it asks for (issue #659)' {
-        $script:GlobalDescribe | Should -Match '(?is)Example\s+of\s+a\s+tool\s+description:.*because.*Only\s+reads\..*Runs\s+on\s+PC1\s+as\s+PC1\\me,\s+not\s+as\s+admin\.\s+Reads'
+    It 'explains in everyday words, and gives the prompt the full description once (issue #722)' {
+        $flat = $script:GlobalDescribe -replace '\s+', ' '
+        $flat | Should -MatchExactly 'Use everyday words, because the reader may not know the project''s internal terms: "Checks that each change was reviewed before it was merged", not "Compares review records with merges"\.'
+        $flat | Should -MatchExactly 'Say there, in one or two sentences, what the command does and what it changes, such as "Checks that last night''s update finished\. Changes nothing\." Leave the other parts to the comments below, because the prompt shows both\.'
     }
 
     It 'collapses the code, and puts the description first in a block to paste' {
         $script:GlobalDescribe | Should -Match '<details>'
         $script:GlobalDescribe | Should -Match '(?is)description\s+first'
         $script:GlobalDescribe | Should -Match '(?is)only\s+as\s+the\s+thing\s+to\s+copy'
+    }
+}
+
+Describe 'The global floor keeps code out of a permission prompt (issue #722)' {
+
+    BeforeAll {
+        $text = Get-Content -Raw (Join-Path $PSScriptRoot '../../../GLOBAL-INSTRUCTIONS.md')
+        $script:KeepOut = [regex]::Match($text, '(?s)## Keeping Code Out of a Permission Prompt\r?\n(.*?)(?=\n## )').Groups[1].Value -replace '\s+', ' '
+    }
+
+    It 'says why, and which commands it covers' {
+        $KeepOut | Should -MatchExactly 'An app can show the user the whole command, and the user does not read code\. Every prompt also costs attention, and a user who sees many stops reading them\. These rules cover a command that you run, not a block that the user pastes\.'
+    }
+
+    It 'causes fewer prompts: a read goes in a command of its own' {
+        $KeepOut | Should -MatchExactly 'If a step only reads: put it in a command of its own, made of plain read commands, so that the harness can run it without asking\.'
+        $KeepOut | Should -MatchExactly 'the plugin asks about a command that names the user settings file unless every part of it is a plain read, such as `jq` or `Get-Content`\.'
+    }
+
+    It 'moves code over the limit to a script file' {
+        $KeepOut | Should -MatchExactly 'longer than three lines or 300 characters: write the code to a script file, then run that file\.'
+        $KeepOut | Should -MatchExactly 'Use the file-writing tool, and a temporary folder outside the repository\.'
+        $KeepOut | Should -MatchExactly 'If the command runs on another computer: copy the script there first, or send the file through SSH\. If you can do neither: keep the code as short as you can\.'
+        $KeepOut | Should -MatchExactly 'the plugin refuses longer code\. That is not the user''s refusal: move the code to a script file and send the command again\.'
+    }
+
+    It 'keeps the description true to the script, and gives no way past a refusal' {
+        $KeepOut | Should -MatchExactly 'Put the whole description above the command, and again at the top of the script\. It covers everything that the script does, because a file name tells the user nothing\. Put the computer and account check in the script\.'
+        $KeepOut | Should -MatchExactly 'If you change the script: update both descriptions before you run it again\.'
+        $KeepOut | Should -MatchExactly 'If a permission check or the user refused the code: do not run it from a script file either\.'
     }
 }
 
