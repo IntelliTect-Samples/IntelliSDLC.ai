@@ -240,7 +240,7 @@ on in `/plugin` -> **Marketplaces**.
 The owner's machines follow the **`deployed`** branch, not `main`. Merging to
 `main` deploys nothing. A deploy moves `deployed` to a `main` commit whose
 required checks all passed: the Deploy workflow does it after CI, and the agent
-that merged does it too (see `.claude/CLAUDE.md`). The ruleset on `deployed`
+that merged does it only when the workflow did not (see `.claude/CLAUDE.md`). The ruleset on `deployed`
 accepts only a commit whose required checks passed, and refuses a force push or
 a deletion. The repository variable `DEPLOY_PAUSED=true` pauses deploys.
 

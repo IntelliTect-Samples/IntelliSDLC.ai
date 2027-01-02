@@ -214,4 +214,13 @@ Describe 'Workflows' {
         $DeployYml | Should -Not -Match 'secrets\.'
         [regex]::Match($DeployYml, '(?ms)^permissions:\s*$.*?(?=^\S)').Value | Should -Match '(?m)^  contents: write\s*$'
     }
+
+    It 'the merging agent waits for the workflow, and pushes by hand only when it did not deploy' {
+        $rule = Get-Content -Raw (Join-Path $PSScriptRoot '..' '..' '..' '.claude' 'CLAUDE.md')
+        $rule | Should -Match '4\. Wait until the Deploy workflow \(`\.github/workflows/deploy\.yml`\) has moved\s+`deployed` to the commit'
+        $rule | Should -Match 'If `deployed` contains the commit: go to step 5'
+        $rule | Should -Match '10 minutes after the last required check finished:\s+push exactly that commit as a fast-forward'
+        $rule | Should -Match 'Report what the Deploy runs\s+said, or that none started'
+        $rule | Should -Match 'whether the workflow or you\s+moved it'
+    }
 }
